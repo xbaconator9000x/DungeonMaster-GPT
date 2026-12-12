@@ -489,6 +489,12 @@ export function engine(random=Math.random){
  function bless(s,id){return Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(id))?roll(1,4)[0]:0}
  function harm(s,a,n,critical=false){const was=a.concentration;damage(a,n,critical);if(n>0&&was&&a.concentration){const dc=Math.min(30,Math.max(10,Math.floor(n/2))),die=d20().value,extra=bless(s,a.id),total=die+extra+(a.saveModifiers?.con??a.ability.con+(a.saveProficiencies?.includes("con")?a.proficiency:0));if(total<dc)a.concentration=null;return {dc,die,extra,total,maintained:!!a.concentration}}return null}
  function mitigate(a,n,type){if(a.immunities?.includes(type))return 0;if(a.resistances?.includes(type))n=Math.floor(n/2);if(a.vulnerabilities?.includes(type))n*=2;return n}
+ function firstAidTarget(s,a,id){
+  const t=entity(s,id);
+  check(onMap(s,t)&&t.hp===0&&!t.death.dead&&!t.death.stable&&has(t,"unconscious")&&distance3(s,a.pos,t.pos)<=5&&!coverBetween(s,a.pos,t.pos).total,"first aid needs an unstable living creature at 0 HP within reach");
+  return t;
+ }
+ function stabilize(t){t.death={success:0,failure:0,dead:false,stable:true}}
  function heal(a,n){check(int(n,0,100000)&&!a.death.dead,"invalid healing");a.hp=Math.min(a.maxHp,a.hp+n);if(a.hp)a.death={success:0,failure:0,dead:false,stable:false}}
 
  function playerControlled(a){return a.control==="player"||!!a.pet}
@@ -632,11 +638,21 @@ export function engine(random=Math.random){
     const stock=a.inventory.find(i=>i.id==="healers-kit-use"&&i.qty>0);
     check(stock?.ruleRef?.source==="srd"&&stock.ruleRef.review==="revised-srd","no reviewed Healer’s Kit uses");
     reviewedReference(s.rules??policy.defaultProfile(),stock.ruleRef,"gear:healers-kit");
-    const t=entity(s,cmd.target);
-    check(onMap(s,t)&&t.hp===0&&!t.death.dead&&!t.death.stable&&has(t,"unconscious")&&distance3(s,a.pos,t.pos)<=5&&!coverBetween(s,a.pos,t.pos).total,"Healer’s Kit needs an unstable living creature at 0 HP within reach");
+    const t=firstAidTarget(s,a,cmd.target);
     if(c){active(s,a.id);spend(c,"action")}
-    stock.qty--;t.death={success:0,failure:0,dead:false,stable:true};
+    stock.qty--;stabilize(t);
     Object.assign(details,{target:t.id,hp:t.hp,stable:true,remainingUses:stock.qty});break
+   }
+   case "helpStabilize":{
+    check(a&&!a.pet&&capable(a)&&onMap(s,a),"invalid first aid user");
+    const t=firstAidTarget(s,a,cmd.target),dc=10;
+    const mode=modeWith(cmd.mode??0,false,has(a,"poisoned"));
+    const proficient=Array.isArray(a.skills)&&a.skills.some(skill=>typeof skill==="string"&&skill.trim().toLowerCase()==="medicine");
+    const modifier=a.ability.wis+(proficient?a.proficiency:0);
+    if(c){active(s,a.id);spend(c,"action")}
+    const r=d20(mode),total=r.value+modifier,success=total>=dc;
+    if(success)stabilize(t);
+    Object.assign(details,{target:t.id,hp:t.hp,stable:t.death.stable,skill:"medicine",ability:"wis",proficient,dc,modifier,...r,total,success});break
    }
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");item.qty-=cmd.qty;const target=t.inventory.find(i=>i.id===cmd.item);if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}

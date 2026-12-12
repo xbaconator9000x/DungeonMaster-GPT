@@ -351,3 +351,48 @@ function reviewedHealersKitTests(){
  return 11;
 }
 console.log(JSON.stringify({reviewedHealersKitAssertions:reviewedHealersKitTests()}));
+
+function medicineFirstAidTests(){
+ let rolls=0,values=[],fallback=.5,count=0;
+ const e=engine(()=>{rolls++;return values.length?values.shift():fallback});let s=e.demo();
+ const ok=(v,msg)=>{if(!v)throw Error(msg);count++};
+ const go=(type,cmd={})=>{const r=e.resolve(s,{id:"first-aid-"+s.revision,expectedRevision:s.revision,actor:"pc",type,...cmd});s=r.state;return r.details};
+ const aid=(cmd={})=>go("helpStabilize",{target:"mira",...cmd});
+ const reject=(cmd={})=>{const before=JSON.stringify(s),n=rolls;let err;try{aid(cmd)}catch(e){err=e}ok(err&&JSON.stringify(s)===before&&rolls===n,"invalid attempt must preserve state and RNG")};
+ const down=(a=s.actors.mira)=>{a.hp=0;a.death={success:1,failure:2,dead:false,stable:false}};
+ const combat=()=>{go("start",{participants:["pc","mira","raider"]});while(s.combat.order[s.combat.index]!=="pc")go("endTurn",{actor:s.combat.order[s.combat.index]})};
+ reject();
+ down(s.actors.raider);reject({target:"raider"});
+ down();reject({mode:2});reject({actor:"mira",target:"raider"});
+ s.actors.mira.death.dead=true;reject();down();
+ // Combat spends the Action even on failure; no stock or arbitrary caller proficiency.
+ s=e.demo();combat();down();
+ const inventory=JSON.stringify(s.actors.pc.inventory),death=JSON.stringify(s.actors.mira.death),n=rolls;
+ values=[.4];
+ const fail=aid({proficiency:2}); // 9 before modifiers
+ ok(!fail.success&&fail.total===9&&fail.dc===10&&!fail.proficient&&rolls===n+1,"untrained check fails at 9; caller cannot inject proficiency");
+ ok(!s.combat.economy.action&&s.combat.economy.bonus&&JSON.stringify(s.actors.mira.death)===death,"failure spends only Action and preserves death state");
+ ok(JSON.stringify(s.actors.pc.inventory)===inventory,"first aid never consumes inventory");
+ reject();
+ // Wrong turn has no roll despite being in reach.
+ go("endTurn");reject();
+ s=e.demo();combat();down();
+ s.actors.pc.skills=["Medicine"];s.actors.pc.ability.wis=1;s.actors.pc.conditions.push("poisoned");
+ values=[.3,.95]; // disadvantage keeps 7; 7 + 1 Wisdom + 2 proficiency = 10
+ const hit=aid();
+ ok(hit.proficient&&hit.modifier===3&&hit.dice.length===2&&hit.value===7&&hit.total===10&&hit.success,"uses sheet Wisdom and Medicine proficiency with Poisoned disadvantage");
+ ok(hit.stable&&hit.hp===0&&s.actors.mira.death.success===0&&s.actors.mira.death.failure===0,"success stabilizes without healing and clears death saves");
+ ok(!s.combat.economy.action&&s.combat.economy.bonus,"successful Help consumes only the Action");
+ s=e.validate(JSON.parse(JSON.stringify(s)));
+ ok(s.actors.mira.death.stable&&s.actors.mira.hp===0,"stable unconscious state survives save");
+ reject();
+ // Loss of stability and a skipped death roll on a stable turn are not hand-set.
+ const old=rolls;go("endTurn");while(s.combat.order[s.combat.index]!=="mira")go("endTurn",{actor:s.combat.order[s.combat.index]});
+ ok(rolls===old&&s.actors.mira.death.stable,"a stable turn skips death saves");
+ s=e.demo();down();s.actors.pc.conditions.push("incapacitated");reject();
+ s=e.demo();down();values=[.45];
+ const field=aid();
+ ok(field.success&&field.total===10&&s.combat===null,"Medicine first aid works outside combat without kit");
+ return count;
+}
+console.log(JSON.stringify({medicineFirstAidAssertions:medicineFirstAidTests()}));

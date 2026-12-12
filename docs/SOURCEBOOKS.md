@@ -103,3 +103,15 @@ one supply and, in combat, the user's Action (Utilize). It resets death
 save counters, stabilizes the target without a roll and leaves HP at zero.
 The save retains remaining uses and stabilization. Passive recovery after
 being stable and purchase pricing are not automated by this command.
+
+### Medicine first aid (no kit)
+
+SRD 5.2.1, **Playing the Game › Damage and Healing › Dropping to 0 Hit
+Points › Stabilizing a Character**. Use `helpStabilize` with `target`
+to attempt a DC 10 Wisdom (Medicine) check. The engine reads Wisdom and
+Medicine proficiency from the actor, applies Poisoned disadvantage, and
+spends the current actor's Action in combat on either success or failure.
+No supply is needed. Success clears death save counters but does not
+restore HP. The same five-foot reach and no-total-cover engine gates as
+the kit apply; already stable, dead, and conscious targets are rejected
+before a roll. Passive recovery after 1d4 hours is not automated.
