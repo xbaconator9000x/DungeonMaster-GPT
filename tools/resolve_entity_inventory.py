@@ -109,6 +109,9 @@ class Inventory:
         secret_roots = {p.split('/', 1)[0] for p in paths if p.endswith('/adventure.json')}
         self.entities = {}
         self.groups = defaultdict(list)
+        self.heading_index_available = srd is not None
+        self.engine_catalogue_available = catalogue is not None
+        self.dm = dm
         self.srd = headings(srd)
         self.catalogue = engine_catalogue(catalogue)
         locations = defaultdict(list)
@@ -190,6 +193,70 @@ class Inventory:
             totals.update(counts)
         return {'totals': dict(totals), 'categories': dict(sorted(grouped.items()))}
 
+    def coverage(self, *, gaps=False):
+        """Inventory all visible keys without treating open evidence as a native record."""
+        totals = Counter()
+        categories = defaultdict(Counter)
+        named_sources = defaultdict(lambda: defaultdict(Counter))
+        gaps_out = []
+        for eid, entry in self.entities.items():
+            category, name, source, parent, source_key, _group, loc = entry
+            definitions = sum(row[0] == 'structured_record' for row in loc)
+            refs = len(loc) - definitions
+            result = self.resolve(eid)
+            ids = [r['id'] for r in result['engine_catalogue_candidates']]
+            hints = result['srd_heading_hints']
+            evidence = ('both' if ids and hints else 'catalogue_only' if ids
+                        else 'heading_only' if hints else 'no_observed_match')
+            counts = Counter({'keys': 1, 'structured_record_occurrences': definitions,
+                              'reference_occurrences': refs})
+            counts['definition_keys' if definitions else 'reference_only_keys'] += 1
+            if refs:
+                counts['reference_bearing_keys'] += 1
+                status = result['status']
+                if status == 'exact_record' and not source_key:
+                    status = 'unqualified_record'
+                counts['reference_status_' + status] += 1
+                counts['open_evidence_' + evidence] += 1
+                if status == 'missing_named_record':
+                    counts['missing_named_open_evidence_' + evidence] += 1
+                if gaps and status != 'exact_record':
+                    gaps_out.append({
+                        'category': category, 'name': name, 'requested_source': source or None,
+                        'parent': parent or None, 'status': status,
+                        'reference_occurrences': refs, 'catalogue_candidate_ids': ids,
+                        'srd_heading_hints': [h['headings'] for h in hints],
+                        'observed_source_codes': result['candidate_sources'],
+                    })
+            totals.update(counts)
+            categories[category].update(counts)
+            if source_key:
+                named_sources[source_key][category].update(counts)
+        report = {
+            'schema': 1,
+            'scope': 'includes_adventures' if self.dm else 'adventure_content_excluded',
+            'units': 'normalized category, name, source and parent keys; not distinct game options',
+            'source_codes': 'as recorded; no alias or edition merging',
+            'compatibility': 'not_assessed',
+            'mechanics': 'not_assessed',
+            'open_evidence_inputs': {
+                'srd_5_2_1_heading_index': self.heading_index_available,
+                'srd_5_2_1_engine_catalogue': self.engine_catalogue_available,
+            },
+            'totals': dict(totals),
+            'categories': dict(sorted(categories.items())),
+            'named_source_categories': {
+                src: dict(sorted(cats.items())) for src, cats in sorted(named_sources.items())
+            },
+        }
+        if gaps:
+            report['reference_review_queue'] = sorted(
+                gaps_out, key=lambda row: (
+                    row['status'], row['requested_source'] or '', row['category'],
+                    -row['reference_occurrences'], norm(row['name']), row['parent'] or '',
+                ))
+        return report
+
     def item_audit(self):
         """Cross-check two sources of open evidence without substituting editions."""
         buckets = defaultdict(lambda: {'keys': 0, 'occurrences': 0})
@@ -224,6 +291,36 @@ class Inventory:
                 and (source is None or e[4] == norm(source))]
 
 
+
+def coverage_text(report):
+    lines = [f"Source coverage ({report['scope']})",
+             'Counts are catalogue keys, not distinct game options.',
+             'Category                 Keys   Defs   Refs   Exact*   Named gap   Review†']
+    data = [*report['categories'].items(), ('TOTAL', report['totals'])]
+    for cat, row in data:
+        exact = row.get('reference_status_exact_record', 0)
+        missing = row.get('reference_status_missing_named_record', 0)
+        refs = row.get('reference_bearing_keys', 0)
+        lines.append(f"{cat:23} {row['keys']:>5} {row.get('definition_keys', 0):>6} "
+                     f"{refs:>6} {exact:>8} {missing:>11} {refs-exact-missing:>8}")
+    inputs = report['open_evidence_inputs']
+    evidence = ', '.join(f"{key.removeprefix('srd_5_2_1_').replace('_', ' ')}: "
+                         f"{'checked' if checked else 'not checked'}"
+                         for key, checked in inputs.items())
+    lines.extend([
+        '* Single structured record at exactly the requested source.',
+        '† Unqualified/ambiguous/duplicate records, candidates or unspecified-source gaps.',
+        'Defs includes records that are not cited; Refs counts keys, not mentions.',
+        f'Open SRD evidence ({evidence}): '
+        + ', '.join(f"{label} {report['totals'].get('open_evidence_' + key, 0)}"
+                    for key, label in [('both', 'both'), ('catalogue_only', 'catalogue only'),
+                                       ('heading_only', 'heading only'),
+                                       ('no_observed_match', 'no observed match')]) + '.',
+        'Open evidence does not supply a requested edition, compatibility, or playable mechanics.',
+    ])
+    return '\n'.join(lines)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('inventory', type=Path, help='inventory.sqlite3 or Entity Inventory ZIP')
@@ -234,10 +331,17 @@ def main():
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--lookup', nargs=2, metavar=('TYPE', 'NAME'))
     mode.add_argument('--item-audit', action='store_true', help='count independent sources of open item evidence')
+    mode.add_argument('--coverage', action='store_true', help='audit definitions and references across all categories')
     p.add_argument('--source', help='optional explicit source code for lookup')
+    p.add_argument('--text', action='store_true', help='compact coverage table instead of JSON')
+    p.add_argument('--gaps', action='store_true', help='add a private name-level review queue in coverage JSON')
     args = p.parse_args()
     if args.item_audit and not args.srd:
         p.error('--item-audit requires --srd to check official headings')
+    if (args.text or args.gaps) and not args.coverage:
+        p.error('--text and --gaps require --coverage')
+    if args.text and args.gaps:
+        p.error('--gaps is available only in JSON')
     if args.source and not args.lookup:
         p.error('--source requires --lookup')
     with ExitStack() as stack:
@@ -247,9 +351,10 @@ def main():
         resolver = Inventory(db, srd, dm=args.dm, catalogue=catalogue)
         value = (
             resolver.lookup(*args.lookup, args.source, details=args.dm)
-            if args.lookup else resolver.item_audit() if args.item_audit else resolver.summary()
+            if args.lookup else resolver.item_audit() if args.item_audit
+            else resolver.coverage(gaps=args.gaps) if args.coverage else resolver.summary()
         )
-    print(json.dumps(value, ensure_ascii=False, indent=2))
+    print(coverage_text(value) if args.text else json.dumps(value, ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

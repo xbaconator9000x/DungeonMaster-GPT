@@ -7,7 +7,7 @@ import unittest
 import zipfile
 import warnings
 
-from resolve_entity_inventory import Inventory, database
+from resolve_entity_inventory import Inventory, coverage_text, database
 
 
 class ResolverTests(unittest.TestCase):
@@ -89,6 +89,59 @@ class ResolverTests(unittest.TestCase):
         self.assertEqual(audit['open_evidence']['heading_and_catalogue'], {'keys': 1, 'occurrences': 1})
         self.assertEqual(audit['missing_named_source_by_open_evidence']['neither']['keys'], 1)
         self.assertEqual(audit['mechanics'], 'not_assessed')
+
+    def test_coverage_counts_record_keys_and_references_independently(self):
+        self.db.execute(
+            "INSERT INTO locations VALUES(99,1,'inline_reference','public/book.json','/ref','')"
+        )
+        self.db.execute(
+            "INSERT INTO locations VALUES(100,4,'inline_reference','public/book.json','/ref2','')"
+        )
+        self.add(9, 'spell', 'Reset', '', 'structured_record', 'public/spells.json')
+        self.db.execute(
+            "INSERT INTO locations VALUES(101,9,'inline_reference','public/book.json','/ref3','')"
+        )
+        root = Path(__file__).resolve().parents[1] / 'data' / 'srd'
+        report = Inventory(self.db, self.srd, catalogue=root).coverage(gaps=True)
+        totals = report['totals']
+        self.assertEqual(totals['keys'], 9 - 1)  # one adventure-only key excluded
+        self.assertEqual(totals['definition_keys'], 3)
+        self.assertEqual(totals['reference_only_keys'], 5)
+        self.assertEqual(totals['reference_bearing_keys'], 7)
+        self.assertEqual(totals['reference_occurrences'], 8)
+        self.assertEqual(totals['reference_status_exact_record'], 1)
+        self.assertEqual(totals['reference_status_unqualified_record'], 1)
+        self.assertEqual(totals['reference_status_missing_named_record'], 2)
+        self.assertEqual(totals['missing_named_open_evidence_both'], 2)
+        self.assertEqual(report['categories']['class']['reference_status_unique_source_candidate'], 1)
+        self.assertEqual(report['named_source_categories']['phb']['spell']['reference_status_missing_named_record'], 1)
+        self.assertEqual(report['mechanics'], 'not_assessed')
+        self.assertEqual(report['compatibility'], 'not_assessed')
+        self.assertIn('Named gap', coverage_text(report))
+        self.assertNotIn('Private chapter', json.dumps(report))
+        self.assertNotIn('Hidden One', json.dumps(report))
+        item, = [r for r in report['reference_review_queue'] if r['category'] == 'item']
+        self.assertEqual(item['reference_occurrences'], 2)
+        self.assertEqual(item['requested_source'], 'XDMG')
+
+    def test_coverage_duplicate_and_dm_visibility(self):
+        self.db.execute(
+            "INSERT INTO locations VALUES(99,1,'structured_record','public/spells.json','/other','')"
+        )
+        self.db.execute(
+            "INSERT INTO locations VALUES(100,1,'inline_reference','public/book.json','/ref','')"
+        )
+        public = Inventory(self.db).coverage()
+        private = Inventory(self.db, dm=True).coverage()
+        self.assertFalse(public['open_evidence_inputs']['srd_5_2_1_heading_index'])
+        self.assertFalse(public['open_evidence_inputs']['srd_5_2_1_engine_catalogue'])
+        self.assertEqual(public['totals']['reference_status_duplicate_records'], 1)
+        self.assertEqual(public['totals']['structured_record_occurrences'], 3)
+        self.assertEqual(private['totals']['structured_record_occurrences'], 4)
+        self.assertEqual(public['scope'], 'adventure_content_excluded')
+        self.assertEqual(private['scope'], 'includes_adventures')
+        self.assertNotIn('reference_review_queue', public)
+        self.assertIn('not checked', coverage_text(public))
 
     def test_database_open_rejects_duplicates_and_is_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:

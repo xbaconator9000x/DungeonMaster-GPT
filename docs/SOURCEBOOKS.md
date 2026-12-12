@@ -71,6 +71,36 @@ editions are interchangeable. Check `rulePolicy().compatibility()` separately
 and consult the source before adjudicating; finding a record does not make
 its mechanics executable.
 
+### Coverage and unresolved references across all categories
+
+Run this on the local inventory and official SRD heading index:
+
+```sh
+python tools/resolve_entity_inventory.py /path/to/inventory.zip \
+  --srd /path/to/SRD-Index.zip --coverage --text
+```
+
+Omit `--text` for JSON, including per-category and per-source counts. Add
+`--gaps` to JSON mode for a **private** unsolved-reference queue grouped by
+status and requested source, with reference frequency and possible SRD
+heading/catalogue leads. Add `--dm` locally when the review should include
+adventures. Treat the JSON queue as private, even without `--dm`; it can
+contain names learned from locally supplied source files.
+
+A definition key includes uncited records. A reference-bearing key may
+already have an exact named-source definition, have no definition from the
+requested source, or require review (duplicate records, missing/ambiguous
+source, a possible match, or an unqualified record). A key is category,
+normalized name, recorded source identifier and parent; related editions are
+never merged. SRD leads are not edition matches, and no mechanical or rules
+compatibility determination is made. No observed SRD match is not evidence
+of absence, particularly if an optional evidence input was not supplied.
+
+Named gaps should be worked in batches using authorised structured
+definitions for each category and source identifier. Books with narrative
+entries or inline references alone do not make those records available.
+No chapter text is copied by the audit or the review queue.
+
 ### Item coverage and the first reviewed consumable
 
 Run the lookup with `--item-audit --srd /path/to/DungeonMaster-SRD-Index.zip` to
