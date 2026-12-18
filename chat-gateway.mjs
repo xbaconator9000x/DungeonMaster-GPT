@@ -24,7 +24,10 @@ export function chatGateway(path,e=engine()) {
   const turn=current(s), waiting=c&&e.playerControlled(s.actors[turn]);
   const involved=c?new Set(c.order):null;
   const checkpoint=e.hud(s).sessionCheckpoint;
+  const clock=s.clock;
+  const objective=s.campaign?.id==='waypost-mini'&&s.quests.lantern?{title:'Return the waypost lantern',complete:s.quests.lantern.status==='completed'}:null;
   return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,
+   ...(Number.isInteger(clock?.day)&&Number.isInteger(clock?.minute)&&clock.minute>=0&&clock.minute<1440?{clock:{day:clock.day,minute:clock.minute}}:{}),objective,
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!waiting,
     ...(waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),

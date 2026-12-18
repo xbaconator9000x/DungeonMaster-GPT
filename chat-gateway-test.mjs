@@ -10,6 +10,7 @@ let active=join(dir,'private.json');
 const rng=join(dir,'fictional-test-rng.mjs');
 writeFileSync(rng,'Math.random=()=>0.99;\n');
 const args=(op,input)=>['--import',rng,'chat-cli.mjs',op,active,...(input===undefined?[]:[JSON.stringify(input)])];
+const recap=()=>execFileSync(process.execPath,args('recap'),{encoding:'utf8'});
 const run=(op,input)=>JSON.parse(execFileSync(process.execPath,args(op,input),{encoding:'utf8'}));
 const reject=(op,input,pattern)=>{
  const r=spawnSync(process.execPath,args(op,input),{encoding:'utf8'});
@@ -31,9 +32,13 @@ try {
  const source=JSON.parse(raw());
  source.world.rumours.push({name:'PRIVATE_TEST_NEVER_ECHO'});
  source.actors.pc.known.push({fact:'PRIVATE_ACTOR_FACT_NEVER_ECHO'});
+ source.quests.secret={title:'PRIVATE_QUEST_NEVER_ECHO',status:'active',progress:0,target:1};
  source.events[0].command.enemies[0].description='HIDDEN_ENCOUNTER_NOTE_NEVER_ECHO';
  writeFileSync(active,JSON.stringify(source));
  assert.doesNotMatch(JSON.stringify(run('resume')),/NEVER_ECHO|sentinel.*"hp"|catalogueRef|\bability\b|\bac\b/);
+ const hud=recap();assert.match(hud,/\*\*Old Waypost\*\* · Day 1, 09:00 · Save 1/);
+ assert.match(hud,/Waypost runner: 12\/12 HP/);assert.match(hud,/Goal:\*\* Return the waypost lantern/);
+ assert.doesNotMatch(hud,/NEVER_ECHO|[{}]|sentinel/i);
  reject('preview',{revision:0,intent:{kind:'begin',target:'sentinel'}},/save changed/i);
  reject('preview',{revision:s.revision,intent:{kind:'reward',gold:999}},/outside the supported/);
  const one=preview(s,{kind:'begin',target:'sentinel'}),two=preview(s,{kind:'begin',target:'sentinel'});
@@ -45,6 +50,7 @@ try {
  assert.equal(fight.saved,true);
  assert.equal(fight.view.combat.round,1);
  assert.equal(fight.view.combat.waitingForPlayer,true);
+ assert.match(recap(),/Round 1.*Waypost runner/);assert.match(recap(),/Action ready · Bonus ready/);
  assert(!Object.hasOwn(fight.view.combat.targets[0],'hp'));
  reject('commit',{requestId:two.requestId,authorization:'player-intent'},/already been applied/);
  s=fight.view;
@@ -82,6 +88,7 @@ try {
  assert.deepEqual(raw(),readFileSync(old,'utf8'));
  s=play(s,{kind:'report'});
  assert.equal(s.waypostCompleted,true);
+ assert.match(recap(),/Return the waypost lantern · Complete/);
  assert.equal(run('resume').waypostCompleted,true);
  reject('preview',{revision:s.revision,intent:{kind:'report'}},/no Waypost objective/i);
  // A separate player-owned companion fixture demonstrates a bounded change.
@@ -116,6 +123,8 @@ try {
  assert.equal(afterUpgrade.world.rulings.at(-1).sourceRulingId,agreed.outcome.rulingId);
  const nextCompanion=join(dir,'resumed-private-companion.json');copyFileSync(active,nextCompanion);active=nextCompanion;
  assert.deepEqual(run('resume').party.find(a=>a.id==='clockwork-demo').manualUpgrades,[{name:upgrade.name,description:upgrade.description}]);
+ assert.match(recap(),/Clockwork Companion: 30\/30 HP · Manual upgrades: Reinforced leg cowl/);
+ assert.doesNotMatch(recap(),/Decorative repair|No supplies|rulingId|chat-/i);
  reject('preview',{revision:equipped.view.revision,intent:{kind:'companion-upgrade',rulingId:agreed.outcome.rulingId}},/not an approved unused/);
  console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, one-use companion adjudication, checkpoint and fresh-process resume.');
 } finally { rmSync(dir,{recursive:true,force:true}); }
