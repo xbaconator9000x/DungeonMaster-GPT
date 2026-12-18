@@ -8,6 +8,12 @@ The browser checks the last loaded revision before writing, so a tab with an old
 
 When the board returns to Exploration, open **Session checkpoint**. Write what happened and what to do next, then choose **Save checkpoint**. If you fought since the last checkpoint, the board marks the latest resolved encounter as won or ended. This is a separate transaction: it neither ends combat nor claims XP or loot. Reopen the board or restore a downloaded private JSON file to see the latest checkpoint and resume the same campaign state. The CLI `hud` projection exposes the same checkpoint for a DM handoff.
 
+## Try an original two-scene adventure
+
+On a fresh board, choose **Play the waypost adventure**. Fight the scrap sentinel, then travel to the warden’s shelter using the destination control. You can stop in either scene after combat, save or download a checkpoint and return later. **Report back to the warden** completes this fictional objective only once. The demo does not overwrite an existing browser campaign; to preserve it separately without replacing your active slot, download its JSON.
+
+Travel is available for visible links with explicit arrival tiles in the authored map, and only outside combat. Other maps do not offer travel automatically. The new control calls the existing engine map-entry transaction; it does not infer travel times or destinations.
+
 ## Interpreting unusual requests
 
 The companion sheet's **DM interpretation and sheet edits** form accepts free-text player intent, DM reasoning and a source section or campaign-specific ruling. A ruling can allow, deny, or set conditions without changing a sheet. A reviewed `adjudicate` command can change item quantities, bounded sheet values and ability modifiers, spells, attack profiles, manual features, custom actions, and companion upgrades. Both player and DM approval are required for sheet edits. Every accepted command is revision checked, validated as a whole, and recorded in the campaign event log; the adjudication ledger records its reason and affected actor.

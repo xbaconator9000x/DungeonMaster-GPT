@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {authoredRoutes,waypostDemo,waypostCanReport} from './web/waypost-demo.mjs';
 import {engine} from './engine.mjs';
 import {campaignKey,damagedCampaignKey,readCampaign,writeCampaign,importCampaign,restoreCampaign} from './web/campaign-store.mjs';
 const e=engine(()=>0.5),storage=new Map(),api={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v)};
@@ -40,3 +41,14 @@ const finished=check(ended,'finished','sessionCheckpoint',checkpoint);
 assert.equal(e.hud(finished).sessionCheckpoint.encounter,'ended','DM reason is not proof of a victory');
 const resumed=check(finished,'following-session','sessionCheckpoint',checkpoint);
 assert.equal(e.hud(e.validate(JSON.parse(JSON.stringify(resumed)))).sessionCheckpoint.encounter,null,'prior encounter is not counted twice');
+
+const waypost=waypostDemo(e);
+assert.deepEqual(authoredRoutes(waypost),[],'living sentinel blocks authored exit');
+assert.equal(waypostCanReport(waypost),false);
+const won=structuredClone(waypost);won.actors.sentinel.hp=0;
+const route=authoredRoutes(won)[0];
+assert.equal(route.id,'warden');
+const blocked=structuredClone(won);blocked.maps.warden.walls.push(route.positions.pc);
+assert.deepEqual(authoredRoutes(blocked),[],'blocked arrival never appears');
+const hidden=structuredClone(won);hidden.maps.waypost.links[0].hidden=true;
+assert.deepEqual(authoredRoutes(hidden),[],'hidden route never appears');
