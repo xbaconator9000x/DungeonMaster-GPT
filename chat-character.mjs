@@ -12,11 +12,11 @@ const check=(ok,message)=>{if(!ok)throw Error(message)};
 const narrow=b=>b?.identity?.class==='fighter'&&b.identity.species==='human'&&b.identity.background==='soldier';
 const limits='The playable builder currently supports the level-one Human Soldier Fighter with Defense, Tough, and a longsword and shield. Other listed combinations can be drafted, not played through this builder.';
 const cleanRecord=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
-const sheet=(p)=>({name:p.name,class:p.class,species:p.species,background:p.background,level:p.level,scores:p.scores,
+export const characterSheetData=(p)=>({name:p.name,class:p.class,species:p.species,background:p.background,level:p.level,scores:p.scores,
  hp:p.hp,maxHp:p.maxHp,ac:p.ac,speed:p.speed,proficiency:p.proficiency,skills:p.skills,languages:p.languages,size:p.size,
  saves:p.saveProficiencies,toolProficiencies:p.toolProficiencies,feats:p.feats,
- inventory:p.inventory.map(i=>({id:i.id,quantity:i.qty})),gold:p.gold,secondWind:p.resources?.secondWind??null,
- attack:{name:p.attack.name,bonus:p.attack.bonus,dice:p.attack.dice,sides:p.attack.sides,modifier:p.attack.mod},manualFeatures:p.manualFeatures});
+ inventory:p.inventory.map(i=>({id:i.id,quantity:i.qty})),gold:p.gold,copper:p.startingCopper,secondWind:p.resources?.secondWind??null,
+ attack:{name:p.attack.name,bonus:p.attack.bonus,dice:p.attack.dice,sides:p.attack.sides,modifier:p.attack.mod,fixedDamage:p.attack.fixedDamage},classPlan:p.characterPlan,manualFeatures:p.manualFeatures});
 
 export function nextCharacterStep(state,step,value,draft,build) {
  const current=state.chatCharacter;
@@ -41,7 +41,7 @@ export function nextCharacterStep(state,step,value,draft,build) {
   languages:Array.isArray(value.languages)?[...value.languages]:null,gamingSet:value.gamingSet,
   style:value.style,humanFeat:value.humanFeat,equipment:value.equipment};
  const candidate=build(current.input,choices);
- return {...current,step:'review',choices,review:sheet(candidate)};
+ return {...current,step:'review',choices,review:characterSheetData(candidate)};
 }
 
 export function creationProjection(state) {
@@ -58,5 +58,5 @@ export function creationProjection(state) {
 
 export function finalSheet(state) {
  const p=Object.values(state.actors).find(x=>x.control==='player');
- return state.chatCharacterFinished&&p.characterFinalized?sheet(p):null;
+ return state.chatCharacterFinished&&p.characterFinalized?characterSheetData(p):null;
 }

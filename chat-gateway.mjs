@@ -1,3 +1,4 @@
+import { srdStep, srdCreationProjection } from './srd-character.mjs';
 import { nextCharacterStep, creationProjection, finalSheet } from './chat-character.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -10,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -18,6 +19,7 @@ export function chatGateway(path,e=engine()) {
  const load=()=>readSave(path,e.validate);
  const signature=(s,revision)=>requireThat(s.revision===revision,'The save changed. Review the current scene before trying again.');
  function view(s) {
+  if(s.srdCreation)return {revision:s.revision,campaign:s.campaign?.title??null,creation:srdCreationProjection(s)};
   if(s.chatCharacter)return {revision:s.revision,campaign:s.campaign?.title??null,creation:creationProjection(s)};
   const c=s.combat,m=e.mapProjection(s);
   const mapIds=new Set((m.tokens??[]).map(t=>t.id));
@@ -51,13 +53,18 @@ export function chatGateway(path,e=engine()) {
   const controlled=()=>requireThat(a&&e.playerControlled(a)&&sameMap(s,a),'That actor is not controlled by the player here.');
   const available=()=>{controlled();requireThat(!c||(!c.pending&&current(s)===a.id),'Wait for the current turn or reaction decision.');};
   const cmd=(type,extra={})=>({type,id,expectedRevision:s.revision,...extra});
-  if(s.chatCharacter)requireThat(['character-choice','finalize-character'].includes(input.kind),'Finish the reviewed character before starting the adventure.');
+  if(s.srdCreation||s.chatCharacter)requireThat(['character-choice','finalize-character'].includes(input.kind),'Finish the reviewed character before starting the adventure.');
   switch(input.kind){
    case 'character-choice': {
+    if(s.srdCreation){
+     srdStep(s,input.step,input.value);
+     return cmd('srdCreationStep',{step:input.step,value:input.value,playerApproved:true});
+    }
     const next=nextCharacterStep(s,input.step,input.value,e.characterDraft,e.starterBuild);
     return cmd('chatCharacterStep',{step:input.step,value:input.step==='identity'?next.identity:input.step==='training'?next.choices:{method:next.input.method,scores:next.input.scores,boosts:next.input.boosts},playerApproved:true});
    }
    case 'finalize-character': {
+    if(s.srdCreation){requireThat(s.srdCreation.step==='review','No reviewed SRD build is ready to finalize.');return cmd('finalizeSRDCharacter',{playerApproved:true});}
     const b=s.chatCharacter;
     requireThat(b?.step==='review','No playable reviewed build is ready to finalize.');
     return cmd('finalizeStarter',{input:b.input,choices:b.choices,playerApproved:true});
@@ -79,6 +86,14 @@ export function chatGateway(path,e=engine()) {
    case 'attack':
     available();requireThat(a.pet?.actionPolicy!=='no-attack','This companion does not attack.');requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
     return cmd('attack',{actor:a.id,target:input.target,playerApproved:true});
+   case 'cast': {
+    available();requireThat(c&&a.spells.includes(input.spell),'This spell is not prepared and automated for this actor.');
+    const hostile=['magic-missile','fire-bolt'].includes(input.spell);
+    const targets=input.targets??[input.target];
+    const publicTargets=hostile?view(s).combat.targets:view(s).party;
+    requireThat(Array.isArray(targets)&&targets.length>0&&targets.length<=11&&targets.every(id=>publicTargets.some(t=>t.id===id)),'Choose supported visible spell targets.');
+    return cmd('cast',{actor:a.id,spell:input.spell,targets,playerApproved:true});
+   }
    case 'move': {
     available();
     const destination={x:input.x,y:input.y};
@@ -138,6 +153,7 @@ export function chatGateway(path,e=engine()) {
   return s;
  }
  return {
+  newSRDCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.srdCreation={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),
   newCompanionDemo:()=>withSaveLock(path,()=>{const example=e.validate(JSON.parse(readFileSync(new URL('./campaign/companion-demo.json',import.meta.url),'utf8')));writeSave(path,example,{create:true});return view(load());}),
@@ -178,6 +194,7 @@ export function chatGateway(path,e=engine()) {
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{})}):
+    staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level})}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
     staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};
    return {saved:true,revision:verified.revision,outcome,view:view(verified)};

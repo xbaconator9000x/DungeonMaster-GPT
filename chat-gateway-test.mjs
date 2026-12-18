@@ -93,7 +93,7 @@ try {
  reject('preview',{revision:s.revision,intent:{kind:'report'}},/no Waypost objective/i);
  // Guided choices are preserved mid-creation; unsupported drafts never become the default Fighter.
  active=join(dir,'guided.json');
- let guided=run('new-campaign');
+ let guided=run('new-starter-campaign');
  assert.equal(guided.creation.step,'identity');
  assert.match(recap(),/Character creation/);
  reject('preview',{revision:guided.revision,intent:{kind:'begin',target:'sentinel'}},/finish the reviewed character/i);
@@ -187,6 +187,47 @@ try {
  assert.equal(savedEnding.actors.sentinel.hp,0);
  assert.equal(savedEnding.quests.lantern.status,'completed');
  assert.match(recap(),/Return the waypost lantern · Complete/);
+ // The standard guided path creates a distinct spellcasting character, then uses the same
+ // player ID and prepared spell slots in the original adventure in independent CLI processes.
+ active=join(dir,'full-guided-wizard.json');
+ let mage=run('new-campaign');
+ assert.equal(mage.creation.options.classes.length,12);
+ assert.equal(mage.creation.options.species.length,9);
+ mage=choose(mage,'identity',{name:'Iona',class:'wizard',species:'elf',background:'sage'});
+ assert.equal(mage.creation.options.boostAbilities.includes('int'),true);
+ mage=choose(mage,'scores',{method:'standard',scores:{str:8,dex:14,con:13,int:15,wis:12,cha:10},boosts:{int:2,con:1}});
+ mage=choose(mage,'training',{size:'medium',skills:['investigation','medicine'],languages:['dwarvish','orc'],features:{
+  species:{lineage:'wood-elf',castingAbility:'wis',skill:'perception'},
+  feats:{'magic-initiate':{castingAbility:'int',cantrips:['mage-hand','light'],spell:'shield'}}
+ }});
+ mage=choose(mage,'gear',{classPackage:'a',backgroundPackage:'a',weapon:'arcane-focus-quarterstaff'});
+ const legal={cantrips:['fire-bolt','prestidigitation','minor-illusion'],spellbook:['magic-missile','mage-armor','shield','sleep','grease','detect-magic'],prepared:['magic-missile','mage-armor','shield','sleep']};
+ reject('preview',{revision:mage.revision,intent:{kind:'character-choice',step:'spells',value:{...legal,prepared:['cure-wounds','mage-armor','shield','sleep']}}},/allowed prepared spells/);
+ mage=choose(mage,'spells',legal);
+ assert.equal(mage.creation.step,'review');
+ assert.match(recap(),/Iona.*Level 1 wizard/);
+ assert.match(recap(),/shield spell effect/);
+ assert.match(recap(),/Speed 35 ft/);
+ const mageReview=preview(mage,{kind:'finalize-character'});
+ assert.equal(mageReview.needsApproval,true);
+ const activeMage=commit(mageReview,'approved').view;
+ const caster=JSON.parse(raw()).actors.pc;
+ assert.equal(caster.name,'Iona');assert.equal(caster.class,'wizard');
+ assert.equal(caster.slots[1],2);assert.equal(caster.characterPlan.casting.spellbook.length,6);
+ assert(caster.characterPlan.casting.originSpells.some(s=>s.id==='druidcraft'));
+ assert.equal(caster.attack.id,'arcane-focus-quarterstaff');
+ mage=play(activeMage,{kind:'begin',target:'sentinel'});
+ reject('preview',{revision:mage.revision,intent:{kind:'cast',spell:'shield',target:'pc'}},/not prepared and automated/i);
+ const missiles=commit(preview(mage,{kind:'cast',spell:'magic-missile',targets:['sentinel','sentinel','sentinel']}));
+ assert.equal(missiles.outcome.spell,'magic-missile');
+ assert.equal(missiles.view.combat,null);
+ mage=play(missiles.view,{kind:'travel',destination:'warden'});
+ mage=play(mage,{kind:'checkpoint',summary:'Iona recovered the lantern.',nextStep:'Tell the warden.'});
+ const mageCopy=join(dir,'copied-wizard-campaign.json');copyFileSync(active,mageCopy);active=mageCopy;
+ assert.deepEqual(run('resume'),mage);
+ assert.equal(JSON.parse(raw()).actors.pc.id,'pc');
+ assert.equal(JSON.parse(raw()).actors.pc.slots[1],1);
+ assert.equal(play(mage,{kind:'report'}).waypostCompleted,true);
  // A separate player-owned companion fixture demonstrates a bounded change.
  active=join(dir,'private-companion.json');
  let companion=run('new-companion-demo');

@@ -13,9 +13,11 @@ export function formatCharacterSheet(sheet) {
   ['str','dex','con','int','wis','cha'].map(k=>k.toUpperCase()+' '+sheet.scores[k]).join(' · '),
   '**Saves:** '+list(sheet.saves)+' · **Skills:** '+list(sheet.skills),
   '**Languages:** '+list(sheet.languages)+' · **Training:** '+list(sheet.toolProficiencies)+' · **Feats / style:** '+list(sheet.feats),
-  '**Weapon:** '+text(attack.name)+' · +'+attack.bonus+' to hit · '+attack.dice+'d'+attack.sides+(attack.modifier<0?' − ':' + ')+Math.abs(attack.modifier),
-  '**Pack:** '+(sheet.inventory?.map(i=>text(i.id.replace(/-/g,' '))+' ×'+i.quantity).join(', ')||'None')+' · '+sheet.gold+' gp',
+  '**Weapon:** '+text(attack.name)+' · +'+attack.bonus+' to hit · '+(attack.fixedDamage===undefined?attack.dice+'d'+attack.sides:attack.fixedDamage)+(attack.modifier<0?' − ':' + ')+Math.abs(attack.modifier),
+  '**Pack:** '+(sheet.inventory?.map(i=>text(i.id.replace(/-/g,' '))+' ×'+i.quantity).join(', ')||'None')+' · '+(sheet.copper===undefined?sheet.gold+' gp':Math.floor(sheet.copper/100)+' gp '+sheet.copper%100+' cp'),
   ...(sheet.secondWind?['**Second Wind:** '+sheet.secondWind.current+'/'+sheet.secondWind.max]:[]),
+  ...(sheet.classPlan?.features?.length?['**Class and origin:** '+list(sheet.classPlan.features)]:[]),
+  ...(sheet.classPlan?.casting?.prepared.length?['**Prepared:** '+list(sheet.classPlan.casting.prepared)+' · **Cantrips:** '+list(sheet.classPlan.casting.cantrips)]:[]),
   '**Manual:** '+list(sheet.manualFeatures)
  ].join('\n');
 }
