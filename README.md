@@ -3,18 +3,18 @@
 A persistent, solo tabletop campaign engine using the revised 2024 D&D rules (SRD 5.2.1). Formerly the spare Pokemon-d20 repository. This is a first playable mechanical prototype, not a complete 5.5e implementation.
 
 ## Quick start
-Requires Node.js 20+; no dependencies.
+**Playing in ChatGPT?** Start with [the player quickstart and paste-ready DM cards](docs/CHAT_QUICKSTART.md). You need a private, tool-enabled ChatGPT session with the checkout, Node.js 20+ and a writable private save directory; ordinary chat alone does not connect to the engine.
+
+For the direct engine CLI (not needed by the player), use Node.js 20+. There are no dependencies. Set `DUNGEONMASTER_PRIVATE_DIR` to an existing private directory outside the checkout.
 
     npm test
-    node cli.mjs new ./private-save.json
-    node cli.mjs hud ./private-save.json
-    node cli.mjs apply ./private-save.json '{"id":"start-1","expectedRevision":0,"type":"start","participants":["pc","mira","aldric","nyssa","raider"]}'
-
-Use a ChatGPT Project with docs/DM_PROTOCOL.md. Load the engine and the latest private save, resolve actions through code, save and verify the new revision before showing the HUD. The repository is public: never commit actual private campaign saves, prompts, or personal data. The CLI writes local saves atomically; cross-chat private save transport still requires an explicit upload or a tested private connector workflow.
+    node cli.mjs new "$DUNGEONMASTER_PRIVATE_DIR/private-save.json"
+    node cli.mjs hud "$DUNGEONMASTER_PRIVATE_DIR/private-save.json"
+    node cli.mjs apply "$DUNGEONMASTER_PRIVATE_DIR/private-save.json" '{"id":"start-1","expectedRevision":0,"type":"start","participants":["pc","mira","aldric","nyssa","raider"]}'
 
 Run `node demo.mjs` for a live randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs both regression suites.
 
-To play in chat, follow [Play in a chat](docs/CHAT_PLAY.md). The player talks to the DM normally; in a tool-enabled ChatGPT session, the DM runs the private command gateway and confirms the save before narrating. The included Waypost adventure demonstrates this without a browser, and can resume from the same private save.
+For the DM/operator command contract, see [Play in a chat](docs/CHAT_PLAY.md). The original Waypost adventure runs without a browser. A different tool session needs the exact private save plus its matching handoff receipt.
 
 For a short original browser adventure, serve the repository with `python3 -m http.server 8000`, open [the 3D tabletop](http://localhost:8000/web/board.html), and choose **Play the waypost adventure**. Fight, travel, save a session checkpoint and report back. You can [download and restore a private save](docs/ADJUDICATION_AND_SHARED_SAVE.md); no account or cloud sync is required or provided.
 

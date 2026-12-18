@@ -1,0 +1,56 @@
+# Start DungeonMaster GPT in chat
+
+You play your character by typing ordinary messages. DungeonMaster GPT uses the included original adventure, **A Light at the Waypost**, to guide you through a level-one SRD character and a short campaign. You do not need to run commands, fill in JSON, or open the game board.
+
+**First, choose a private, tool-enabled conversation.** The DM needs an actual command runner with Node.js 20+, the current repository checkout, and permission to read and write a private save directory **outside** the checkout. Not every ChatGPT chat or Project has these capabilities. Merely pasting the prompt, adding a GitHub link, or uploading source as knowledge does not install a tool. If the DM cannot confirm all three, use a tool-enabled session or play without the engine; it must not claim anything was saved.
+
+## New game: paste this into your DM chat
+
+> Run DungeonMaster GPT as my DM using the checked-out `xbaconator9000x/DungeonMaster-GPT` repository. Before opening an adventure, actually verify that you can run Node.js 20+, read the checkout and use a private writable save directory outside it. If you cannot, tell me what is missing and don't claim engine-backed play.
+>
+> Read `docs/DM_PROTOCOL.md` and `docs/CHAT_PLAY.md`. Start a **new** private Waypost campaign with the documented `new-campaign` entry point, not the demo that skips creation. Don't overwrite an existing save. Ask me for the character choices one stage at a time. Show my reviewed character sheet in chat and wait for my approval to start play as that character.
+>
+> I will type naturally. Use the tool to preview and save only my actual actions, ask when an intent is unclear, and check the saved result before narrating. Ask for explicit approval before applying a new ruling or editing a sheet. Show me the player-facing recap in chat when useful. Don't show the raw save, authorisation receipts, private notes or hidden encounters.
+
+Expect the first game question to be about class, species, background and name. For example: “I’d like to make a dwarf Barbarian. What backgrounds are available?” You can ask for the sheet or recap in ordinary words at any time. Some choices are legal to put on the sheet but still require a DM ruling to use.
+
+## Resume: paste this into a new trusted DM chat
+
+Before leaving the old tool session, say: “Let’s stop here. Save a checkpoint and prepare a private handoff for my next DM session.” The handoff requires **both** the exact authoritative save file and its matching receipt. Arrange access through a private file transfer or an explicitly authorised private location available to the next DM. Don't post either file in a shared room or on GitHub. A receipt or a chat recap alone cannot restart play.
+
+> Continue my existing DungeonMaster GPT campaign, **not** a new game. I am giving you authorised access to the exact private save and its matching handoff receipt. Read `docs/CHAT_PLAY.md`. Run the checked `resume` call using that receipt as `expect` before claiming anything loaded. If the file or receipt isn't accessible, or verification fails, stop and tell me what is missing; don't reset, repair or replace the save. On success, show the safe recap and ask what I do next. Keep both files and private campaign details out of player-facing messages.
+
+This is a manual handoff, not automatic cloud sync. If a tool workspace is temporary, transfer an approved checkpoint before leaving it.
+
+## Operator command reference
+
+Run from the repository root. The examples below use a POSIX shell and an **existing** private writable directory set in `DUNGEONMASTER_PRIVATE_DIR` by the operator. Check that the path is genuinely private and outside the checkout; the shell test alone does not verify privacy. The person playing does not run these commands.
+
+```sh
+(
+set -eu
+node -e 'if (+process.versions.node.split(".")[0] < 20) process.exit(1)'
+test -r chat-cli.mjs && test -r docs/DM_PROTOCOL.md && test -r docs/CHAT_PLAY.md
+test -d "$DUNGEONMASTER_PRIVATE_DIR" && test -w "$DUNGEONMASTER_PRIVATE_DIR"
+
+# New game only. This call refuses to overwrite an existing save.
+SAVE="$DUNGEONMASTER_PRIVATE_DIR/waypost.json"
+node chat-cli.mjs new-campaign "$SAVE"
+node chat-cli.mjs resume "$SAVE"
+node chat-cli.mjs recap "$SAVE"
+)
+```
+
+During creation, use `node chat-cli.mjs sheet "$SAVE"` when the latest stage is **review**. For supported actions, actual permission and checkpoint commands, follow [Play in a chat](CHAT_PLAY.md#a-turn-in-plain-language). After the player has approved and the tool has saved a checkpoint, write the matching handoff receipt to a private file. Put the receipt path in `RECEIPT` **on both sessions**.
+
+```sh
+# Old tool session, immediately after an approved checkpoint:
+RECEIPT="$DUNGEONMASTER_PRIVATE_DIR/waypost-handoff.json"
+(umask 077; set -C; node chat-cli.mjs handoff "$SAVE" > "$RECEIPT")
+
+# New tool session: SAVE and RECEIPT point to the authorised exact private copies.
+VERIFY=$(node -e 'const fs=require("node:fs");process.stdout.write(JSON.stringify({expect:JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}))' "$RECEIPT")
+node chat-cli.mjs resume "$SAVE" "$VERIFY" && node chat-cli.mjs recap "$SAVE"
+```
+
+If the checkpoint receipt command fails, the redirect can leave an empty file; don't hand off that file. The old session should use a fresh private receipt filename after recording a valid checkpoint. The new session must not use unchecked `resume` to work around a mismatch. This repo does not supply a hosted chat bot, account authentication, shared storage or a live connection to a regular ChatGPT conversation.

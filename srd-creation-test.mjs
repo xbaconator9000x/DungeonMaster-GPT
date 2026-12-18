@@ -43,6 +43,11 @@ for(const cls of names){
  }
  const pc=buildSRDCharacter(state.srdCreation);
  assert.equal(pc.class,cls);assert.equal(pc.hp,c.hitDie+3);assert.equal(pc.ac,cls==='barbarian'?14:12);
+ if(cls==='barbarian'){
+  assert(pc.characterPlan.features.includes('barbarian-unarmored-defense'));
+  assert(!pc.characterPlan.manual.includes('barbarian-unarmored-defense effect'));
+  assert(pc.characterPlan.manual.includes('rage effect'));
+ }
  assert.equal(pc.initiativeModifier,4);assert.deepEqual(pc.resistances,['poison']);
  if(cls==='warlock'){assert.deepEqual(pc.slots,{});assert.equal(pc.characterPlan.pactSlots,1);assert.deepEqual(pc.spells,[]);}
  if(c.casting&&cls!=='warlock')assert.equal(pc.slots[1],c.casting.slots[1]);

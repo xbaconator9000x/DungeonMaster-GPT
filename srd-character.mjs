@@ -224,7 +224,9 @@ export function buildSRDCharacter(g) {
  const slotCount=c.casting?.slots?.[1]??0;
  const slots=slotCount&&!c.casting?.pact?{1:slotCount}:{};
  const training=[...(c.tools??[]),...(b.tools??[]),...(g.training.features.background.tool?[g.training.features.background.tool]:[]),...(Array.isArray(pick.toolProficiencies)?pick.toolProficiencies:pick.toolProficiencies?[pick.toolProficiencies]:[]),...g.training.features.feats.flatMap(x=>(x.selected.proficiencies??[]).filter(id=>!ALL_SKILLS.includes(id)))];
- const manual=unique([...(c.manual??[]),...(s.manual??[]),...(b.manual??[]),...featIds.filter(x=>!['tough','alert'].includes(x)).map(id=>id+' effect'),...((c.features??[]).filter(id=>!['second-wind','spellcasting'].includes(id)).map(id=>id+' effect')),
+ // This is applied to the reviewed starting AC above, not a manual feature.
+ const startingEffects=new Set(['second-wind','spellcasting','barbarian-unarmored-defense']);
+ const manual=unique([...(c.manual??[]),...(s.manual??[]),...(b.manual??[]),...featIds.filter(x=>!['tough','alert'].includes(x)).map(id=>id+' effect'),...((c.features??[]).filter(id=>!startingEffects.has(id)).map(id=>id+' effect')),
   ...((featIds.includes('alert'))?['Alert initiative swap is manual']:[]),...(g.training.features.feats.filter(f=>f.id==='magic-initiate').map(()=> 'Magic Initiate origin casting is manual')), ...((weapon?.ammunition)?['Track ammunition and weapon handling manually']:[]),
   ...([...plans.cantrips,...plans.prepared].filter(x=>!implemented.includes(x)).map(x=>x+' spell effect')),
   'Unimplemented class, origin and equipment effects require a reviewed DM ruling.']);
