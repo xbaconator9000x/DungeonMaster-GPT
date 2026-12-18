@@ -56,12 +56,30 @@ try{
  }
  await gm.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
  for(const id of ['pc','pc-two','sentinel'])await gm.locator('#participants input[value="'+id+'"]').check();
- await gm.getByLabel('Reveal Scrap Sentinel to players').check();
  await click(gm,'Start encounter');
  await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
+ const act=async(token,body)=>fetch(url+'/act',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const hidden=read();
+ for(const p of [p1,p2]){
+  assert.equal(await p.locator('#map-tokens li').count(),1);
+  assert.equal(await p.locator('#table-notice').innerText(),'');
+  assert.equal(await p.getByRole('button',{name:'Reveal Scrap Sentinel to players'}).count(),0);
+ }
+ const reveal={type:'reveal-sentinel',id:'revealer-check',expectedRevision:hidden.revision};
+ assert.equal((await act(two,reveal)).status,403);
+ assert.equal((await act(gmToken,{...reveal,expectedRevision:hidden.revision-1})).status,409);
+ assert.equal(read().revision,hidden.revision);
+ await gm.getByRole('button',{name:'Reveal Scrap Sentinel to players',exact:true}).press('Enter');
+ for(const p of [p1,p2]){
+  await p.locator('#table-notice').getByText('The GM revealed Scrap Sentinel on the map.').waitFor();
+  await p.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
+ }
+ const shared=read();assert.equal(shared.revision,hidden.revision+1);
+ assert.deepEqual(shared.combat,hidden.combat);
+ assert.equal((await act(gmToken,{...reveal,expectedRevision:shared.revision})).status,409);
+ assert.equal(read().revision,shared.revision);
  await p2.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
  const current=read(),startPos=current.actors['pc-two'].pos;
- const act=async(token,body)=>fetch(url+'/act',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const request={id:'browser-move-check',type:'step',actor:'pc-two',direction:'west',expectedRevision:current.revision};
  assert(await p2.getByRole('button',{name:'Move west',exact:true}).isHidden(),'occupied square unavailable');
  assert(await p1.getByRole('button',{name:/^Move /}).count()===0,'waiting seat has no movement controls');
@@ -83,6 +101,7 @@ try{
  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
  await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
+ await p2.locator('#table-notice').getByText('The GM revealed Scrap Sentinel on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
  assert((await dodge.boundingBox()).y+44<=740,'player’s primary action fits the phone viewport');

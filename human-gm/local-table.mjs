@@ -20,8 +20,13 @@ function denied(status,message){throw Object.assign(Error(message),{status});}
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
 const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
 const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&s.campaign?.id==='waypost-mini';
-const revealedSentinel=s=>hostedWaypost(s)&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0&&
- s.events.findLast(event=>event.command?.type==='start')?.command?.revealSentinel===true;
+const liveSentinel=s=>hostedWaypost(s)&&s.activeMap==='waypost'&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0;
+const revealedSentinel=s=>{
+ if(!liveSentinel(s))return false;
+ const start=s.events.findLastIndex(event=>event.command?.type==='start');
+ return start>=0&&(s.events[start].command.revealSentinel===true||
+  s.events.slice(start+1).some(event=>event.command?.type==='revealWaypostSentinel'));
+};
 const atCheckpoint=s=>s.events.some(event=>event.command?.type==='sessionCheckpoint');
 const waypostAction=s=>{
  if(!hostedWaypost(s))return null;
@@ -65,6 +70,7 @@ const viewFor=(e,s,actor)=>{
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
  return {revision:s.revision,sceneAvailable:true,location:s.location,
+  ...(revealedSentinel(s)?{notice:'The GM revealed Scrap Sentinel on the map.'}:{}),
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:atCheckpoint(s)?'Lantern returned · Session saved':'Lantern returned'}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
@@ -119,6 +125,11 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
    if(input.revealSentinel===true&&(!hostedWaypost(s)||!input.participants.includes('sentinel')))denied(400,'Include the sentinel before revealing it.');
    return {...base,type:'start',participants:input.participants,...(input.revealSentinel===true?{revealSentinel:true}:{})};
   }
+  if(input.type==='reveal-sentinel'){
+   if(!actor.gm)denied(403,'Only the GM may reveal the opponent.');
+   if(!liveSentinel(s)||revealedSentinel(s))denied(409,'That reveal is not available.');
+   return {...base,type:'revealWaypostSentinel',dmApproved:true};
+  }
   if(['finish','travel','report','checkpoint'].includes(input.type)){
    if(!actor.gm)denied(403,'Only the GM may advance this scene.');
    if(waypostAction(s)!==input.type)denied(409,'That Waypost step is not available.');
@@ -164,7 +175,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s),steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

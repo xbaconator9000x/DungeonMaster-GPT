@@ -57,6 +57,7 @@ function render(v){
  put('role',gm?'GM seat':'Player seat');
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
  put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
+ if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
  drawBoard(v.board);
  put('seat',gm?'Game Master':a?.name??'Player');
  const loc=gm?s.location:v.location;
@@ -81,6 +82,7 @@ function render(v){
  if(gm){
   const id=c?.pending?.reactors[0]??c?.order[c.index],a=id?s.actors[id]:null;
   put('turn',a?'Round '+c.round+' · '+a.name:'No active encounter');
+  if(v.canRevealSentinel)control('Reveal Scrap Sentinel to players','reveal-sentinel');
   if(v.waypostAction){const names={finish:'Record victory',travel:'Return to the warden',report:'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
    if(c.pending)control('Decline reaction','decline-reaction',id);
