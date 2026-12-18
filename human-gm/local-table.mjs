@@ -31,11 +31,21 @@ const waypostAction=s=>{
  if(!s.combat&&s.activeMap==='warden'&&s.quests.lantern?.status==='completed'&&!atCheckpoint(s))return 'checkpoint';
  return null;
 };
+// A coordinate grid, not a dungeon reveal: never send terrain, walls, links, hidden features,
+// other player seats, or an unrevealed opponent in this projection.
+function seatBoard(s,actors){
+ const m=s.maps?.[s.activeMap]??s.map;
+ if(!m||![m.width,m.height].every(n=>Number.isInteger(n)&&n>0&&n<=200))return null;
+ return {width:m.width,height:m.height,tokens:actors
+  .filter(([,a])=>a?.pos&&Number.isInteger(a.pos.x)&&Number.isInteger(a.pos.y)&&a.pos.x>=0&&a.pos.y>=0&&a.pos.x<m.width&&a.pos.y<m.height)
+  .map(([kind,a])=>({kind,name:a.name,x:a.pos.x,y:a.pos.y}))};
+}
 const viewFor=(s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
  return {revision:s.revision,sceneAvailable:true,location:s.location,
+  board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:atCheckpoint(s)?'Lantern returned · Session saved':'Lantern returned'}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
@@ -130,7 +140,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s)}:{role:'player',...viewFor(s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

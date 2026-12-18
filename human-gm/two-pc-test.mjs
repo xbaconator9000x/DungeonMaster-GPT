@@ -43,7 +43,13 @@ try{
  const [mismatch]=await request(one,{id:'cross-seat',type:'dodge',actor:'pc-two',expectedRevision:opened.revision});
  assert.equal(mismatch,403);
  const [,notRevealed]=await request(two);
- assert(!JSON.stringify(notRevealed).includes('sentinel'));
+ assert.doesNotMatch(JSON.stringify(notRevealed),/sentinel/i);
+ const coords=a=>({x:a.pos.x,y:a.pos.y});
+ assert.deepEqual(notRevealed.board,{
+  width:fresh.map.width,height:fresh.map.height,
+  tokens:[{kind:'self',name:'Briar',...coords(fresh.actors['pc-two'])}],
+ });
+ assert(opened.board.tokens.some(t=>t.kind==='opponent'&&t.name==='Scrap Sentinel'));
  const hidden=target=>request(two,{id:'hidden-target',type:'attack',actor:'pc-two',target,expectedRevision:opened.revision});
  assert.deepEqual(await hidden('sentinel'),await hidden('not-a-real-actor'));
  assert.equal((await hidden('sentinel'))[0],403);

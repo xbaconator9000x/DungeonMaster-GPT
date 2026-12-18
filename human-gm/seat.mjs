@@ -2,13 +2,36 @@ const $=id=>document.getElementById(id);
 let token='', view=null, busy=false, generation=0, roster='';
 const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
 const message=text=>put('status',text);
+const svgNS='http://www.w3.org/2000/svg';
+function shape(parent,tag,attrs){
+ const node=document.createElementNS(svgNS,tag);
+ for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
+ parent.append(node);return node;
+}
+function drawBoard(board){
+ const map=$('grid'),legend=$('map-tokens');
+ map.replaceChildren();legend.replaceChildren();
+ map.hidden=!board;
+ if(!board)return;
+ const {width:w,height:h,tokens}=board;
+ const svg=shape(map,'svg',{viewBox:'0 0 '+w+' '+h,'aria-hidden':'true'});
+ const defs=shape(svg,'defs',{});
+ const pattern=shape(defs,'pattern',{id:'square',width:1,height:1,patternUnits:'userSpaceOnUse'});
+ shape(pattern,'path',{d:'M 1 0 L 0 0 0 1',class:'grid-line'});
+ shape(svg,'rect',{width:w,height:h,fill:'url(#square)'});
+ for(const [i,t] of tokens.entries()){
+  shape(svg,'circle',{class:'token '+t.kind,cx:t.x+.5,cy:t.y+.5,r:.36});
+  shape(svg,'text',{x:t.x+.5,y:t.y+.5,class:'marker'}).textContent=i+1;
+  const label=document.createElement('li');label.textContent=t.name+(t.kind==='self'?' (you)':'')+' · Column '+(t.x+1)+', row '+(t.y+1);legend.append(label);
+ }
+}
 function clear(){
  generation++;token='';view=null;busy=false;roster='';
  $('table').hidden=true;$('join').hidden=false;
  $('credential').value='';$('reveal').checked=false;
- for(const id of ['seat','scene','turn','position','controls','revision'])put(id,'');
+ for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;
+ $('encounter').hidden=true;$('board').hidden=true;drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -19,14 +42,19 @@ async function call(path,action){
  return payload;
 }
 function control(label,type,actor,extra={}){
- const button=document.createElement('button');button.textContent=label;
+ const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??'');
  button.onclick=()=>operate({type,actor,...extra});$('controls').append(button);
 }
 function render(v){
  if(view?.revision===v.revision)return; // Leave focus and the GM's selections alone on idle polls.
+ const previousFocus=$('controls').contains(document.activeElement)?document.activeElement.dataset.control:null;
  view=v;$('table').hidden=false;$('join').hidden=true;
  const gm=v.role==='gm',s=v.state,c=gm?s.combat:v.combat;
  const available=gm||v.sceneAvailable,a=v.self;
+ put('role',gm?'GM seat':'Player seat');
+ put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
+ put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'}`);
+ drawBoard(v.board);
  put('seat',gm?'Game Master':a?.name??'Player');
  const loc=gm?s.location:v.location;
  put('scene',available?(typeof loc==='string'?loc:loc?.name??'Current scene'):'Your actor is not in this scene.');
@@ -63,6 +91,7 @@ function render(v){
    else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);}
   }
  } else put('turn','Waiting for your actor.');
+ if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
 }
 async function operate(action){
  if(!token||busy||action&&!view)return;
@@ -72,6 +101,7 @@ async function operate(action){
   const r=await call(action?'/act':'/view',action&&{...action,expectedRevision:view.revision,id:crypto.randomUUID()});
   if(start!==generation)return;
   render(r);
+  if(joining)$('seat').focus();
   if(action||joining)message(action?'Action saved.':'Connected to the local table.');
  }catch(e){
   if(start!==generation)return;

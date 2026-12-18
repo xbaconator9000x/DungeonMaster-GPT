@@ -26,12 +26,12 @@ async function close(){
  if(table){table.server.close();await once(table.server,'close');table=null;}
 }
 async function joinSeat(token,player,name){
- const page=await browser.newPage();
+ const page=await browser.newPage(player?{viewport:{width:360,height:740},isMobile:true,hasTouch:true}:{});
  page.on('pageerror',e=>errors.push(e.message));
  if(player)page.on('response',async r=>{if(/\/(view|act)$/.test(r.url()))await r.json().then(v=>received.push(v),()=>{});});
  await page.goto(url);
  await page.locator('#credential').fill(token);
- await page.getByRole('button',{name:'Join table'}).click();
+ await page.locator('#credential').press('Enter');
  await page.getByRole('heading',{name}).waitFor();
  return page;
 }
@@ -45,13 +45,30 @@ try{
  writeFileSync(path,JSON.stringify(state));
  await restart();
  let [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ for(const [p,own,other] of [[p1,'Rowan','Briar'],[p2,'Briar','Rowan']]){
+  const markers=p.locator('#map-tokens');
+  await markers.getByText(own+' (you)',{exact:false}).waitFor();
+  assert(!(await markers.innerText()).includes(other));
+  assert(!(await markers.innerText()).includes('Sentinel'));
+  assert.equal(await markers.locator('li').count(),1);
+  assert(await p.locator('#seat').evaluate(elem=>elem===document.activeElement));
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ await gm.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
  for(const id of ['pc','pc-two','sentinel'])await gm.locator('#participants input[value="'+id+'"]').check();
  await gm.getByLabel('Reveal Scrap Sentinel to players').check();
  await click(gm,'Start encounter');
  await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
- await click(p2,'Dodge');
+ await p2.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
+ const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
+ await dodge.focus();
+ await p2.waitForTimeout(800);
+ assert(await dodge.evaluate(elem=>elem===document.activeElement));
+ await dodge.press('Enter');
  await p2.getByText('Action saved.',{exact:true}).waitFor();
- await click(p2,'End turn');
+ assert(await p2.locator('#action-title').evaluate(elem=>elem===document.activeElement));
+ assert.match(await p2.locator('#economy').innerText(),/Action: spent/);
+ await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
  await click(p1,'Attack Scrap Sentinel');
  await click(gm,'Record victory');
  await click(gm,'Return to the warden');
@@ -73,9 +90,17 @@ try{
   await p.locator('#scene').filter({hasText:'Session saved'}).waitFor();
   assert(!(await p.locator('main').innerText()).includes(forbidden));
   assert(await p.getByRole('button',{name:'Save completed session'}).isHidden());
+  assert(!(await p.locator('#map-tokens').innerText()).includes('Sentinel'));
+  assert.equal(await p.locator('#map-tokens li').count(),1);
  }
  assert(received.length>=12);
- for(const value of received)assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference/i);
+ for(const value of received){
+  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|discovered/i);
+  for(const marker of value.board?.tokens??[]){
+   assert.deepEqual(Object.keys(marker).sort(),['kind','name','x','y']);
+   assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name==='Scrap Sentinel');
+  }
+ }
  assert.deepEqual(errors,[]);
  console.log('Browser Waypost complete: two reviewed PCs and a GM, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
 }finally{await close();rmSync(dir,{recursive:true,force:true});}
