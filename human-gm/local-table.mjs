@@ -1,8 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { engine } from '../engine.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
 
+const assets=new Map([
+ ['/', ['text/html', 'seat.html']],
+ ['/seat.css', ['text/css','seat.css']],
+ ['/seat.mjs', ['text/javascript','seat.mjs']],
+].map(([route,[mime,file]])=>[route,[mime,readFileSync(new URL(file,import.meta.url))]]));
+const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
+ 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 const tokenPattern=/^[0-9a-f]{64}$/;
 const actorId=/^[a-z][a-z0-9-]{0,63}$/;
 const receiptId=/^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -29,7 +37,7 @@ async function body(req){
  if(!input||typeof input!=='object'||Array.isArray(input))denied(400,'Invalid request body.');
  return input;
 }
-const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
+const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
 
 /** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
 export function createLocalHumanTable({path,gmToken,seats,e=engine()}){
@@ -82,8 +90,14 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine()}){
  }
  const server=createServer(async(req,res)=>{
   try{
-   // Only explicitly local operators. No CORS, browser account or remote exposure.
-   if(!/^127\.0\.0\.1(?::\d{1,5})?$/.test(req.headers.host??'')||req.headers.origin)denied(403,'This interface is loopback-only and does not accept browser origins.');
+   // Only the exact bound loopback origin may use this interface. Never grant CORS.
+   const host='127.0.0.1:'+server.address().port;
+   if(req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host)||
+      ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site']))denied(403,'Only this local table origin is accepted.');
+   const asset=assets.get(req.url);
+   if(req.method==='GET'&&asset){
+    res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
+   }
    const actor=auth(req);
    const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s}:{role:'player',...viewFor(s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
