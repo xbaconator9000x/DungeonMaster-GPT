@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {authoredRoutes,waypostDemo,waypostCanReport} from './web/waypost-demo.mjs';
 import {engine} from './engine.mjs';
-import {readCampaign,writeCampaign,importCampaign} from './web/campaign-store.mjs';
+import {campaignKey,damagedCampaignKey,readCampaign,writeCampaign,importCampaign,restoreCampaign} from './web/campaign-store.mjs';
 const e=engine(()=>0.5),storage=new Map(),api={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v)};
 const validate=s=>e.validate(s);
 const initial=e.demo();assert.equal(readCampaign(api,validate),null);
@@ -14,3 +15,40 @@ assert.throws(()=>importCampaign(api,initial,validate),/Confirm replacement/);
 assert.equal(importCampaign(api,initial,validate,true),0);
 assert.equal(readCampaign(api,validate).revision,0);
 console.log('shared campaign storage checks passed');
+
+// A broken active slot does not prevent explicit recovery or get silently erased.
+storage.set(campaignKey,'{broken');
+assert.throws(()=>restoreCampaign(api,r.state,validate),/Confirm replacement/);
+assert.equal(storage.get(campaignKey),'{broken');
+assert.throws(()=>restoreCampaign(api,{bad:true},validate,true));
+assert.equal(storage.get(campaignKey),'{broken');
+assert.equal(restoreCampaign(api,r.state,validate,true),1);
+assert.equal(storage.get(damagedCampaignKey),'{broken');
+assert.equal(readCampaign(api,validate).revision,1);
+const full={...api,setItem:(k,v)=>{if(k===damagedCampaignKey)throw Error('Quota exceeded');api.setItem(k,v)}};
+storage.set(campaignKey,'also broken');
+assert.throws(()=>restoreCampaign(full,r.state,validate,true),/Quota exceeded/);
+assert.equal(storage.get(campaignKey),'also broken');
+
+const check=(s,id,type,extra={})=>e.resolve(s,{id,type,expectedRevision:s.revision,...extra}).state;
+const checkpoint={summary:'The patrol was stopped.',nextStep:'Check the door.',playerApproved:true};
+assert.throws(()=>check(initial,'no-approval','sessionCheckpoint',{...checkpoint,playerApproved:false}),/player-approved/);
+assert.throws(()=>check(initial,'no-plan','sessionCheckpoint',{...checkpoint,nextStep:'   '}),/summary and next step/);
+const fight=check(initial,'open-fight','start',{participants:['pc','raider']});
+assert.throws(()=>check(fight,'in-combat','sessionCheckpoint',checkpoint),/finish combat/);
+const ended=check(fight,'dm-ended','endCombat',{dmReason:'enemies defeated'});
+const finished=check(ended,'finished','sessionCheckpoint',checkpoint);
+assert.equal(e.hud(finished).sessionCheckpoint.encounter,'ended','DM reason is not proof of a victory');
+const resumed=check(finished,'following-session','sessionCheckpoint',checkpoint);
+assert.equal(e.hud(e.validate(JSON.parse(JSON.stringify(resumed)))).sessionCheckpoint.encounter,null,'prior encounter is not counted twice');
+
+const waypost=waypostDemo(e);
+assert.deepEqual(authoredRoutes(waypost),[],'living sentinel blocks authored exit');
+assert.equal(waypostCanReport(waypost),false);
+const won=structuredClone(waypost);won.actors.sentinel.hp=0;
+const route=authoredRoutes(won)[0];
+assert.equal(route.id,'warden');
+const blocked=structuredClone(won);blocked.maps.warden.walls.push(route.positions.pc);
+assert.deepEqual(authoredRoutes(blocked),[],'blocked arrival never appears');
+const hidden=structuredClone(won);hidden.maps.waypost.links[0].hidden=true;
+assert.deepEqual(authoredRoutes(hidden),[],'hidden route never appears');

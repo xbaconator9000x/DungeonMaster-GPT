@@ -23,6 +23,10 @@ Use a ChatGPT Project with [docs/DM_PROTOCOL.md](docs/DM_PROTOCOL.md). Load the 
 
 Run `node demo.mjs` for a randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs the engine, catalogue, board, save and adjudication regression checks.
 
+To play in chat, follow [Play in a chat](docs/CHAT_PLAY.md). The player talks to the DM normally; in a tool-enabled ChatGPT session, the DM runs the private command gateway and confirms the save before narrating. The included Waypost adventure demonstrates this without a browser, and can resume from the same private save.
+
+For a short original browser adventure, serve the repository with `python3 -m http.server 8000`, open [the 3D tabletop](http://localhost:8000/web/board.html), and choose **Play the waypost adventure**. Fight, travel, save a session checkpoint and report back. You can [download and restore a private save](docs/ADJUDICATION_AND_SHARED_SAVE.md); no account or cloud sync is required or provided.
+
 ## Implemented
 Revision-checked transactional state, event journal, initiative, grid movement with difficult terrain, basic attacks and criticals, HP and death saves, action/bonus tracking, basic checks, five starter spells (Cure Wounds, Healing Word, Magic Missile, Fire Bolt, Bless), spell slots, Bless attack bonuses and concentration saves, basic autonomous NPC tactical proposals, potions, rests (eligibility adjudicated), calendar, quests, rewards, knowledge, companion profiles and HUD projection.
 

@@ -1,3 +1,5 @@
+import { srdStep, buildSRDCharacter } from './srd-character.mjs';
+import { nextCharacterStep } from './chat-character.mjs';
 // Pure engine: inject RNG for tests; default Math.random for gameplay.
 export function engine(random=Math.random){
  function sourceCatalog(){
@@ -551,7 +553,7 @@ export function engine(random=Math.random){
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
  function dodgeActive(a){return !!a.dodging&&capable(a)&&speed(a)>0}
  function attackMode(s,a,t,mode,ranged=false,extraDis=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(t)&&sight(s,t.pos,a.pos))||close)}
- function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&int(a.dice,1,20)&&int(a.sides,2,20)&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
+ function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
  function weaponAttack(s,a,t,cmd,deflected=false){
@@ -559,7 +561,7 @@ export function engine(random=Math.random){
   const geometryCover=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
   check([0,2,5].includes(cmd.cover??0),"invalid cover");const ranged=attack.melee===false||(attack.range>10&&!attack.melee),cover=Math.max(geometryCover.cover,cmd.cover??0),heightBonus=highGround(s,a.pos,t.pos,ranged);const mode=attackMode(s,a,t,cmd.mode??0,ranged,!!a.sapUntil||!geometryCover.visible||dist>attack.range||deflected);delete a.sapUntil;
   const r=d20(mode),blessBonus=bless(s,a.id),total=r.value+attack.bonus+blessBonus+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);const critical=hit&&(r.value===20||(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));let dealt=0,raw=0,dice=[],concentration=null;
-  if(hit){dice=roll(attack.dice*(critical?2:1),attack.sides);raw=Math.max(0,sum(dice)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}} 
+  if(hit){dice=attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
   return {...r,attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
  }
  function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
@@ -598,6 +600,17 @@ export function engine(random=Math.random){
    case "adjudicate":{
     check(!c&&a&&cmd.dmApproved===true&&cmd.playerApproved===true&&words(cmd.intent)&&words(cmd.reason)&&words(cmd.ruleReference,500),"reviewed adjudication requires player and DM approval outside combat");
     check(Array.isArray(cmd.edits)&&cmd.edits.length>0&&cmd.edits.length<=12,"adjudication needs 1-12 edits");
+    const linked=cmd.sourceRulingId===undefined?null:s.world.rulings?.find(r=>r.id===cmd.sourceRulingId);
+    if(cmd.sourceRulingId!==undefined){
+     const source=s.events.find(event=>event.id===cmd.sourceRulingId&&event.command?.type==="ruling"&&event.command?.playerApproved===true);
+     const effect=linked?.reviewedEffect,edit=cmd.edits[0];
+     check(source&&linked?.decision==="allow"&&linked.revision===source.revision&&effect?.type==="petUpgrade"&&
+      JSON.stringify(source.command.reviewedEffect)===JSON.stringify(effect)&&
+      cmd.intent===linked.intent&&cmd.reason===linked.reason&&cmd.ruleReference===linked.ruleReference&&
+      effect.actor===a.id&&a.pet?.owner===Object.values(s.actors).find(x=>x.control==="player")?.id&&
+      cmd.edits.length===1&&edit?.op==="petUpgrade"&&effect.name===edit.name&&effect.description===edit.description&&
+      !s.world.rulings.some(r=>r.sourceRulingId===cmd.sourceRulingId),"approved matching unused upgrade ruling required");
+    }
     const changes=[];
     for(const edit of cmd.edits){
      check(edit&&typeof edit==="object","invalid adjudication edit");
@@ -642,7 +655,7 @@ export function engine(random=Math.random){
       a.pet.upgrades.push({name:edit.name,description:edit.description,reason:cmd.reason,status:"manual"});changes.push({op:"petUpgrade",name:edit.name});
      }else fail("unsupported adjudication edit");
     }
-    s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:"allow",reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,actor:a.id,changes:copy(changes)});
+    s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:"allow",reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,actor:a.id,changes:copy(changes),...(linked?{sourceRulingId:linked.id}:{})});
     details.changes=changes;break;
    }
    case "editScene":{Object.assign(details,editAssets(s,cmd));break}
@@ -689,7 +702,7 @@ export function engine(random=Math.random){
    }
    case "dash":active(s,a.id);petActionAllowed(s,a,"dash");spend(c,"action");c.economy.move+=speed(a);break;
    case "endTurn":{check(c&&c.order[c.index]===a.id,"not current turn");const grouped=!!c.group;if(finishGroupActor(s,a,details))break;if(a.pet&&!grouped){if(c.economy.action&&capable(a)){a.dodging=true;details.defaultDodge=true}if(c.petCommands)delete c.petCommands[a.id]}c.index++;if(c.index===c.order.length){c.index=0;c.round++}details.nextActor=c.order[c.index];details.deathSave=resetTurn(s);break}
-   case "endCombat":{check(c,"no combat");check(!Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id))||cmd.dmReason,"active enemies require DM reason");s.combat=null;details.reason=cmd.dmReason||"enemies defeated";break}
+   case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>i.id==="healing-potion"&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
    case "shortRest":{check(!c&&a.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");const dice=cmd.dice?roll(cmd.dice,a.hitDie):[];a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);details.dice=dice;break}
@@ -700,7 +713,16 @@ export function engine(random=Math.random){
     check(!c,"source policy cannot change during combat");check(cmd.playerApproved===true,"source policy needs player approval");const p=copy(cmd.profile);policy.validateProfile(p);for(const actor of Object.values(s.actors)){for(const ref of actor.ruleRefs??[])reviewedReference(p,ref,ref.key);for(const item of actor.inventory.filter(i=>i.qty>0))if(item.ruleRef)reviewedReference(p,item.ruleRef,item.ruleRef.key)}s.rules=p;details.enabled=p.enabled;break
    }
    case "importCharacter":{check(!c&&cmd.playerApproved===true&&cmd.manualApproved===true,"import requires explicit review and manual-mechanics approval");const v=importSpec(cmd.record),comparison=importComparison(s,cmd.record);check(comparison.canInitialize,"existing campaign character cannot be overwritten");check(!v.blockers.length,v.blockers.join("; "));const r=v.record,pc=Object.values(s.actors).find(x=>x.control==="player"),sourceReview=characterRuleReview(s.rules??policy.defaultProfile(),r);check(!sourceReview.needs.length||cmd.manualSourceApproved===true,"unresolved character source references: "+sourceReview.needs.map(x=>x.key).join(", "));check(!r.classes.some(x=>x.name==="artificer")||(s.rules??policy.defaultProfile()).enabled.includes("efoa"),"Artificer source disabled");check(!r.classes.some(x=>x.name==="artificer"&&x.subclass?.toLowerCase()==="reanimator")||artificerOptions(s.rules??policy.defaultProfile()).includes("reanimator"),"Reanimator source disabled");Object.assign(pc,{name:r.name,class:r.classes[0].name,classes:r.classes,species:r.species,background:r.background,level:v.level,scores:r.scores,ability:v.mods,saveModifiers:r.saves,proficiency:2+Math.floor((v.level-1)/4),xp:r.xp,hp:r.hp,maxHp:r.maxHp,tempHp:r.tempHp,ac:r.ac,speed:r.speed,gold:r.gold,attack:r.attacks[0],attackOptions:r.attacks,hitDie:v.hitDie,hitDice:r.hitDice,initiativeModifier:r.initiative,spells:r.spells.map(x=>x.toLowerCase().replace(/[^a-z0-9]+/g,"-")),slots:r.slots,maxSlots:r.maxSlots,inventory:r.inventory,skills:r.skills,languages:r.languages,spellAbility:r.spellAbility??null,importedFeatures:r.features,ruleRefs:sourceReview.resolved,unresolvedRuleRefs:sourceReview.needs,importSource:r.source,manualFeatures:v.manual,characterFinalized:true});s.characterDraft=null;details.character=pc.name;details.manualFeatures=v.manual;break}
-   case "finalizeStarter":{check(!c&&cmd.playerApproved===true&&s.characterDraft&&cmd.input,"finalization requires player-approved draft");const d=characterDraft(cmd.input);check(JSON.stringify(d)===JSON.stringify(s.characterDraft),"input differs from saved draft");const b=starterBuild(cmd.input,cmd.choices);const pc=Object.values(s.actors).find(x=>x.control==="player");check(!pc.characterFinalized&&pc.xp===0&&pc.level===1,"cannot replace an established character");Object.assign(pc,b,{characterFinalized:true});s.characterDraft=null;details.character=pc.name;details.manualFeatures=b.manualFeatures;break}
+   case "srdCreationStep":{check(cmd.playerApproved===true,"character choice requires clear player intent");s.srdCreation=srdStep(s,cmd.step,cmd.value);details.step=s.srdCreation.step;break}
+   case "finalizeSRDCharacter":{
+    const pc=Object.values(s.actors).find(a=>a.control==="player");
+    check(!c&&cmd.playerApproved===true&&s.srdCreation?.step==="review"&&!pc.characterFinalized&&pc.xp===0&&pc.level===1,"finalization requires the approved reviewed SRD build");
+    const b=buildSRDCharacter(s.srdCreation);
+    Object.assign(pc,b,{characterFinalized:true});delete s.srdCreation;s.chatCharacterFinished=true;details.character=pc.name;break;
+   }
+   case "chatCharacterStep":{check(cmd.playerApproved===true,"character choice requires clear player intent");s.chatCharacter=nextCharacterStep(s,cmd.step,cmd.value,characterDraft,starterBuild);s.characterDraft=s.chatCharacter.draft??null;details.step=s.chatCharacter.step;break}
+   case "finalizeStarter":{check(!c&&cmd.playerApproved===true&&s.characterDraft&&cmd.input,"finalization requires player-approved draft");const d=characterDraft(cmd.input);check(JSON.stringify(d)===JSON.stringify(s.characterDraft),"input differs from saved draft");if(s.chatCharacter)check(s.chatCharacter.step==="review"&&JSON.stringify(s.chatCharacter.input)===JSON.stringify(cmd.input)&&JSON.stringify(s.chatCharacter.choices)===JSON.stringify(cmd.choices),"finalize the exact reviewed chat character");
+    const b=starterBuild(cmd.input,cmd.choices);const pc=Object.values(s.actors).find(x=>x.control==="player");check(!pc.characterFinalized&&pc.xp===0&&pc.level===1,"cannot replace an established character");Object.assign(pc,b,{characterFinalized:true});s.characterDraft=null;if(s.chatCharacter){delete s.chatCharacter;s.chatCharacterFinished=true;}details.character=pc.name;details.manualFeatures=b.manualFeatures;break}
    case "draftCharacter":{
     check(!c&&cmd.playerApproved===true,"draft requires explicit player choices outside combat");check(cmd.input?.class!=="artificer"||(s.rules??policy.defaultProfile()).enabled.includes("efoa"),"Artificer source disabled");s.characterDraft=characterDraft(cmd.input,s.rules??policy.defaultProfile());details.draft=s.characterDraft;break
    }
@@ -708,6 +730,14 @@ export function engine(random=Math.random){
     check(a&&s.actors[cmd.target]&&cmd.target!==a.id&&typeof cmd.reason==="string"&&cmd.reason.trim()&&int(cmd.delta,-5,5),"invalid relationship");
     const old=a.relationships[cmd.target]??{trust:0,history:[]};check(typeof old.trust==="number"&&Array.isArray(old.history),"invalid prior relationship");
     const trust=Math.min(100,Math.max(-100,old.trust+cmd.delta));a.relationships[cmd.target]={trust,history:[...old.history,{revision:s.revision+1,delta:trust-old.trust,reason:cmd.reason}]};details.trust=trust;break
+   }
+   case "sessionCheckpoint":{
+    check(!c&&cmd.playerApproved===true,"finish combat before recording a player-approved session checkpoint");
+    check(words(cmd.summary,1000)&&words(cmd.nextStep,500),"enter a session summary and next step");
+    const start=s.events.findLastIndex(event=>event.command?.type==="sessionCheckpoint")+1;
+    const encounter=s.events.slice(start).findLast(event=>event.command?.type==="endCombat");
+    details.checkpoint={revision:s.revision+1,mapId:s.activeMap??null,summary:cmd.summary.trim(),nextStep:cmd.nextStep.trim(),encounter:encounter?(encounter.details?.outcome??(!encounter.command?.dmReason&&encounter.details?.reason==="enemies defeated"?"victory":"ended")):null};
+    break
    }
    case "journal":{check(typeof cmd.summary==="string"&&Array.isArray(cmd.present)&&cmd.present.every(id=>s.actors[id]),"invalid scene");s.scene={summary:cmd.summary,present:cmd.present};break}
    case "knowledge":{check(a&&typeof cmd.fact==="string"&&typeof cmd.source==="string","knowledge needs source");a.known.push({fact:cmd.fact,source:cmd.source,revision:s.revision+1});break}
@@ -728,12 +758,16 @@ export function engine(random=Math.random){
    case "revealFeature":{check(s.maps&&cmd.dmApproved===true,"invalid feature reveal");const f=currentMap(s).features.find(f=>f.id===cmd.feature);check(f&&currentMap(s).discovered.some(p=>cellKey(p)===cellKey(f)),"feature location not discovered");f.hidden=false;break}
    case "npcProfile":{check(cmd.dmApproved===true&&key(cmd.npcId)&&words(cmd.name,100)&&cmd.npcId!=="pc","invalid NPC profile");profileSpec(cmd.profile);s.world.npcs??={};const prev=s.world.npcs[cmd.npcId];check(!prev||words(cmd.reason),"personality change requires reason");const target=s.actors[cmd.npcId];check(!target||target.control!=="player","player personality is theirs");s.world.npcs[cmd.npcId]={name:cmd.name,profile:copy(cmd.profile),history:[...(prev?.history??[]),{revision:s.revision+1,reason:cmd.reason??"introduced",previous:prev?.profile??null}]};if(target)target.profile=copy(cmd.profile);break}
    case "conflict":{check(cmd.dmApproved===true&&key(cmd.conflictId)&&Array.isArray(cmd.parties)&&cmd.parties.length>=2&&new Set(cmd.parties).size===cmd.parties.length&&cmd.parties.every(id=>Object.hasOwn(s.actors,id)||Object.hasOwn(s.world.npcs??{},id))&&words(cmd.cause)&&words(cmd.consequence)&&["latent","active","resolved","escalated"].includes(cmd.status),"invalid conflict");s.world.conflicts??={};const prev=s.world.conflicts[cmd.conflictId];if(prev)check(JSON.stringify(prev.parties)===JSON.stringify(cmd.parties),"conflict identity changed");s.world.conflicts[cmd.conflictId]={parties:copy(cmd.parties),cause:prev?.cause??cmd.cause,status:cmd.status,history:[...(prev?.history??[]),{revision:s.revision+1,consequence:cmd.consequence,status:cmd.status}]};break}
-   case "ruling":{check(cmd.dmApproved===true&&words(cmd.intent)&&words(cmd.reason)&&["raw","allow","conditional","deny"].includes(cmd.decision)&&words(cmd.ruleReference,500),"invalid DM ruling");check(cmd.decision!=="conditional"||words(cmd.conditions),"conditional ruling requires conditions");check(settings(s).rulings!=="strict"||["raw","deny"].includes(cmd.decision)||cmd.playerApproved===true,"strict campaign exception needs approval");s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:cmd.decision,reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null});details.decision=cmd.decision;break}
+   case "ruling":{check(cmd.dmApproved===true&&words(cmd.intent)&&words(cmd.reason)&&["raw","allow","conditional","deny"].includes(cmd.decision)&&words(cmd.ruleReference,500),"invalid DM ruling");check(cmd.decision!=="conditional"||words(cmd.conditions),"conditional ruling requires conditions");check(settings(s).rulings!=="strict"||["raw","deny"].includes(cmd.decision)||cmd.playerApproved===true,"strict campaign exception needs approval");const effect=cmd.reviewedEffect;if(effect!==undefined){
+    check(!c&&cmd.decision==="allow"&&cmd.playerApproved===true&&effect?.type==="petUpgrade"&&
+     Object.hasOwn(s.actors,effect.actor)&&s.actors[effect.actor].pet?.owner===Object.values(s.actors).find(x=>x.control==="player")?.id&&
+     words(effect.name,100)&&words(effect.description,800),"reviewed upgrade proposal requires the player’s owned companion and explicit approval");
+   }s.world.rulings??=[];s.world.rulings.push({id:cmd.id,revision:s.revision+1,intent:cmd.intent,decision:cmd.decision,reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,...(effect?{reviewedEffect:copy(effect)}:{})});details.rulingId=cmd.id;details.decision=cmd.decision;break}
    default:fail("unsupported command: "+cmd.type);
   }
   updateVision(s);s.revision++;s.events.push({revision:s.revision,id:cmd.id,command:copy(cmd),details});return {state:validate(s),details};
  }
- function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,...publicActor})=>publicActor),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
+ function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,sessionCheckpoint:copy(s.events.findLast(e=>e.command?.type==="sessionCheckpoint")?.details?.checkpoint??null),combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,...publicActor})=>publicActor),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
  function propose(s,id){
   validate(s);const a=entity(s,id),c=s.combat;check(c&&!playerControlled(a),"NPC turns only");
   const command=(type,extra={})=>({type,actor:id,id:"npc-"+s.revision+"-"+id,expectedRevision:s.revision,...extra});
