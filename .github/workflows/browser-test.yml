@@ -19,6 +19,7 @@ jobs:
           node browser-test.mjs
           node human-gm/browser-test.mjs
           node human-gm/waypost-browser-test.mjs
+          node human-gm/waypost-browser-test.mjs --quarry
       - uses: actions/upload-artifact@v4
         if: always()
         with:

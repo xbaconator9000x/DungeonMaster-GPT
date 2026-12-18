@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { engine } from '../engine.mjs';
-import { authoredRoutes, waypostCanReport } from '../web/waypost-demo.mjs';
+import { authoredRoutes, waypostCanReport, quarryScenario } from '../web/waypost-demo.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
 
 const assets=new Map([
@@ -19,7 +19,8 @@ const same=(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
 function denied(status,message){throw Object.assign(Error(message),{status});}
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
 const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
-const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&s.campaign?.id==='waypost-mini';
+const scenario=s=>s.campaign?.id===quarryScenario.id?quarryScenario:null;
+const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&['waypost-mini',quarryScenario.id].includes(s.campaign?.id);
 const liveSentinel=s=>hostedWaypost(s)&&s.activeMap==='waypost'&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0;
 const revealedSentinel=s=>{
  if(!liveSentinel(s))return false;
@@ -70,9 +71,9 @@ const viewFor=(e,s,actor)=>{
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
  return {revision:s.revision,sceneAvailable:true,location:s.location,
-  ...(revealedSentinel(s)?{notice:'The GM revealed Scrap Sentinel on the map.'}:{}),
+  ...(revealedSentinel(s)?{notice:'The GM revealed '+s.actors.sentinel.name+' on the map.'}:{}),
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
-  ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:atCheckpoint(s)?'Lantern returned · Session saved':'Lantern returned'}:{}),
+  ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
@@ -139,7 +140,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     return {...base,type:'enterMap',mapId:route.id,minutes:route.minutes,positions:route.positions,dmApproved:true};
    }
    if(input.type==='report')return {...base,type:'quest',quest:'lantern',status:'completed',progress:1};
-   return {...base,type:'sessionCheckpoint',summary:'Both adventurers returned the lantern to the road warden.',nextStep:'The Waypost adventure is complete.',dmApproved:true};
+   return {...base,type:'sessionCheckpoint',summary:scenario(s)?.summary??'Both adventurers returned the lantern to the road warden.',nextStep:scenario(s)?.end??'The Waypost adventure is complete.',dmApproved:true};
   }
   if(typeof input.actor!=='string'||!Object.hasOwn(s.actors,input.actor))denied(403,'That actor is not assigned to this seat.');
   const a=s.actors[input.actor];
@@ -175,7 +176,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

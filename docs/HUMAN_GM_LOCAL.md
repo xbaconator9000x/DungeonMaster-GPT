@@ -35,3 +35,7 @@ The scene map shows numbered tokens and a text list with their column and row. T
 Each window shows its seat and current turn. Use Tab to reach controls and Enter or Space to activate a button. If the action you used disappears after it is saved, focus moves to the Turn controls heading instead of resetting to the top of the page. On a narrow screen turn controls appear above the map. Sharing the map view does not change the requirement to run all browser seats on the same local computer.
 
 During the revealed Waypost encounter, the active player can choose a **Move north/east/south/west** button with touch or Tab then Enter. The scene map follows the token after the engine saves the step; the turn panel shows remaining movement. Each step uses the existing terrain, movement cost and reaction rules, not the main Action. Unavailable directions are omitted. The GM can step the active opponent, not a player’s token. This is one-square tactical movement, not drag-to-path, exploration, a terrain reveal, or a live visibility editor.
+
+### Choose a different original scenario
+
+Append `quarry` to the preparation command to open **The Bell at Slate Quarry** with the same two reviewed seats and a new private save path. Start the Slate Construct encounter, reveal it when ready, then return the bell to the Quarry Office. Omit the selector or pass `waypost` for the original table. These are two bundled examples using the same local encounter pattern, not arbitrary campaign import or authoring.

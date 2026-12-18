@@ -82,8 +82,8 @@ function render(v){
  if(gm){
   const id=c?.pending?.reactors[0]??c?.order[c.index],a=id?s.actors[id]:null;
   put('turn',a?'Round '+c.round+' · '+a.name:'No active encounter');
-  if(v.canRevealSentinel)control('Reveal Scrap Sentinel to players','reveal-sentinel');
-  if(v.waypostAction){const names={finish:'Record victory',travel:'Return to the warden',report:'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
+  if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
+  if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
    if(c.pending)control('Decline reaction','decline-reaction',id);
    else {if(c.economy.action)control('Dodge','dodge',id);control('End turn','end-turn',id);stepControls(id,v.steps);}

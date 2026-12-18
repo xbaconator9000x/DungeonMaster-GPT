@@ -10,6 +10,11 @@ import { createLocalHumanTable } from './local-table.mjs';
 import { prepareParty } from './prepare-party.mjs';
 import { create } from './reviewed-pc-test-fixture.mjs';
 
+const quarry=process.argv.includes('--quarry');
+const opponent=quarry?'Slate Construct':'Scrap Sentinel';
+const destination=quarry?'Quarry Office':'Warden’s Shelter';
+const returned=quarry?'Bell returned':'Lantern returned';
+
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
 const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
 const key=()=>randomBytes(32).toString('hex');
@@ -39,7 +44,8 @@ const read=()=>JSON.parse(readFileSync(path,'utf8'));
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
 try{
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
- const state=prepareParty(path,first,second);
+ const state=prepareParty(path,first,second,quarry?'quarry':'waypost');
+ assert.equal(state.maps.waypost.width,quarry?10:9);
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
  state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
  writeFileSync(path,JSON.stringify(state));
@@ -49,12 +55,12 @@ try{
   const markers=p.locator('#map-tokens');
   await markers.getByText(own+' (you)',{exact:false}).waitFor();
   assert(!(await markers.innerText()).includes(other));
-  assert(!(await markers.innerText()).includes('Sentinel'));
+  assert(!(await markers.innerText()).includes(opponent));
   assert.equal(await markers.locator('li').count(),1);
   assert(await p.locator('#seat').evaluate(elem=>elem===document.activeElement));
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  }
- await gm.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
+ await gm.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
  for(const id of ['pc','pc-two','sentinel'])await gm.locator('#participants input[value="'+id+'"]').check();
  await click(gm,'Start encounter');
  await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
@@ -63,22 +69,22 @@ try{
  for(const p of [p1,p2]){
   assert.equal(await p.locator('#map-tokens li').count(),1);
   assert.equal(await p.locator('#table-notice').innerText(),'');
-  assert.equal(await p.getByRole('button',{name:'Reveal Scrap Sentinel to players'}).count(),0);
+  assert.equal(await p.getByRole('button',{name:'Reveal '+opponent+' to players'}).count(),0);
  }
  const reveal={type:'reveal-sentinel',id:'revealer-check',expectedRevision:hidden.revision};
  assert.equal((await act(two,reveal)).status,403);
  assert.equal((await act(gmToken,{...reveal,expectedRevision:hidden.revision-1})).status,409);
  assert.equal(read().revision,hidden.revision);
- await gm.getByRole('button',{name:'Reveal Scrap Sentinel to players',exact:true}).press('Enter');
+ await gm.getByRole('button',{name:'Reveal '+opponent+' to players',exact:true}).press('Enter');
  for(const p of [p1,p2]){
-  await p.locator('#table-notice').getByText('The GM revealed Scrap Sentinel on the map.').waitFor();
-  await p.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
+  await p.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
+  await p.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
  }
  const shared=read();assert.equal(shared.revision,hidden.revision+1);
  assert.deepEqual(shared.combat,hidden.combat);
  assert.equal((await act(gmToken,{...reveal,expectedRevision:shared.revision})).status,409);
  assert.equal(read().revision,shared.revision);
- await p2.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
+ await p2.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
  const current=read(),startPos=current.actors['pc-two'].pos;
  const request={id:'browser-move-check',type:'step',actor:'pc-two',direction:'west',expectedRevision:current.revision};
  assert(await p2.getByRole('button',{name:'Move west',exact:true}).isHidden(),'occupied square unavailable');
@@ -101,7 +107,7 @@ try{
  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
  await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
- await p2.locator('#table-notice').getByText('The GM revealed Scrap Sentinel on the map.').waitFor();
+ await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
  assert((await dodge.boundingBox()).y+44<=740,'player’s primary action fits the phone viewport');
@@ -113,14 +119,14 @@ try{
  assert(await p2.locator('#action-title').evaluate(elem=>elem===document.activeElement));
  assert.match(await p2.locator('#economy').innerText(),/Action: spent/);
  await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
- await click(p1,'Attack Scrap Sentinel');
+ await click(p1,'Attack '+opponent);
  await click(gm,'Record victory');
- await click(gm,'Return to the warden');
- await p1.locator('#scene').filter({hasText:'Warden’s Shelter'}).waitFor();
- await p2.locator('#scene').filter({hasText:'Warden’s Shelter'}).waitFor();
- await click(gm,'Hand over the lantern');
+ await click(gm,quarry?'Return to the quarry office':'Return to the warden');
+ await p1.locator('#scene').filter({hasText:destination}).waitFor();
+ await p2.locator('#scene').filter({hasText:destination}).waitFor();
+ await click(gm,quarry?'Hand over the bell':'Hand over the lantern');
  await click(gm,'Save completed session');
- await p2.locator('#scene').filter({hasText:'Lantern returned · Session saved'}).waitFor();
+ await p2.locator('#scene').filter({hasText:returned+' · Session saved'}).waitFor();
  const saved=read(),rev=saved.revision;
  assert.equal(saved.activeMap,'warden');assert.equal(saved.actors.sentinel.hp,0);
  for(const id of ['pc','pc-two'])assert.equal(saved.actors[id].mapId,'warden');
@@ -134,7 +140,7 @@ try{
   await p.locator('#scene').filter({hasText:'Session saved'}).waitFor();
   assert(!(await p.locator('main').innerText()).includes(forbidden));
   assert(await p.getByRole('button',{name:'Save completed session'}).isHidden());
-  assert(!(await p.locator('#map-tokens').innerText()).includes('Sentinel'));
+  assert(!(await p.locator('#map-tokens').innerText()).includes(opponent));
   assert.equal(await p.locator('#map-tokens li').count(),1);
  }
  assert(received.length>=12);
@@ -142,9 +148,9 @@ try{
   assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|discovered/i);
   for(const marker of value.board?.tokens??[]){
    assert.deepEqual(Object.keys(marker).sort(),['kind','name','x','y']);
-   assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name==='Scrap Sentinel');
+   assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name===opponent);
   }
  }
  assert.deepEqual(errors,[]);
- console.log('Browser Waypost complete: two reviewed PCs and a GM, keyboard movement and cold turn resume, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
+ console.log('Browser '+(quarry?'Quarry':'Waypost')+' complete: two reviewed PCs and a GM, keyboard movement and cold turn resume, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
 }finally{await close();rmSync(dir,{recursive:true,force:true});}

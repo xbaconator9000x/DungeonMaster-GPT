@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { engine } from '../engine.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
-import { waypostDemo } from '../web/waypost-demo.mjs';
+import { waypostDemo, quarryScenario } from '../web/waypost-demo.mjs';
 
 const fresh=engine();
 // Recover only the reviewed character, not the original campaign or any private notes.
@@ -22,10 +22,11 @@ function replayReviewedCharacter(path){
  return replay.actors.pc;
 }
 
-export function prepareParty(output,first,second){
+export function prepareParty(output,first,second,scenario='waypost'){
+ if(!['waypost','quarry'].includes(scenario))throw Error('Choose waypost or quarry.');
  if(realpathSync(first)===realpathSync(second))throw Error('Provide two separately reviewed character saves.');
  const a=replayReviewedCharacter(first),b=replayReviewedCharacter(second);
- const e=engine(Math.random,{localPlayerSeats:true}),state=waypostDemo(e);
+ const e=engine(Math.random,{localPlayerSeats:true}),state=waypostDemo(e,scenario==='quarry'?quarryScenario:null);
  state.localPlayerSeats='two-reviewed-pcs-v1';
  const place=(self,id,x,y)=>({...self,id,mapId:state.activeMap,pos:{x,y}});
  state.actors.pc=place(a,'pc',3,5);
@@ -40,9 +41,9 @@ export function prepareParty(output,first,second){
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
-  const [output,first,second,extra]=process.argv.slice(2);
-  if(!output||!first||!second||extra)throw Error('Usage: node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE');
-  prepareParty(output,first,second);
-  console.log('Created the private Waypost table. Assign credentials to pc and pc-two.');
+  const [output,first,second,scenario,extra]=process.argv.slice(2);
+  if(!output||!first||!second||extra)throw Error('Usage: node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE [waypost|quarry]');
+  const state=prepareParty(output,first,second,scenario);
+  console.log('Created '+state.campaign.title+'. Assign credentials to pc and pc-two.');
  }catch(e){console.error('Private table: '+e.message);process.exitCode=1;}
 }
