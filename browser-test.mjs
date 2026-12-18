@@ -28,6 +28,7 @@ try{
  await page.click('#petdemo');await page.waitForFunction(()=>document.querySelector('#actor').options.length===2);
  await page.selectOption('#actor','clockwork-demo');assert.match(await page.locator('#stats').innerText(),/Clockwork Companion/);
  await page.click('#start');await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Round 1'));
+ await page.screenshot({path:'evidence/companion-combat.png',fullPage:true});
  await page.selectOption('#actor','clockwork-demo');if(await page.locator('#focus').isEnabled())await page.click('#focus');
  assert.match(await page.locator('#stats').innerText(),/clockwork-demo/);
  await page.click('#save');assert.match(await page.locator('#status').innerText(),/shared campaign already exists/i);
@@ -35,6 +36,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded revision'));
  await page.selectOption('#edit-actor','pc');await page.fill('#intent','Can we recover robot legs?');await page.fill('#reason','The DM approved salvage after combat');await page.fill('#rule-ref','Campaign-specific ruling');await page.fill('#edit-item','robot-legs');await page.fill('#item-name','Recovered robot legs');await page.fill('#item-delta','2');await page.check('#player-approval');await page.check('#dm-approval');await page.click('#review-commit');
  assert.match(await page.locator('#status').innerText(),/Reviewed change recorded/);
+ await page.screenshot({path:'evidence/companion-adjudication.png',fullPage:true});
  const linked=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1')));
  assert.equal(linked.actors.pc.inventory.find(i=>i.id==='robot-legs').qty,2);assert.equal(linked.actors['clockwork-demo'].pet.owner,'pc');
  await page.goto('http://127.0.0.1:8000/web/board.html');await page.waitForFunction(expected=>document.querySelector('#stats')?.textContent.includes('Save '+expected),linked.revision);
