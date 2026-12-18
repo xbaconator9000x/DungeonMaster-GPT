@@ -689,7 +689,7 @@ export function engine(random=Math.random){
    }
    case "dash":active(s,a.id);petActionAllowed(s,a,"dash");spend(c,"action");c.economy.move+=speed(a);break;
    case "endTurn":{check(c&&c.order[c.index]===a.id,"not current turn");const grouped=!!c.group;if(finishGroupActor(s,a,details))break;if(a.pet&&!grouped){if(c.economy.action&&capable(a)){a.dodging=true;details.defaultDodge=true}if(c.petCommands)delete c.petCommands[a.id]}c.index++;if(c.index===c.order.length){c.index=0;c.round++}details.nextActor=c.order[c.index];details.deathSave=resetTurn(s);break}
-   case "endCombat":{check(c,"no combat");check(!Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id))||cmd.dmReason,"active enemies require DM reason");s.combat=null;details.reason=cmd.dmReason||"enemies defeated";break}
+   case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>i.id==="healing-potion"&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
    case "shortRest":{check(!c&&a.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");const dice=cmd.dice?roll(cmd.dice,a.hitDie):[];a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);details.dice=dice;break}
@@ -708,6 +708,14 @@ export function engine(random=Math.random){
     check(a&&s.actors[cmd.target]&&cmd.target!==a.id&&typeof cmd.reason==="string"&&cmd.reason.trim()&&int(cmd.delta,-5,5),"invalid relationship");
     const old=a.relationships[cmd.target]??{trust:0,history:[]};check(typeof old.trust==="number"&&Array.isArray(old.history),"invalid prior relationship");
     const trust=Math.min(100,Math.max(-100,old.trust+cmd.delta));a.relationships[cmd.target]={trust,history:[...old.history,{revision:s.revision+1,delta:trust-old.trust,reason:cmd.reason}]};details.trust=trust;break
+   }
+   case "sessionCheckpoint":{
+    check(!c&&cmd.playerApproved===true,"finish combat before recording a player-approved session checkpoint");
+    check(words(cmd.summary,1000)&&words(cmd.nextStep,500),"enter a session summary and next step");
+    const start=s.events.findLastIndex(event=>event.command?.type==="sessionCheckpoint")+1;
+    const encounter=s.events.slice(start).findLast(event=>event.command?.type==="endCombat");
+    details.checkpoint={revision:s.revision+1,mapId:s.activeMap??null,summary:cmd.summary.trim(),nextStep:cmd.nextStep.trim(),encounter:encounter?(encounter.details?.outcome??(!encounter.command?.dmReason&&encounter.details?.reason==="enemies defeated"?"victory":"ended")):null};
+    break
    }
    case "journal":{check(typeof cmd.summary==="string"&&Array.isArray(cmd.present)&&cmd.present.every(id=>s.actors[id]),"invalid scene");s.scene={summary:cmd.summary,present:cmd.present};break}
    case "knowledge":{check(a&&typeof cmd.fact==="string"&&typeof cmd.source==="string","knowledge needs source");a.known.push({fact:cmd.fact,source:cmd.source,revision:s.revision+1});break}
@@ -733,7 +741,7 @@ export function engine(random=Math.random){
   }
   updateVision(s);s.revision++;s.events.push({revision:s.revision,id:cmd.id,command:copy(cmd),details});return {state:validate(s),details};
  }
- function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,...publicActor})=>publicActor),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
+ function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,sessionCheckpoint:copy(s.events.findLast(e=>e.command?.type==="sessionCheckpoint")?.details?.checkpoint??null),combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,...publicActor})=>publicActor),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
  function propose(s,id){
   validate(s);const a=entity(s,id),c=s.combat;check(c&&!playerControlled(a),"NPC turns only");
   const command=(type,extra={})=>({type,actor:id,id:"npc-"+s.revision+"-"+id,expectedRevision:s.revision,...extra});

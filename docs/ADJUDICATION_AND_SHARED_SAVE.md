@@ -4,6 +4,10 @@ Serve the repository root from the same origin (`python -m http.server 8000`), t
 
 The browser checks the last loaded revision before writing, so a tab with an older revision asks you to reload. `localStorage` does not provide an atomic compare-and-swap across simultaneous tabs, and a browser profile can be cleared. For long-term or multi-user persistence, a private server with transactional revisions, authentication and backups is still required. The local DM switch and the approval checkboxes are explicit acknowledgements, not identity checks or access controls. A browser save contains DM-only state and is visible to other scripts on the same origin; run this prototype only on a trusted local origin.
 
+## Wrap up and resume a session
+
+When the board returns to Exploration, open **Session checkpoint**. Write what happened and what to do next, then choose **Save checkpoint**. If you fought since the last checkpoint, the board marks the latest resolved encounter as won or ended. This is a separate transaction: it neither ends combat nor claims XP or loot. Reopen the board or restore a downloaded private JSON file to see the latest checkpoint and resume the same campaign state. The CLI `hud` projection exposes the same checkpoint for a DM handoff.
+
 ## Interpreting unusual requests
 
 The companion sheet's **DM interpretation and sheet edits** form accepts free-text player intent, DM reasoning and a source section or campaign-specific ruling. A ruling can allow, deny, or set conditions without changing a sheet. A reviewed `adjudicate` command can change item quantities, bounded sheet values and ability modifiers, spells, attack profiles, manual features, custom actions, and companion upgrades. Both player and DM approval are required for sheet edits. Every accepted command is revision checked, validated as a whole, and recorded in the campaign event log; the adjudication ledger records its reason and affected actor.

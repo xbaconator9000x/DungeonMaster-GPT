@@ -64,6 +64,47 @@ try{
  await fresh.reload();
  await fresh.waitForFunction(rev=>document.querySelector('#stats').textContent.includes('Save '+rev),linked.revision);
  await fresh.close();
+ const session=await browser.newPage();
+ session.on('pageerror',e=>errors.push(e.message));
+ await session.addInitScript(()=>{Math.random=()=>0.99});
+ await session.goto('http://127.0.0.1:8000/web/board.html');
+ const fixture=await session.evaluate(async()=>{
+  const s=await fetch('../campaign/modular-demo.json').then(r=>r.json());
+  const guard=s.actors.guard;guard.pos={x:7,y:9};guard.hp=1;guard.ac=1;
+  return s;
+ });
+ const openBackup=async(page,name,state)=>{
+  page.once('dialog',d=>d.accept());
+  await page.locator('#restore').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(state))});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Restored private backup'));
+ };
+ await openBackup(session,'fictional-encounter.json',fixture);
+ await session.click('#start');
+ await session.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Round 1'));
+ await session.locator('summary').filter({hasText:'Session checkpoint'}).click();
+ assert(await session.locator('#sessionfinish').isDisabled());
+ await session.click('#attack');
+ await session.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Exploration'));
+ await session.fill('#sessionsummary','Defeated the courtyard guard.');
+ await session.fill('#sessionnext','Check the western door.');
+ await session.click('#sessionfinish');
+ await session.waitForFunction(()=>document.querySelector('#status').textContent.includes('Saved session checkpoint'));
+ const checkpointSave=await session.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1')));
+ assert.equal(checkpointSave.actors.guard.hp,0);
+ assert.equal(checkpointSave.combat,null);
+ assert.match(await session.locator('#sessionlatest').innerText(),/Encounter won/);
+ const cold=await browser.newPage();cold.on('pageerror',e=>errors.push(e.message));
+ await cold.goto('http://127.0.0.1:8000/web/board.html');
+ const checkpointDownload=session.waitForEvent('download');await session.click('#download');
+ cold.once('dialog',d=>d.accept());
+ await cold.locator('#restore').setInputFiles(await (await checkpointDownload).path());
+ await cold.waitForFunction(()=>document.querySelector('#status').textContent.includes('Restored private backup'));
+ await cold.reload();
+ await cold.waitForFunction(rev=>document.querySelector('#stats').textContent.includes('Save '+rev),checkpointSave.revision);
+ await cold.locator('summary').filter({hasText:'Session checkpoint'}).click();
+ assert.match(await cold.locator('#sessionlatest').innerText(),/Next: Check the western door/);
+ assert.deepEqual(await cold.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1'))),checkpointSave);
+ await session.close();await cold.close();
  assert.deepEqual(errors,[]);
- console.log('Browser checks passed: initial WebGL render, orbit changes pixels without save mutation, placement, resize, compiled collision, player UI guard and local reload.');
+ console.log('Browser checks passed: initial WebGL render, orbit changes pixels without save mutation, placement, resize, compiled collision, player UI guard, private recovery, encounter victory, session checkpoint and cold resume.');
 }finally{await browser.close()}

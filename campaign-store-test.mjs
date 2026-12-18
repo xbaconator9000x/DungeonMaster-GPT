@@ -28,3 +28,15 @@ const full={...api,setItem:(k,v)=>{if(k===damagedCampaignKey)throw Error('Quota 
 storage.set(campaignKey,'also broken');
 assert.throws(()=>restoreCampaign(full,r.state,validate,true),/Quota exceeded/);
 assert.equal(storage.get(campaignKey),'also broken');
+
+const check=(s,id,type,extra={})=>e.resolve(s,{id,type,expectedRevision:s.revision,...extra}).state;
+const checkpoint={summary:'The patrol was stopped.',nextStep:'Check the door.',playerApproved:true};
+assert.throws(()=>check(initial,'no-approval','sessionCheckpoint',{...checkpoint,playerApproved:false}),/player-approved/);
+assert.throws(()=>check(initial,'no-plan','sessionCheckpoint',{...checkpoint,nextStep:'   '}),/summary and next step/);
+const fight=check(initial,'open-fight','start',{participants:['pc','raider']});
+assert.throws(()=>check(fight,'in-combat','sessionCheckpoint',checkpoint),/finish combat/);
+const ended=check(fight,'dm-ended','endCombat',{dmReason:'enemies defeated'});
+const finished=check(ended,'finished','sessionCheckpoint',checkpoint);
+assert.equal(e.hud(finished).sessionCheckpoint.encounter,'ended','DM reason is not proof of a victory');
+const resumed=check(finished,'following-session','sessionCheckpoint',checkpoint);
+assert.equal(e.hud(e.validate(JSON.parse(JSON.stringify(resumed)))).sessionCheckpoint.encounter,null,'prior encounter is not counted twice');
