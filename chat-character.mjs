@@ -15,7 +15,10 @@ const cleanRecord=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.ke
 export const characterSheetData=(p)=>({name:p.name,class:p.class,species:p.species,background:p.background,level:p.level,scores:p.scores,
  hp:p.hp,maxHp:p.maxHp,ac:p.ac,speed:p.speed,proficiency:p.proficiency,skills:p.skills,languages:p.languages,size:p.size,
  saves:p.saveProficiencies,toolProficiencies:p.toolProficiencies,feats:p.feats,
- inventory:p.inventory.map(i=>({id:i.id,quantity:i.qty})),gold:p.gold,copper:p.startingCopper,secondWind:p.resources?.secondWind??null,
+ inventory:p.inventory.map(i=>({id:i.id,quantity:i.qty})),gold:p.gold,copper:Number.isInteger(p.startingCopper)?p.gold*100+p.startingCopper%100:undefined,secondWind:p.resources?.secondWind??null,
+ equipment:{armor:p.equipment?.armor??null,shield:p.equipment?.shield===true,weapon:p.equipment?.weapon??null},
+ spellSlots:Object.fromEntries(Object.entries(p.maxSlots??{}).filter(([level])=>/^[1-9]$/.test(level)).map(([level,max])=>[level,{remaining:p.slots[level],max}])),
+ hitDice:{remaining:p.hitDice,max:p.level,sides:p.hitDie},
  attack:{name:p.attack.name,bonus:p.attack.bonus,dice:p.attack.dice,sides:p.attack.sides,modifier:p.attack.mod,fixedDamage:p.attack.fixedDamage},classPlan:p.characterPlan,manualFeatures:p.manualFeatures});
 
 export function nextCharacterStep(state,step,value,draft,build) {

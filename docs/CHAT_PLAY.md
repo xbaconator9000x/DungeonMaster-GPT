@@ -36,6 +36,16 @@ The DM can use the compact `recap` output as the player-facing tracker immediate
 
 If the player asks for artwork, keep it optional and based only on visible scene facts. An illustration is not the tactical map or an authoritative record, and generating one never changes the save. The runner does not call an image service and requires none to play.
 
+## Handoff to a different tool session
+
+After the player approves a checkpoint, the trusted DM/operator can request its **private handoff receipt**:
+
+```sh
+node chat-cli.mjs handoff PRIVATE_SAVE
+```
+
+Give the next trusted tool session access to the exact private save file and its receipt through an authorised file transfer. The receipt is metadata (campaign ID, exact revision, and save fingerprint), not a backup, a login token, or a substitute for the actual file. Do not paste or publish the authoritative save or receipt in player-facing narration. In the new session, pass that receipt under `expect` in the `resume` operator payload. The engine refuses a different campaign, an older or newer revision, or different save contents at the same revision. If this happens, reselect the exact authorised save and receipt; never treat the available file as permission to continue. The checked `resume` now supplies the current sheet, including equipment, hit dice and remaining automated spell slots. Separate local or manually transferred files are not cloud sync.
+
 ## A turn in plain language
 
 1. Hear the player. Interpret one supported action, but do not choose the player’s target, route, reactions or intent for them. Ambiguous intent gets one natural question. A conversation or a question about a possible action is not permission to take it. Do not ask for a second confirmation when the player already clearly requested this exact routine action.

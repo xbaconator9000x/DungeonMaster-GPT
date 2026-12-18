@@ -17,6 +17,12 @@ const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 export function chatGateway(path,e=engine()) {
  const pendingPath=path+'.chat-pending';
  const load=()=>readSave(path,e.validate);
+ const receipt=s=>({type:'dmgpt-chat-handoff-1',campaignId:s.campaign?.id??null,revision:s.revision,fingerprint:digest(s)});
+ function verifyReceipt(s,expected) {
+  const exact=receipt(s);
+  requireThat(expected&&expected.type===exact.type&&expected.campaignId===exact.campaignId&&expected.revision===exact.revision&&expected.fingerprint===exact.fingerprint,
+   'This file does not match the approved campaign, revision and exact private checkpoint. Do not advance play.');
+ }
  const signature=(s,revision)=>requireThat(s.revision===revision,'The save changed. Review the current scene before trying again.');
  function view(s) {
   if(s.srdCreation)return {revision:s.revision,campaign:s.campaign?.title??null,creation:srdCreationProjection(s)};
@@ -157,7 +163,8 @@ export function chatGateway(path,e=engine()) {
   newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),
   newCompanionDemo:()=>withSaveLock(path,()=>{const example=e.validate(JSON.parse(readFileSync(new URL('./campaign/companion-demo.json',import.meta.url),'utf8')));writeSave(path,example,{create:true});return view(load());}),
-  resume:()=>view(load()),
+  resume:(expected)=>{const s=load();if(expected!==undefined)verifyReceipt(s,expected);return view(s);},
+  handoff:()=>{const s=load();requireThat(s.events.at(-1)?.command?.type==='sessionCheckpoint','Record a new approved session checkpoint before making a handoff receipt.');return receipt(s);},
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
