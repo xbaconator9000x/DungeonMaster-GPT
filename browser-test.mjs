@@ -19,7 +19,7 @@ try{
  await page.selectOption('#mode','dm');await page.selectOption('#kit','crate');await page.fill('#x','2');await page.fill('#y','9');await page.click('#place');
  await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Save 2'));
  await page.fill('#width','2');await page.click('#apply');await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Save 3'));
- await page.click('#save');const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-modular-demo')));
+ await page.click('#save');const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1')));
  assert(saved.maps.castle.assets.some(a=>a.asset==='crate'&&a.x===2&&a.y===9&&a.width===2));
  assert(saved.maps.castle.obstacles.some(o=>o.x===3&&o.y===9&&o.blocksMove));
  await page.screenshot({path:'evidence/castle-editor.png',fullPage:true});
@@ -30,8 +30,14 @@ try{
  await page.click('#start');await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('Round 1'));
  await page.selectOption('#actor','clockwork-demo');if(await page.locator('#focus').isEnabled())await page.click('#focus');
  assert.match(await page.locator('#stats').innerText(),/clockwork-demo/);
- await page.click('#save');const linked=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-modular-demo')));
- assert.equal(linked.combat.order[linked.combat.index],'clockwork-demo');assert.equal(linked.actors['clockwork-demo'].pet.owner,'pc');
+ await page.click('#save');assert.match(await page.locator('#status').innerText(),/shared campaign already exists/i);
+ await page.goto('http://127.0.0.1:8000/web/pets.html');page.once('dialog',d=>d.accept());await page.locator('#file').setInputFiles('campaign/companion-demo.json');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded revision'));
+ await page.selectOption('#edit-actor','pc');await page.fill('#intent','Can we recover robot legs?');await page.fill('#reason','The DM approved salvage after combat');await page.fill('#rule-ref','Campaign-specific ruling');await page.fill('#edit-item','robot-legs');await page.fill('#item-name','Recovered robot legs');await page.fill('#item-delta','2');await page.check('#player-approval');await page.check('#dm-approval');await page.click('#review-commit');
+ assert.match(await page.locator('#status').innerText(),/Reviewed change recorded/);
+ const linked=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1')));
+ assert.equal(linked.actors.pc.inventory.find(i=>i.id==='robot-legs').qty,2);assert.equal(linked.actors['clockwork-demo'].pet.owner,'pc');
+ await page.goto('http://127.0.0.1:8000/web/board.html');await page.waitForFunction(expected=>document.querySelector('#stats')?.textContent.includes('Save '+expected),linked.revision);
  assert.deepEqual(errors,[]);
  console.log('Browser checks passed: initial WebGL render, orbit changes pixels without save mutation, placement, resize, compiled collision, player UI guard and local reload.');
 }finally{await browser.close()}
