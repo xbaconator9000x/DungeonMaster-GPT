@@ -1,7 +1,7 @@
 import { srdStep, buildSRDCharacter } from './srd-character.mjs';
 import { nextCharacterStep } from './chat-character.mjs';
 // Pure engine: inject RNG for tests; default Math.random for gameplay.
-export function engine(random=Math.random){
+export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function sourceCatalog(){
  return {
   hgtmh1:{title:"Heliana's Guide to Monster Hunting: Part 1",kind:"third-party",access:"reference",scope:["monster hunts","harvesting","crafting"],url:"https://www.dndbeyond.com/sources/dnd/hgtmh1"},
@@ -230,7 +230,12 @@ export function engine(random=Math.random){
  function validate(s){
   check(s.schema===1&&int(s.revision,0,Number.MAX_SAFE_INTEGER),"invalid schema/revision");if(s.rules)policy.validateProfile(s.rules);if(s.adventure)adventureStateSpec(s.adventure);if(s.config)validateConfig(s.config);if(s.maps){check(Object.hasOwn(s.maps,s.activeMap),"active map missing");for(const [id,m] of Object.entries(s.maps)){mapSpec(m);check(id===m.id&&m.links.every(l=>Object.hasOwn(s.maps,l.to)),"invalid map registry")}const m=s.maps[s.activeMap];check(m.scaleFeet===5&&s.map.width===m.width&&s.map.height===m.height&&JSON.stringify(s.map.walls)===JSON.stringify(m.walls)&&JSON.stringify(s.map.difficult)===JSON.stringify(m.difficult),"active geometry mismatch");}if(s.progress){check(Array.isArray(s.progress.awards)&&Array.isArray(s.progress.milestones)&&s.progress.pendingLevels&&new Set(s.progress.awards.map(a=>a.id)).size===s.progress.awards.length,"invalid progress ledger");}if(s.characterDraft)check(s.characterDraft.status==="draft"&&s.characterDraft.readyForPlay===false,"invalid character draft");
   check(s.map&&int(s.map.width,1,200)&&int(s.map.height,1,200)&&Array.isArray(s.map.walls)&&Array.isArray(s.map.difficult),"invalid map");
-  check(Object.values(s.actors).filter(a=>a.control==="player").length===1,"exactly one player");
+  const playerIds=Object.values(s.actors).filter(a=>a.control==="player").map(a=>a.id);
+  if(s.localPlayerSeats!==undefined){
+   check(localPlayerSeats===true&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&playerIds.length===2&&
+    playerIds.includes("pc")&&playerIds.includes("pc-two")&&playerIds.every(id=>s.actors[id]?.characterFinalized===true&&!s.actors[id]?.pet),
+    "invalid private human-GM player seats");
+  }else check(playerIds.length===1,"exactly one player");
   for(const [id,a] of Object.entries(s.actors)){
    check(a.id===id&&["player","companion","enemy"].includes(a.control),"invalid actor");if(a.pet){check(a.control==="companion"&&s.actors[a.pet.owner]?.control==="player"&&["steel-defender","custom"].includes(a.pet.kind)&&["free","owner-bonus","no-attack"].includes(a.pet.actionPolicy)&&Array.isArray(a.pet.upgrades),"invalid owned companion");if(a.pet.kind==="steel-defender")check(a.pet.actionPolicy==="owner-bonus"&&int(a.resources?.repair?.current,0,3)&&a.resources.repair.max===3,"invalid Steel Defender resources");check(a.inventory.filter(i=>i.attuned&&i.qty>0).length<=3,"pet attunement limit")}
    check(int(a.hp,0,a.maxHp)&&int(a.maxHp,1,100000)&&int(a.tempHp,0,100000),"invalid HP");

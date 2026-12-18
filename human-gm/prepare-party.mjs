@@ -1,0 +1,48 @@
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { engine } from '../engine.mjs';
+import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
+import { waypostDemo } from '../web/waypost-demo.mjs';
+
+const fresh=engine();
+// Recover only the reviewed character, not the original campaign or any private notes.
+function replayReviewedCharacter(path){
+ const save=readSave(path,fresh.validate);
+ if(save.campaign?.id!=='waypost-mini'||save.events.at(-1)?.command?.type!=='finalizeSRDCharacter'||
+    save.actors.pc?.characterPlan?.profile!=='srd-level-one'||!save.actors.pc?.characterFinalized)
+  throw Error('Use a guided SRD save immediately after its player approved finalization.');
+ let replay=waypostDemo(fresh);replay.srdCreation={step:'identity'};
+ const log=save.events.slice(replay.revision);
+ if(log.length<5||log.length>6)throw Error('Expected a fresh guided SRD creation, without intervening campaign actions.');
+ for(const {command:c} of log){
+  if(c?.playerApproved!==true||!['srdCreationStep','finalizeSRDCharacter'].includes(c.type))throw Error('Unexpected action in guided creation.');
+  replay=fresh.resolve(replay,{id:'review-'+replay.revision,expectedRevision:replay.revision,
+   type:c.type,step:c.step,value:c.value,playerApproved:true}).state;
+ }
+ return replay.actors.pc;
+}
+
+export function prepareParty(output,first,second){
+ if(realpathSync(first)===realpathSync(second))throw Error('Provide two separately reviewed character saves.');
+ const a=replayReviewedCharacter(first),b=replayReviewedCharacter(second);
+ const e=engine(Math.random,{localPlayerSeats:true}),state=waypostDemo(e);
+ state.localPlayerSeats='two-reviewed-pcs-v1';
+ const place=(self,id,x,y)=>({...self,id,mapId:state.activeMap,pos:{x,y}});
+ state.actors.pc=place(a,'pc',3,5);
+ state.actors['pc-two']=place(b,'pc-two',4,5);
+ state.scene.present.push('pc-two');
+ e.validate(state);
+ return withSaveLock(output,()=>{
+  writeSave(output,state,{create:true});
+  return readSave(output,e.validate);
+ });
+}
+
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ try{
+  const [output,first,second,extra]=process.argv.slice(2);
+  if(!output||!first||!second||extra)throw Error('Usage: node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE');
+  prepareParty(output,first,second);
+  console.log('Created the private Waypost table. Assign credentials to pc and pc-two.');
+ }catch(e){console.error('Private table: '+e.message);process.exitCode=1;}
+}
