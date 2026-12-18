@@ -1,0 +1,46 @@
+{
+  "entries_by_kind": {
+    "section_pointer": 32984,
+    "srd_bookmark": 557,
+    "srd_heading": 919,
+    "srd_index_locator": 330,
+    "srd_table_locator": 50,
+    "structured_record": 3277
+  },
+  "srd_categories": {
+    "action": 12,
+    "background": 4,
+    "class": 12,
+    "condition": 15,
+    "feat": 17,
+    "hazard": 5,
+    "item": 413,
+    "monster": 330,
+    "optional_feature": 38,
+    "rule": 123,
+    "section": 518,
+    "species": 9,
+    "spell": 338,
+    "subclass": 12,
+    "weapon_mastery": 8
+  },
+  "reference_status": {
+    "exact_local": {
+      "keys": 3048,
+      "occurrences": 23650
+    },
+    "local_name_candidate": {
+      "keys": 826,
+      "occurrences": 18384
+    },
+    "srd_name_candidate": {
+      "keys": 942,
+      "occurrences": 12732
+    },
+    "unresolved": {
+      "keys": 2876,
+      "occurrences": 16619
+    }
+  },
+  "files": 99
+}

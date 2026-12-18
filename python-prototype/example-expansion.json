@@ -1,0 +1,11 @@
+{
+  "format": "dm-expansion-1",
+  "id": "lantern-village-homebrew",
+  "version": "1.0.0",
+  "rights": "Original example records authored for this test package; may be used as sample data.",
+  "records": [
+    {"category":"item","name":"Flood Ledger","source":"LANTERN","parent":"","edition":"homebrew","citation":"Original demo, archive quest","definition":{"rarity":"mundane","description":"A water-stained record of the village's flood defences."}},
+    {"category":"feat","name":"Bridge Watcher","source":"LANTERN","parent":"","edition":"homebrew","citation":"Original example feat","definition":{"description":"A narrative placeholder for a GM-authored training benefit; no executable effect."}},
+    {"category":"species","name":"Reedfolk","source":"LANTERN","parent":"","edition":"homebrew","citation":"Original example species","definition":{"size":"Medium","description":"A fictional community living along waterways. This is an incomplete example record."}}
+  ]
+}

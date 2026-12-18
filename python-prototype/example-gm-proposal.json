@@ -1,0 +1,13 @@
+{
+  "revision": 11,
+  "state_hash": "5648509d63c78c6f40ac9143957e2e5ad54e30dcba2860e63b881d67d0513f07",
+  "narrative": "Propose inspecting the lantern and stair.",
+  "commands": [
+    {
+      "op": "scene_choose",
+      "choice": "investigate",
+      "gm_confirmed": true
+    }
+  ],
+  "needs_review": []
+}

@@ -1,0 +1,59 @@
+{
+  "status": "partial_draft_requires_gm_completion",
+  "source": "SRD5.2.1",
+  "class": "Fighter",
+  "species": "Dwarf",
+  "background": "Soldier",
+  "size": "Medium",
+  "scores": {
+    "str": 17,
+    "dex": 14,
+    "con": 14,
+    "int": 12,
+    "wis": 10,
+    "cha": 8
+  },
+  "level": 1,
+  "proficiency": 2,
+  "hp": 13,
+  "hit_die": 10,
+  "ac": 18,
+  "speed": 30,
+  "save_proficiencies": [
+    "str",
+    "con"
+  ],
+  "background_skills": [
+    "Athletics",
+    "Intimidation"
+  ],
+  "background_tool": "Choose one kind of Gaming Set (see \u201cEquipment\u201d)",
+  "origin_feat": "Savage Attacker",
+  "attacks": {
+    "Longsword": {
+      "bonus": 5,
+      "damage": "1d8+3",
+      "type": "slashing",
+      "range": 5,
+      "long_range": 5,
+      "ranged": false
+    }
+  },
+  "unresolved_choices": [
+    "class skill and equipment choices",
+    "species traits and lineage (except Dwarf HP)",
+    "class features and alternate AC formulas",
+    "feat effects",
+    "spell selections and spell slots",
+    "weapon properties/masteries and ammunition"
+  ],
+  "citations": [
+    21,
+    22,
+    47,
+    84,
+    83,
+    91,
+    92
+  ]
+}

@@ -1,0 +1,926 @@
+{
+  "source": "SRD5.2.1",
+  "license": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.\n\nChanges: PDF text extracted and indexed; search text normalized.",
+  "changes": "Selected tables extracted into JSON, whitespace normalized, currency normalized to copper; partial records only.",
+  "classes": {
+    "Barbarian": {
+      "primary": "Strength",
+      "hit_die": 12,
+      "save_proficiencies": [
+        "str",
+        "con"
+      ],
+      "page": 28,
+      "coverage": "core traits only"
+    },
+    "Bard": {
+      "primary": "Charisma",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "dex",
+        "cha"
+      ],
+      "page": 31,
+      "coverage": "core traits only"
+    },
+    "Cleric": {
+      "primary": "Wisdom",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "wis",
+        "cha"
+      ],
+      "page": 36,
+      "coverage": "core traits only"
+    },
+    "Druid": {
+      "primary": "Wisdom",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "int",
+        "wis"
+      ],
+      "page": 41,
+      "coverage": "core traits only"
+    },
+    "Fighter": {
+      "primary": "Strength or Dexterity",
+      "hit_die": 10,
+      "save_proficiencies": [
+        "str",
+        "con"
+      ],
+      "page": 47,
+      "coverage": "core traits only"
+    },
+    "Monk": {
+      "primary": "Dexterity and Wisdom",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "str",
+        "dex"
+      ],
+      "page": 49,
+      "coverage": "core traits only"
+    },
+    "Paladin": {
+      "primary": "Strength and Charisma",
+      "hit_die": 10,
+      "save_proficiencies": [
+        "wis",
+        "cha"
+      ],
+      "page": 53,
+      "coverage": "core traits only"
+    },
+    "Ranger": {
+      "primary": "Dexterity and Wisdom",
+      "hit_die": 10,
+      "save_proficiencies": [
+        "str",
+        "dex"
+      ],
+      "page": 57,
+      "coverage": "core traits only"
+    },
+    "Rogue": {
+      "primary": "Dexterity",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "dex",
+        "int"
+      ],
+      "page": 61,
+      "coverage": "core traits only"
+    },
+    "Sorcerer": {
+      "primary": "Charisma",
+      "hit_die": 6,
+      "save_proficiencies": [
+        "con",
+        "cha"
+      ],
+      "page": 64,
+      "coverage": "core traits only"
+    },
+    "Warlock": {
+      "primary": "Charisma",
+      "hit_die": 8,
+      "save_proficiencies": [
+        "wis",
+        "cha"
+      ],
+      "page": 70,
+      "coverage": "core traits only"
+    },
+    "Wizard": {
+      "primary": "Intelligence",
+      "hit_die": 6,
+      "save_proficiencies": [
+        "int",
+        "wis"
+      ],
+      "page": 77,
+      "coverage": "core traits only"
+    }
+  },
+  "species": {
+    "Dragonborn": {
+      "type": "Humanoid",
+      "sizes": [
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 84,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Dwarf": {
+      "type": "Humanoid",
+      "sizes": [
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 84,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Elf": {
+      "type": "Humanoid",
+      "sizes": [
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 84,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Gnome": {
+      "type": "Humanoid",
+      "sizes": [
+        "Small"
+      ],
+      "speed": 30,
+      "page": 85,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Goliath": {
+      "type": "Humanoid",
+      "sizes": [
+        "Medium"
+      ],
+      "speed": 35,
+      "page": 85,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Halfling": {
+      "type": "Humanoid",
+      "sizes": [
+        "Small"
+      ],
+      "speed": 30,
+      "page": 86,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Human": {
+      "type": "Humanoid",
+      "sizes": [
+        "Small",
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 86,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Orc": {
+      "type": "Humanoid",
+      "sizes": [
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 86,
+      "coverage": "base traits only; lineage and special traits not applied"
+    },
+    "Tiefling": {
+      "type": "Humanoid",
+      "sizes": [
+        "Small",
+        "Medium"
+      ],
+      "speed": 30,
+      "page": 86,
+      "coverage": "base traits only; lineage and special traits not applied"
+    }
+  },
+  "backgrounds": {
+    "Acolyte": {
+      "ability_options": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "feat": "Magic Initiate (Cleric)",
+      "skills": [
+        "Insight",
+        "Religion"
+      ],
+      "tool": "Calligrapher’s Supplies",
+      "page": 83,
+      "coverage": "ability options, feat name, skills, tool; equipment not parsed"
+    },
+    "Criminal": {
+      "ability_options": [
+        "dex",
+        "con",
+        "int"
+      ],
+      "feat": "Alert",
+      "skills": [
+        "Sleight of Hand",
+        "Stealth"
+      ],
+      "tool": "Thieves’ Tools",
+      "page": 83,
+      "coverage": "ability options, feat name, skills, tool; equipment not parsed"
+    },
+    "Sage": {
+      "ability_options": [
+        "con",
+        "int",
+        "wis"
+      ],
+      "feat": "Magic Initiate (Wizard)",
+      "skills": [
+        "Arcana",
+        "History"
+      ],
+      "tool": "Calligrapher’s Supplies",
+      "page": 83,
+      "coverage": "ability options, feat name, skills, tool; equipment not parsed"
+    },
+    "Soldier": {
+      "ability_options": [
+        "str",
+        "dex",
+        "con"
+      ],
+      "feat": "Savage Attacker",
+      "skills": [
+        "Athletics",
+        "Intimidation"
+      ],
+      "tool": "Choose one kind of Gaming Set (see “Equipment”)",
+      "page": 83,
+      "coverage": "ability options, feat name, skills, tool; equipment not parsed"
+    }
+  },
+  "weapons": {
+    "Club": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d4",
+      "damage_type": "bludgeoning",
+      "properties": "Light",
+      "mastery": "Slow",
+      "weight": "2 lb.",
+      "price_cp": 10,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Dagger": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d4",
+      "damage_type": "piercing",
+      "properties": "Finesse, Light, Thrown (Range 20/60)",
+      "mastery": "Nick",
+      "weight": "1 lb.",
+      "price_cp": 200,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Greatclub": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "bludgeoning",
+      "properties": "Two-Handed",
+      "mastery": "Push",
+      "weight": "10 lb.",
+      "price_cp": 20,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Handaxe": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "slashing",
+      "properties": "Light, Thrown (Range 20/60)",
+      "mastery": "Vex",
+      "weight": "2 lb.",
+      "price_cp": 500,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Javelin": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "piercing",
+      "properties": "Thrown (Range 30/120)",
+      "mastery": "Slow",
+      "weight": "2 lb.",
+      "price_cp": 50,
+      "range": [
+        30,
+        120
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Light Hammer": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d4",
+      "damage_type": "bludgeoning",
+      "properties": "Light, Thrown (Range 20/60)",
+      "mastery": "Nick",
+      "weight": "2 lb.",
+      "price_cp": 200,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Mace": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "bludgeoning",
+      "properties": "—",
+      "mastery": "Sap",
+      "weight": "4 lb.",
+      "price_cp": 500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Quarterstaff": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "bludgeoning",
+      "properties": "Versatile (1d8)",
+      "mastery": "Topple",
+      "weight": "4 lb.",
+      "price_cp": 20,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Sickle": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d4",
+      "damage_type": "slashing",
+      "properties": "Light",
+      "mastery": "Nick",
+      "weight": "2 lb.",
+      "price_cp": 100,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Spear": {
+      "category": "Simple Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "piercing",
+      "properties": "Thrown (Range 20/60), Versatile (1d8)",
+      "mastery": "Sap",
+      "weight": "3 lb.",
+      "price_cp": 100,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Dart": {
+      "category": "Simple Ranged Weapons",
+      "damage": "1d4",
+      "damage_type": "piercing",
+      "properties": "Finesse, Thrown (Range 20/60)",
+      "mastery": "Vex",
+      "weight": "1/4 lb.",
+      "price_cp": 5,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Light Crossbow": {
+      "category": "Simple Ranged Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 80/320; Bolt), Loading, Two-Handed",
+      "mastery": "Slow",
+      "weight": "5 lb.",
+      "price_cp": 2500,
+      "range": [
+        80,
+        320
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Shortbow": {
+      "category": "Simple Ranged Weapons",
+      "damage": "1d6",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 80/320; Arrow), Two-Handed",
+      "mastery": "Vex",
+      "weight": "2 lb.",
+      "price_cp": 2500,
+      "range": [
+        80,
+        320
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Sling": {
+      "category": "Simple Ranged Weapons",
+      "damage": "1d4",
+      "damage_type": "bludgeoning",
+      "properties": "Ammunition (Range 30/120; Bullet)",
+      "mastery": "Slow",
+      "weight": "—",
+      "price_cp": 10,
+      "range": [
+        30,
+        120
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Battleaxe": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "slashing",
+      "properties": "Versatile (1d10)",
+      "mastery": "Topple",
+      "weight": "4 lb.",
+      "price_cp": 1000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Flail": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "bludgeoning",
+      "properties": "—",
+      "mastery": "Sap",
+      "weight": "2 lb.",
+      "price_cp": 1000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Glaive": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d10",
+      "damage_type": "slashing",
+      "properties": "Heavy, Reach, Two-Handed",
+      "mastery": "Graze",
+      "weight": "6 lb.",
+      "price_cp": 2000,
+      "range": null,
+      "reach": 10,
+      "page": 91
+    },
+    "Greataxe": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d12",
+      "damage_type": "slashing",
+      "properties": "Heavy, Two-Handed",
+      "mastery": "Cleave",
+      "weight": "7 lb.",
+      "price_cp": 3000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Greatsword": {
+      "category": "Martial Melee Weapons",
+      "damage": "2d6",
+      "damage_type": "slashing",
+      "properties": "Heavy, Two-Handed",
+      "mastery": "Graze",
+      "weight": "6 lb.",
+      "price_cp": 5000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Halberd": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d10",
+      "damage_type": "slashing",
+      "properties": "Heavy, Reach, Two-Handed",
+      "mastery": "Cleave",
+      "weight": "6 lb.",
+      "price_cp": 2000,
+      "range": null,
+      "reach": 10,
+      "page": 91
+    },
+    "Lance": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d10",
+      "damage_type": "piercing",
+      "properties": "Heavy, Reach, Two-Handed (unless mounted)",
+      "mastery": "Topple",
+      "weight": "6 lb.",
+      "price_cp": 1000,
+      "range": null,
+      "reach": 10,
+      "page": 91
+    },
+    "Longsword": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "slashing",
+      "properties": "Versatile (1d10)",
+      "mastery": "Sap",
+      "weight": "3 lb.",
+      "price_cp": 1500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Maul": {
+      "category": "Martial Melee Weapons",
+      "damage": "2d6",
+      "damage_type": "bludgeoning",
+      "properties": "Heavy, Two-Handed",
+      "mastery": "Topple",
+      "weight": "10 lb.",
+      "price_cp": 1000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Morningstar": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "—",
+      "mastery": "Sap",
+      "weight": "4 lb.",
+      "price_cp": 1500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Pike": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d10",
+      "damage_type": "piercing",
+      "properties": "Heavy, Reach, Two-Handed",
+      "mastery": "Push",
+      "weight": "18 lb.",
+      "price_cp": 500,
+      "range": null,
+      "reach": 10,
+      "page": 91
+    },
+    "Rapier": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "Finesse",
+      "mastery": "Vex",
+      "weight": "2 lb.",
+      "price_cp": 2500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Scimitar": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "slashing",
+      "properties": "Finesse, Light",
+      "mastery": "Nick",
+      "weight": "3 lb.",
+      "price_cp": 2500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Shortsword": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d6",
+      "damage_type": "piercing",
+      "properties": "Finesse, Light",
+      "mastery": "Vex",
+      "weight": "2 lb.",
+      "price_cp": 1000,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Trident": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "Thrown (Range 20/60), Versatile (1d10)",
+      "mastery": "Topple",
+      "weight": "4 lb.",
+      "price_cp": 500,
+      "range": [
+        20,
+        60
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Warhammer": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "bludgeoning",
+      "properties": "Versatile (1d10)",
+      "mastery": "Push",
+      "weight": "5 lb.",
+      "price_cp": 1500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "War Pick": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "Versatile (1d10)",
+      "mastery": "Sap",
+      "weight": "2 lb.",
+      "price_cp": 500,
+      "range": null,
+      "reach": 5,
+      "page": 91
+    },
+    "Whip": {
+      "category": "Martial Melee Weapons",
+      "damage": "1d4",
+      "damage_type": "slashing",
+      "properties": "Finesse, Reach",
+      "mastery": "Slow",
+      "weight": "3 lb.",
+      "price_cp": 200,
+      "range": null,
+      "reach": 10,
+      "page": 91
+    },
+    "Blowgun": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 25/100; Needle), Loading",
+      "mastery": "Vex",
+      "weight": "1 lb.",
+      "price_cp": 1000,
+      "range": [
+        25,
+        100
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Hand Crossbow": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1d6",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 30/120; Bolt), Light, Loading",
+      "mastery": "Vex",
+      "weight": "3 lb.",
+      "price_cp": 7500,
+      "range": [
+        30,
+        120
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Heavy Crossbow": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1d10",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 100/400; Bolt), Heavy, Loading, Two-Handed",
+      "mastery": "Push",
+      "weight": "18 lb.",
+      "price_cp": 5000,
+      "range": [
+        100,
+        400
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Longbow": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1d8",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 150/600; Arrow), Heavy, Two-Handed",
+      "mastery": "Slow",
+      "weight": "2 lb.",
+      "price_cp": 5000,
+      "range": [
+        150,
+        600
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Musket": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1d12",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 40/120; Bullet), Loading, Two-Handed",
+      "mastery": "Slow",
+      "weight": "10 lb.",
+      "price_cp": 50000,
+      "range": [
+        40,
+        120
+      ],
+      "reach": 5,
+      "page": 91
+    },
+    "Pistol": {
+      "category": "Martial Ranged Weapons",
+      "damage": "1d10",
+      "damage_type": "piercing",
+      "properties": "Ammunition (Range 30/90; Bullet), Loading",
+      "mastery": "Vex",
+      "weight": "3 lb.",
+      "price_cp": 25000,
+      "range": [
+        30,
+        90
+      ],
+      "reach": 5,
+      "page": 91
+    }
+  },
+  "armor": {
+    "Padded Armor": {
+      "category": "Light Armor",
+      "base_ac": 11,
+      "dex_modifier": true,
+      "dex_cap": null,
+      "strength_min": null,
+      "stealth_disadvantage": true,
+      "weight": "8 lb.",
+      "price_cp": 500,
+      "page": 92
+    },
+    "Leather Armor": {
+      "category": "Light Armor",
+      "base_ac": 11,
+      "dex_modifier": true,
+      "dex_cap": null,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "10 lb.",
+      "price_cp": 1000,
+      "page": 92
+    },
+    "Studded Leather Armor": {
+      "category": "Light Armor",
+      "base_ac": 12,
+      "dex_modifier": true,
+      "dex_cap": null,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "13 lb.",
+      "price_cp": 4500,
+      "page": 92
+    },
+    "Hide Armor": {
+      "category": "Medium Armor",
+      "base_ac": 12,
+      "dex_modifier": true,
+      "dex_cap": 2,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "12 lb.",
+      "price_cp": 1000,
+      "page": 92
+    },
+    "Chain Shirt": {
+      "category": "Medium Armor",
+      "base_ac": 13,
+      "dex_modifier": true,
+      "dex_cap": 2,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "20 lb.",
+      "price_cp": 5000,
+      "page": 92
+    },
+    "Scale Mail": {
+      "category": "Medium Armor",
+      "base_ac": 14,
+      "dex_modifier": true,
+      "dex_cap": 2,
+      "strength_min": null,
+      "stealth_disadvantage": true,
+      "weight": "45 lb.",
+      "price_cp": 5000,
+      "page": 92
+    },
+    "Breastplate": {
+      "category": "Medium Armor",
+      "base_ac": 14,
+      "dex_modifier": true,
+      "dex_cap": 2,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "20 lb.",
+      "price_cp": 40000,
+      "page": 92
+    },
+    "Half Plate Armor": {
+      "category": "Medium Armor",
+      "base_ac": 15,
+      "dex_modifier": true,
+      "dex_cap": 2,
+      "strength_min": null,
+      "stealth_disadvantage": true,
+      "weight": "40 lb.",
+      "price_cp": 75000,
+      "page": 92
+    },
+    "Ring Mail": {
+      "category": "Heavy Armor",
+      "base_ac": 14,
+      "dex_modifier": false,
+      "dex_cap": null,
+      "strength_min": null,
+      "stealth_disadvantage": true,
+      "weight": "40 lb.",
+      "price_cp": 3000,
+      "page": 92
+    },
+    "Chain Mail": {
+      "category": "Heavy Armor",
+      "base_ac": 16,
+      "dex_modifier": false,
+      "dex_cap": null,
+      "strength_min": 13,
+      "stealth_disadvantage": true,
+      "weight": "55 lb.",
+      "price_cp": 7500,
+      "page": 92
+    },
+    "Splint Armor": {
+      "category": "Heavy Armor",
+      "base_ac": 17,
+      "dex_modifier": false,
+      "dex_cap": null,
+      "strength_min": 15,
+      "stealth_disadvantage": true,
+      "weight": "60 lb.",
+      "price_cp": 20000,
+      "page": 92
+    },
+    "Plate Armor": {
+      "category": "Heavy Armor",
+      "base_ac": 18,
+      "dex_modifier": false,
+      "dex_cap": null,
+      "strength_min": 15,
+      "stealth_disadvantage": true,
+      "weight": "65 lb.",
+      "price_cp": 150000,
+      "page": 92
+    },
+    "Shield": {
+      "category": "Shield",
+      "base_ac": 2,
+      "dex_modifier": false,
+      "dex_cap": null,
+      "strength_min": null,
+      "stealth_disadvantage": false,
+      "weight": "6 lb.",
+      "price_cp": 1000,
+      "page": 92
+    }
+  }
+}
