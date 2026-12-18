@@ -44,6 +44,12 @@ try{
  assert.equal(mismatch,403);
  const [,notRevealed]=await request(two);
  assert.doesNotMatch(JSON.stringify(notRevealed),/sentinel/i);
+ assert.deepEqual(notRevealed.combat.steps,[]);
+ for(const direction of ['north','east','south','west'])assert.equal((await request(two,{
+  id:'hidden-step-'+direction,type:'step',actor:'pc-two',direction,expectedRevision:opened.revision
+ }))[0],409);
+ assert.equal((await request(two))[1].revision,opened.revision);
+
  const coords=a=>({x:a.pos.x,y:a.pos.y});
  assert.deepEqual(notRevealed.board,{
   width:fresh.map.width,height:fresh.map.height,

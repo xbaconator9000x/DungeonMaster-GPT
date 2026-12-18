@@ -40,7 +40,27 @@ function seatBoard(s,actors){
   .filter(([,a])=>a?.pos&&Number.isInteger(a.pos.x)&&Number.isInteger(a.pos.y)&&a.pos.x>=0&&a.pos.y>=0&&a.pos.x<m.width&&a.pos.y<m.height)
   .map(([kind,a])=>({kind,name:a.name,x:a.pos.x,y:a.pos.y}))};
 }
-const viewFor=(s,actor)=>{
+const steps={north:[0,-1],east:[1,0],south:[0,1],west:[-1,0]};
+function stepCommand(s,a,dir,base){
+ if(!Object.hasOwn(steps,dir))return null;
+ const [dx,dy]=steps[dir],p={x:a.pos.x+dx,y:a.pos.y+dy};
+ return {...base,type:'move',actor:a.id,path:[p]};
+}
+function seatSteps(e,s,a,gm){
+ const c=s.combat;
+ if(!c||c.pending||c.economy.move<5||current(s)!==a?.id||a.hp<=0)return [];
+ // Player previews are limited to the explicitly shared encounter and discovered cells.
+ if(!gm&&!revealedSentinel(s))return [];
+ const known=gm||s.config?.fogOfWar===false?null:s.maps?.[s.activeMap]?.discovered??[];
+ return Object.keys(steps).filter(dir=>{
+  const cmd=stepCommand(s,a,dir,{id:'table-movement-preview',expectedRevision:s.revision,playerApproved:!gm});
+  const [p]=cmd.path;
+  if(known&&!known.some(q=>q.x===p.x&&q.y===p.y))return false;
+  // A discarded resolution uses the same terrain, budget and reaction rules as a real step.
+  try{e.resolve(s,cmd);return true;}catch{return false;}
+ });
+}
+const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
@@ -51,7 +71,7 @@ const viewFor=(s,actor)=>{
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
   }:null};
 };
 async function body(req){
@@ -120,6 +140,10 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
    return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
   }
   if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
+  if(input.type==='step'){
+   if(typeof input.direction!=='string'||!seatSteps(e,s,a,actor.gm).includes(input.direction))denied(409,'That step is unavailable.');
+   return stepCommand(s,a,input.direction,turn);
+  }
   if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
   // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
   if(input.type==='attack'&&!actor.gm){
@@ -140,7 +164,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s),steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

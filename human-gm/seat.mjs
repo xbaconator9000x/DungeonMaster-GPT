@@ -42,8 +42,11 @@ async function call(path,action){
  return payload;
 }
 function control(label,type,actor,extra={}){
- const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??'');
+ const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.direction??'');
  button.onclick=()=>operate({type,actor,...extra});$('controls').append(button);
+}
+function stepControls(actor,steps){
+ for(const direction of steps??[])control('Move '+direction,'step',actor,{direction});
 }
 function render(v){
  if(view?.revision===v.revision)return; // Leave focus and the GM's selections alone on idle polls.
@@ -53,7 +56,7 @@ function render(v){
  const available=gm||v.sceneAvailable,a=v.self;
  put('role',gm?'GM seat':'Player seat');
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
- put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'}`);
+ put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
  drawBoard(v.board);
  put('seat',gm?'Game Master':a?.name??'Player');
  const loc=gm?s.location:v.location;
@@ -81,14 +84,14 @@ function render(v){
   if(v.waypostAction){const names={finish:'Record victory',travel:'Return to the warden',report:'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
    if(c.pending)control('Decline reaction','decline-reaction',id);
-   else {if(c.economy.action)control('Dodge','dodge',id);control('End turn','end-turn',id);}
+   else {if(c.economy.action)control('Dodge','dodge',id);control('End turn','end-turn',id);stepControls(id,v.steps);}
   }
  } else if(a){
   put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(v.outcome?' · '+v.outcome:''));
   put('turn',!c?'No active encounter':'Round '+c.round+(c.ownTurn?(c.reaction?' · Your reaction':' · Your turn'):' · Waiting for your turn'));
   if(c?.ownTurn){
    if(c.reaction)control('Decline reaction','decline-reaction',a.id);
-   else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);}
+   else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);stepControls(a.id,c.steps);}
   }
  } else put('turn','Waiting for your actor.');
  if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
