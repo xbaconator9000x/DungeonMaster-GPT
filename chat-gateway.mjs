@@ -3,14 +3,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { engine } from './engine.mjs';
 import { readSave, withSaveLock, writeSave } from './save-store.mjs';
-import { authoredRoutes, waypostCanReport, waypostDemo } from './web/waypost-demo.mjs';
+import { authoredRoutes, waypostCanReport, waypostDemo, waypostPorter } from './web/waypost-demo.mjs';
 
 const fail=message=>{throw Error(message)};
 const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -31,8 +31,10 @@ export function chatGateway(path,e=engine()) {
   return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,sheet:finalSheet(s),
    ...(Number.isInteger(clock?.day)&&Number.isInteger(clock?.minute)&&clock.minute>=0&&clock.minute<1440?{clock:{day:clock.day,minute:clock.minute}}:{}),objective,
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
+   canAdoptWaypostPorter:!!waypostPorter(s),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!waiting,
     ...(waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+    ...(waiting&&!c.pending&&c.group?{sharedChoices:c.group.ids.filter(id=>id!==turn&&!c.group.done.includes(id)&&e.playerControlled(s.actors[id])).map(id=>({id,name:s.actors[id].name}))}:{}),
     ...(waiting&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
     targets:(m.tokens??[]).filter(t=>t.control==='enemy'&&involved.has(t.id)&&s.actors[t.id].hp>0).map(t=>({id:t.id,name:t.name,position:{x:t.pos.x,y:t.pos.y}}))
    }:null,
@@ -60,11 +62,22 @@ export function chatGateway(path,e=engine()) {
     requireThat(b?.step==='review','No playable reviewed build is ready to finalize.');
     return cmd('finalizeStarter',{input:b.input,choices:b.choices,playerApproved:true});
    }
+   case 'adopt-waypost-porter': {
+    const pet=waypostPorter(s);
+    requireThat(pet,'The Waypost porter is not available.');
+    return cmd('registerPet',{owner:pc.id,pet,dmApproved:true,playerApproved:true});
+   }
+   case 'focus-companion':
+    controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
+    return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'dodge':
+    available();requireThat(c&&c.economy.action,'There is no action available to Dodge.');
+    return cmd('dodge',{actor:a.id,playerApproved:true});
    case 'begin':
     requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
     return cmd('start',{participants:[pc.id,input.target]});
    case 'attack':
-    available();requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
+    available();requireThat(a.pet?.actionPolicy!=='no-attack','This companion does not attack.');requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
     return cmd('attack',{actor:a.id,target:input.target,playerApproved:true});
    case 'move': {
     available();
@@ -132,10 +145,11 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
+    ...(intent.kind==='adopt-waypost-porter'?{companion:{name:cmd.pet.name,hp:cmd.pet.hp,role:'Optional non-attacking porter; the player chooses its movement and Dodge.'}}:{}),
     ...(intent.kind==='finalize-character'?{sheet:projected.creation.sheet}:{}),
     ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null,...(cmd.reviewedEffect?{proposedManualUpgrade:cmd.reviewedEffect}:{})}}:{}),
     ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),

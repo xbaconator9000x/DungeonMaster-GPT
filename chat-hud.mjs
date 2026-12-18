@@ -32,6 +32,7 @@ export function formatChatHud(view) {
  if(view.combat){const c=view.combat;lines.push('**Round '+c.round+'** · '+(text(c.turn)||'Turn resolving'));
   if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
   else if(c.waitingForPlayer)lines.push('Movement '+c.movement+' ft · Action '+yes(c.action)+' · Bonus '+yes(c.bonus));
+  if(c.sharedChoices?.length)lines.push('Shared turn: '+c.sharedChoices.slice(0,4).map(a=>text(a.name)).join(', '));
   if(c.targets?.length)lines.push('Visible: '+c.targets.slice(0,6).map(t=>text(t.name)).join(', '));
  }
  for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}

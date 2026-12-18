@@ -134,10 +134,59 @@ try {
  assert.equal(created.sheet.secondWind.current,2);
  assert.deepEqual(created.sheet.skills,['athletics','intimidation','insight','perception','nature']);
  assert.deepEqual(run('resume'),created);
- const campaignStart=play(created,{kind:'begin',target:'sentinel'});
+ // One continuous campaign: same custom PC + optional generic porter -> combat -> approved
+ // roleplay upgrade -> travel -> private cold resume -> completion, with no class substitution.
+ assert.equal(created.canAdoptWaypostPorter,true);
+ const addPorter=preview(created,{kind:'adopt-waypost-porter'});
+ assert.equal(addPorter.companion.name,'Mica');
+ reject('commit',{requestId:addPorter.requestId,authorization:'player-intent'},/explicitly approve/i);
+ const withPorter=commit(addPorter,'approved').view;
+ assert.equal(withPorter.party.find(a=>a.id==='mica-porter').hp,7);
+ assert.equal(withPorter.canAdoptWaypostPorter,false);
+ assert.equal(JSON.parse(raw()).actors['mica-porter'].pet.owner,'pc');
+ let campaignStart=play(withPorter,{kind:'begin',target:'sentinel'});
  assert.equal(campaignStart.combat.turn,'Fern');
  assert.equal(campaignStart.sheet.hp,14);
  assert.equal(campaignStart.party[0].id,'pc');
+ assert.match(recap(),/Shared turn: Mica/);
+ campaignStart=play(campaignStart,{kind:'focus-companion',actor:'mica-porter'});
+ assert.equal(campaignStart.combat.turn,'Mica');
+ reject('preview',{revision:campaignStart.revision,intent:{kind:'attack',actor:'mica-porter',target:'sentinel'}},/companion does not attack/i);
+ campaignStart=play(campaignStart,{kind:'dodge',actor:'mica-porter'});
+ assert.equal(campaignStart.combat.action,false);
+ campaignStart=play(campaignStart,{kind:'end-turn',actor:'mica-porter'});
+ assert.equal(campaignStart.combat.turn,'Fern');
+ const campaignWon=commit(preview(campaignStart,{kind:'attack',target:'sentinel'}));
+ assert.equal(campaignWon.outcome.hit,true);
+ assert.equal(campaignWon.view.combat,null);
+ const atShelter=play(campaignWon.view,{kind:'travel',destination:'warden'});
+ assert.equal(atShelter.location,'Warden’s Shelter');
+ assert.equal(atShelter.party.find(a=>a.id==='mica-porter').hp,7);
+ const beforeUpgrade=JSON.parse(raw());
+ const cowl=preview(atShelter,{kind:'ruling',ruling:{intent:'Decorate Mica with a spare brass plate from the warden’s workbench.',
+  explanation:'The warden gives permission to attach a decorative plate here. This does not change stats or inventory.',decision:'allow',reference:'Original Waypost scene ruling',
+  upgrade:{actor:'mica-porter',name:'Warden’s brass plate',description:'A decorative badge marking the lantern’s safe return; no gameplay bonus.'}}});
+ const allowCowl=commit(cowl,'approved');
+ const addCowl=preview(allowCowl.view,{kind:'companion-upgrade',rulingId:allowCowl.outcome.rulingId});
+ const appliedCowl=commit(addCowl,'approved').view;
+ assert.equal(appliedCowl.party.find(a=>a.id==='mica-porter').manualUpgrades[0].name,'Warden’s brass plate');
+ const afterCowl=JSON.parse(raw());
+ assert.deepEqual(afterCowl.actors.pc,beforeUpgrade.actors.pc);
+ assert.deepEqual(afterCowl.actors['mica-porter'].inventory,beforeUpgrade.actors['mica-porter'].inventory);
+ assert.equal(afterCowl.world.rulings.at(-1).sourceRulingId,allowCowl.outcome.rulingId);
+ const pause=play(appliedCowl,{kind:'checkpoint',summary:'Fern and Mica recovered the lantern and arrived safely.',nextStep:'Return the lantern to the warden.'});
+ const later=join(dir,'complete-campaign-resume.json');copyFileSync(active,later);active=later;
+ assert.deepEqual(run('resume'),pause,'The same created PC, companion, upgrade and quest survive a cold private-file resume');
+ assert.equal(pause.checkpoint.encounter,'victory');
+ const finishGuided=play(pause,{kind:'report'});
+ assert.equal(finishGuided.waypostCompleted,true);
+ const savedEnding=JSON.parse(raw());
+ assert.equal(savedEnding.actors.pc.name,'Fern');
+ assert.equal(savedEnding.actors['mica-porter'].pet.owner,'pc');
+ assert.equal(savedEnding.actors['mica-porter'].pet.upgrades.length,1);
+ assert.equal(savedEnding.actors.sentinel.hp,0);
+ assert.equal(savedEnding.quests.lantern.status,'completed');
+ assert.match(recap(),/Return the waypost lantern · Complete/);
  // A separate player-owned companion fixture demonstrates a bounded change.
  active=join(dir,'private-companion.json');
  let companion=run('new-companion-demo');
@@ -173,5 +222,5 @@ try {
  assert.match(recap(),/Clockwork Companion: 30\/30 HP · Manual upgrades: Reinforced leg cowl/);
  assert.doesNotMatch(recap(),/Decorative repair|No supplies|rulingId|chat-/i);
  reject('preview',{revision:equipped.view.revision,intent:{kind:'companion-upgrade',rulingId:agreed.outcome.rulingId}},/not an approved unused/);
- console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, one-use companion adjudication, guided character review, checkpoint and fresh-process resume.');
+ console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, one-use companion adjudication, guided character review, joined campaign playthrough, checkpoint and fresh-process resume.');
 } finally { rmSync(dir,{recursive:true,force:true}); }

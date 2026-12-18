@@ -19,6 +19,17 @@ export function waypostCanReport(s) {
  return s.campaign?.id==='waypost-mini'&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
 }
 
+// An authored, optional helper. Not built from any character class, summon or feat.
+export function waypostPorter(s) {
+ if(!s.chatCharacterFinished||s.campaign?.id!=='waypost-mini'||s.activeMap!=='waypost'||s.combat||
+  s.actors.pc?.hp<=0||s.actors.sentinel?.hp<=0||Object.hasOwn(s.actors,'mica-porter'))return null;
+ const m=s.maps?.waypost,at=p=>p.x===4&&p.y===5;
+ if(!m||m.walls.some(at)||(m.obstacles??[]).some(o=>o.blocksMove&&at(o))||Object.values(s.actors).some(a=>a.mapId==='waypost'&&a.hp>0&&at(a.pos)))return null;
+ return {id:'mica-porter',name:'Mica',kind:'custom',actionPolicy:'no-attack',pos:{x:4,y:5},hp:7,hitDice:1,
+  stats:{maxHp:7,ac:11,speed:25,level:1,hitDie:6,proficiency:2,ability:{str:1,dex:0,con:1,int:-2,wis:0,cha:0},
+   attack:{id:'bump',name:'Bump',bonus:1,dice:1,sides:4,mod:0,range:5,type:'bludgeoning',melee:true}}};
+}
+
 // Only explicitly authored arrival tiles are exposed. The engine still verifies the move.
 export function authoredRoutes(s) {
  if(s.combat||!s.maps||s.actors.pc?.hp<=0)return [];
