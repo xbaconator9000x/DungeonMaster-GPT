@@ -1,3 +1,4 @@
+import { nextCharacterStep, creationProjection, finalSheet } from './chat-character.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { engine } from './engine.mjs';
@@ -9,7 +10,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -17,6 +18,7 @@ export function chatGateway(path,e=engine()) {
  const load=()=>readSave(path,e.validate);
  const signature=(s,revision)=>requireThat(s.revision===revision,'The save changed. Review the current scene before trying again.');
  function view(s) {
+  if(s.chatCharacter)return {revision:s.revision,campaign:s.campaign?.title??null,creation:creationProjection(s)};
   const c=s.combat,m=e.mapProjection(s);
   const mapIds=new Set((m.tokens??[]).map(t=>t.id));
   const party=Object.values(s.actors).filter(a=>a.control!=='enemy'&&sameMap(s,a)&&mapIds.has(a.id));
@@ -26,7 +28,7 @@ export function chatGateway(path,e=engine()) {
   const checkpoint=e.hud(s).sessionCheckpoint;
   const clock=s.clock;
   const objective=s.campaign?.id==='waypost-mini'&&s.quests.lantern?{title:'Return the waypost lantern',complete:s.quests.lantern.status==='completed'}:null;
-  return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,
+  return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,sheet:finalSheet(s),
    ...(Number.isInteger(clock?.day)&&Number.isInteger(clock?.minute)&&clock.minute>=0&&clock.minute<1440?{clock:{day:clock.day,minute:clock.minute}}:{}),objective,
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!waiting,
@@ -47,7 +49,17 @@ export function chatGateway(path,e=engine()) {
   const controlled=()=>requireThat(a&&e.playerControlled(a)&&sameMap(s,a),'That actor is not controlled by the player here.');
   const available=()=>{controlled();requireThat(!c||(!c.pending&&current(s)===a.id),'Wait for the current turn or reaction decision.');};
   const cmd=(type,extra={})=>({type,id,expectedRevision:s.revision,...extra});
+  if(s.chatCharacter)requireThat(['character-choice','finalize-character'].includes(input.kind),'Finish the reviewed character before starting the adventure.');
   switch(input.kind){
+   case 'character-choice': {
+    const next=nextCharacterStep(s,input.step,input.value,e.characterDraft,e.starterBuild);
+    return cmd('chatCharacterStep',{step:input.step,value:input.step==='identity'?next.identity:input.step==='training'?next.choices:{method:next.input.method,scores:next.input.scores,boosts:next.input.boosts},playerApproved:true});
+   }
+   case 'finalize-character': {
+    const b=s.chatCharacter;
+    requireThat(b?.step==='review','No playable reviewed build is ready to finalize.');
+    return cmd('finalizeStarter',{input:b.input,choices:b.choices,playerApproved:true});
+   }
    case 'begin':
     requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
     return cmd('start',{participants:[pc.id,input.target]});
@@ -113,16 +125,18 @@ export function chatGateway(path,e=engine()) {
   return s;
  }
  return {
+  newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),
   newCompanionDemo:()=>withSaveLock(path,()=>{const example=e.validate(JSON.parse(readFileSync(new URL('./campaign/companion-demo.json',import.meta.url),'utf8')));writeSave(path,example,{create:true});return view(load());}),
   resume:()=>view(load()),
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
+    ...(intent.kind==='finalize-character'?{sheet:projected.creation.sheet}:{}),
     ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null,...(cmd.reviewedEffect?{proposedManualUpgrade:cmd.reviewedEffect}:{})}}:{}),
     ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),
     ...(intent.kind==='attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),

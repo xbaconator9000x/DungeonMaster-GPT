@@ -1,12 +1,12 @@
-import { formatChatHud } from './chat-hud.mjs';
+import { formatChatHud, formatCharacterSheet } from './chat-hud.mjs';
 import { chatGateway } from './chat-gateway.mjs';
 const [operation,path,payload]=process.argv.slice(2);
 try {
- if(!path||!['new-demo','new-companion-demo','resume','recap','preview','commit'].includes(operation))throw Error('Usage: node chat-cli.mjs new-demo|new-companion-demo|resume|recap|preview|commit PRIVATE_SAVE [operator JSON]');
+ if(!path||!['new-campaign','new-demo','new-companion-demo','resume','recap','sheet','preview','commit'].includes(operation))throw Error('Usage: node chat-cli.mjs new-campaign|new-demo|new-companion-demo|resume|recap|sheet|preview|commit PRIVATE_SAVE [operator JSON]');
  const gateway=chatGateway(path);
- if(operation==='recap'){console.log(formatChatHud(gateway.resume()));}else{
+ if(operation==='recap'){console.log(formatChatHud(gateway.resume()));}else if(operation==='sheet'){const v=gateway.resume();console.log((v.creation?.sheet?'Review draft, not finalized.\n':'')+formatCharacterSheet(v.sheet??v.creation?.sheet));}else{
  const input=payload===undefined?{}:JSON.parse(payload);
- const result=operation==='new-demo'?gateway.newDemo():operation==='new-companion-demo'?gateway.newCompanionDemo():operation==='resume'?gateway.resume():
+ const result=operation==='new-campaign'?gateway.newCampaign():operation==='new-demo'?gateway.newDemo():operation==='new-companion-demo'?gateway.newCompanionDemo():operation==='resume'?gateway.resume():
   operation==='preview'?gateway.preview(input.revision,input.intent):gateway.commit(input.requestId,input.authorization);
  console.log(JSON.stringify(result));
  }

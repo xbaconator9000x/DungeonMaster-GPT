@@ -3,7 +3,29 @@ function text(value) {
  return String(value??'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/[<>]/g,c=>c==='<'?'‹':'›').replace(/[\\*_~`\[\]#]/g,c=>'\\'+c).trim();
 }
 const yes=v=>v?'ready':'used';
+export function formatCharacterSheet(sheet) {
+ if(!sheet)return 'No guided character has been finalized.';
+ const list=items=>items?.map(text).join(', ')||'None';
+ const attack=sheet.attack;
+ return [
+  '**'+text(sheet.name)+'** · Level '+sheet.level+' '+text(sheet.class)+' · '+text(sheet.species)+' / '+text(sheet.background),
+  'HP '+sheet.hp+'/'+sheet.maxHp+' · AC '+sheet.ac+' · Speed '+sheet.speed+' ft · Proficiency +'+sheet.proficiency,
+  ['str','dex','con','int','wis','cha'].map(k=>k.toUpperCase()+' '+sheet.scores[k]).join(' · '),
+  '**Saves:** '+list(sheet.saves)+' · **Skills:** '+list(sheet.skills),
+  '**Languages:** '+list(sheet.languages)+' · **Training:** '+list(sheet.toolProficiencies)+' · **Feats / style:** '+list(sheet.feats),
+  '**Weapon:** '+text(attack.name)+' · +'+attack.bonus+' to hit · '+attack.dice+'d'+attack.sides+(attack.modifier<0?' − ':' + ')+Math.abs(attack.modifier),
+  '**Pack:** '+(sheet.inventory?.map(i=>text(i.id.replace(/-/g,' '))+' ×'+i.quantity).join(', ')||'None')+' · '+sheet.gold+' gp',
+  ...(sheet.secondWind?['**Second Wind:** '+sheet.secondWind.current+'/'+sheet.secondWind.max]:[]),
+  '**Manual:** '+list(sheet.manualFeatures)
+ ].join('\n');
+}
 export function formatChatHud(view) {
+ if(view.creation){
+  const c=view.creation;
+  return ['**Character creation** · Save '+view.revision,text(c.prompt),
+    ...(c.sheet?[formatCharacterSheet(c.sheet)]:c.identity?[text(c.identity.name)+' · '+text(c.identity.class)+' · '+text(c.identity.species)+' / '+text(c.identity.background)]:[]),
+    text(c.limits)].join('\n');
+ }
  const lines=[], people=(view.party??[]).slice(0,6);
  const time=view.clock?(' · Day '+view.clock.day+', '+String(Math.floor(view.clock.minute/60)).padStart(2,'0')+':'+String(view.clock.minute%60).padStart(2,'0')):'';
  lines.push('**'+(text(view.location)||'Current scene')+'**'+time+' · Save '+view.revision);
