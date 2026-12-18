@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { engine } from '../engine.mjs';
+import { createLocalHumanTable } from './local-table.mjs';
+
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-human-table-'));
+const path=join(dir,'fictional-private-campaign.json');
+const secret=()=>randomBytes(32).toString('hex');
+const gm=secret(),first=secret(),second=secret();
+const fixture=JSON.parse(readFileSync(new URL('../campaign/companion-demo.json',import.meta.url),'utf8'));
+fixture.world.rumours.push({name:'SECRET_WARDEN_CONSPIRACY'});
+fixture.actors.pc.known.push({fact:'SECRET_PC_NOTE'});
+fixture.actors['clockwork-demo'].known.push({fact:'SECRET_COMPANION_NOTE'});
+fixture.maps[fixture.activeMap].features.push({id:'hidden-cache-test',kind:'chest',x:0,y:0,label:'SECRET_HIDDEN_CHEST',hidden:true});
+writeFileSync(path,JSON.stringify(fixture));
+const e=engine(()=>0.99);
+assert.throws(()=>createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'pc',token:second}]}),/distinct actor seats/);
+const {server,listen}=createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'clockwork-demo',token:second}],e});
+listen();await once(server,'listening');
+assert.equal(server.address().address,'127.0.0.1');
+const base='http://127.0.0.1:'+server.address().port;
+const call=async(token,op,value,extra={})=>{
+ const r=await fetch(base+op,{method:value===undefined?'GET':'POST',headers:{authorization:token?'Bearer '+token:'','content-type':'application/json',...extra},...(value===undefined?{}:{body:JSON.stringify(value)})});
+ return [r.status,await r.json()];
+};
+const action=(role,rev,id,type,actor,fields={})=>call(role,'/act',{expectedRevision:rev,id,type,actor,...fields});
+try{
+ assert.equal((await call(null,'/view'))[0],401);
+ assert.equal((await call(secret(),'/view'))[0],401);
+ assert.equal((await call(first,'/view',undefined,{origin:'https://example.test'}))[0],403);
+ const [code,behind]=await call(gm,'/view');assert.equal(code,200);
+ assert.match(JSON.stringify(behind.state),/SECRET_WARDEN_CONSPIRACY/);
+ assert.match(JSON.stringify(behind.state),/SECRET_HIDDEN_CHEST/);
+ let [_,one]=await call(first,'/view'),[__,two]=await call(second,'/view');
+ assert.equal(one.self.id,'pc');assert.equal(two.self.id,'clockwork-demo');assert.equal(one.revision,two.revision);
+ for(const value of [one,two])assert.doesNotMatch(JSON.stringify(value),/SECRET_|"guard"|world|events|maps|known|inventory|ruleReference/i);
+ assert.equal((await action(first,one.revision,'start-probe','start','pc',{participants:['pc','guard']}))[0],403);
+ const [startCode,started]=await action(gm,one.revision,'open','start',null,{participants:['pc','guard']});
+ assert.equal(startCode,200);assert(started.state.combat);
+ const revision=started.revision;
+ assert.equal((await action(gm,revision,'gm-spoof','dodge','pc'))[0],403);
+ assert.equal((await action(second,revision,'player-two-spoof','dodge','pc'))[0],403);
+ assert.equal((await action(first,revision,'player-one-spoof','dodge','clockwork-demo'))[0],403);
+ assert.equal((await action(second,revision,'wait-your-turn','dodge','clockwork-demo'))[0],409);
+ assert.equal((await action(first,revision,'map-probe','move','pc',{x:0,y:0}))[0],400);
+ const [endCode,afterPlayer]=await action(first,revision,'end','end-turn','pc');
+ assert.equal(endCode,200);assert.equal(afterPlayer.combat.ownTurn,false);
+ assert.equal((await action(second,revision,'stale','dodge','clockwork-demo'))[0],409);
+ assert.equal((await action(first,afterPlayer.revision,'end','end-turn','pc'))[0],409);
+ [__,two]=await call(second,'/view');assert.equal(two.combat.ownTurn,true);
+ const [dodgeCode,afterDodge]=await action(second,two.revision,'dodge','dodge','clockwork-demo');
+ assert.equal(dodgeCode,200);assert.equal(afterDodge.combat.action,false);
+ const [secondEnd,afterSecondEnd]=await action(second,afterDodge.revision,'end','end-turn','clockwork-demo');
+ assert.equal(secondEnd,200);assert.equal(afterSecondEnd.combat.ownTurn,false);
+ const [gmDodgeCode,afterGm]=await action(gm,afterSecondEnd.revision,'sentinel-dodge','dodge','guard');
+ assert.equal(gmDodgeCode,200);assert(afterGm.state.actors.guard.dodging);
+ const disk=JSON.parse(readFileSync(path,'utf8'));
+ assert.equal(disk.revision,afterGm.revision);
+ assert.equal(disk.events.at(-1).id,'table-gm-sentinel-dodge');
+ assert.deepEqual(disk,afterGm.state);
+ for(const t of [first,second]){
+  const [,visible]=await call(t,'/view');
+  assert.equal(visible.revision,disk.revision);
+  assert.doesNotMatch(JSON.stringify(visible),/SECRET_|"guard"|world|events|maps|known|inventory|ruleReference/i);
+ }
+ console.log('Loopback human GM and two isolated actor seats passed turn, revision, replay and leakage checks.');
+}finally{server.close();await once(server,'close');rmSync(dir,{recursive:true,force:true});}

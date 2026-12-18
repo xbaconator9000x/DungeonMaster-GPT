@@ -1,0 +1,110 @@
+import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { engine } from '../engine.mjs';
+import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
+
+const tokenPattern=/^[0-9a-f]{64}$/;
+const actorId=/^[a-z][a-z0-9-]{0,63}$/;
+const receiptId=/^[a-z0-9][a-z0-9-]{0,63}$/;
+const same=(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
+function denied(status,message){throw Object.assign(Error(message),{status});}
+const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
+const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
+const viewFor=(s,actor)=>{
+ const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
+ if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
+ // Do not use the global DM projection: this seat gets only its own token and turn data.
+ return {revision:s.revision,sceneAvailable:true,location:s.location,self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
+  combat:c?{round:c.round,ownTurn,
+   ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
+  }:null};
+};
+async function body(req){
+ if((req.headers['content-type']??'').split(';')[0]!=='application/json')denied(415,'Use application/json.');
+ let n=0;const parts=[];
+ for await(const chunk of req){n+=chunk.length;if(n>6000)denied(413,'Request is too large.');parts.push(chunk);}
+ let input;try{input=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{denied(400,'Invalid request body.');}
+ if(!input||typeof input!=='object'||Array.isArray(input))denied(400,'Invalid request body.');
+ return input;
+}
+const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
+
+/** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
+export function createLocalHumanTable({path,gmToken,seats,e=engine()}){
+ if(!tokenPattern.test(gmToken??'')||!Array.isArray(seats)||seats.length!==2||seats.some(x=>!actorId.test(x.actor??'')||!tokenPattern.test(x.token??''))||
+  new Set([gmToken,...seats.map(x=>x.token)]).size!==3||new Set(seats.map(x=>x.actor)).size!==2)throw Error('Supply distinct 256-bit lowercase hex credentials for GM and two distinct actor seats.');
+ const load=()=>readSave(path,e.validate);
+ const opted=seats.map(s=>({token:s.token,actor:s.actor}));
+ function validateSeats(s){
+  if(opted.some(seat=>!Object.hasOwn(s.actors,seat.actor)||!e.playerControlled(s.actors[seat.actor])))denied(409,'This save does not match the configured player seats.');
+ }
+ validateSeats(load());
+ function auth(req){
+  const header=req.headers.authorization??'';
+  if(!header.startsWith('Bearer '))denied(401,'A local table credential is required.');
+  const token=header.slice(7);
+  if(!tokenPattern.test(token))denied(401,'Invalid table credential.');
+  if(same(token,gmToken))return {gm:true};
+  const seat=opted.find(s=>same(token,s.token));
+  if(!seat)denied(401,'Invalid table credential.');
+  return {gm:false,actor:seat.actor};
+ }
+ function command(s,actor,input){
+  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==s.revision)denied(409,'The shared campaign changed. Load the latest view.');
+  if(typeof input.id!=='string'||!receiptId.test(input.id))denied(400,'A valid action ID is required.');
+  const id='table-'+(actor.gm?'gm':actor.actor)+'-'+input.id;
+  if(s.events.some(event=>event.id===id))denied(409,'That action has already been applied.');
+  const base={id,expectedRevision:s.revision};
+  if(input.type==='start'){
+   if(!actor.gm)denied(403,'Only the GM may start an encounter.');
+   if(s.combat)denied(409,'An encounter is already active.');
+   if(!Array.isArray(input.participants)||input.participants.length<2||input.participants.length>20||
+     !input.participants.every(id=>typeof id==='string'&&Object.hasOwn(s.actors,id)))denied(400,'Choose encounter participants.');
+   return {...base,type:'start',participants:input.participants};
+  }
+  if(typeof input.actor!=='string'||!Object.hasOwn(s.actors,input.actor))denied(403,'That actor is not assigned to this seat.');
+  const a=s.actors[input.actor];
+  if(actor.gm?e.playerControlled(a):input.actor!==actor.actor)denied(403,'That actor is not assigned to this seat.');
+  if(!s.combat||current(s)!==a.id)denied(409,'Wait for this actor’s turn or reaction.');
+  const turn={...base,actor:a.id,playerApproved:!actor.gm};
+  if(s.combat.pending){
+   if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first. This proof supports declining it.');
+   return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
+  }
+  if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
+  if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
+  // Opponent targeting needs a separate deliberately published GM target list. Do not
+  // let player guesses probe hidden actors by name, response shape or damage.
+  if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target))return {...turn,type:'attack',target:input.target};
+  denied(400,'That action is not available in this local prototype.');
+ }
+ const server=createServer(async(req,res)=>{
+  try{
+   // Only explicitly local operators. No CORS, browser account or remote exposure.
+   if(!/^127\.0\.0\.1(?::\d{1,5})?$/.test(req.headers.host??'')||req.headers.origin)denied(403,'This interface is loopback-only and does not accept browser origins.');
+   const actor=auth(req);
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s}:{role:'player',...viewFor(s,actor.actor)};
+   if(req.method==='GET'&&req.url==='/view'){
+    const s=load();validateSeats(s);return send(res,200,project(s));
+   }
+   if(req.method==='POST'&&req.url==='/act'){
+    const input=await body(req);
+    const result=withSaveLock(path,()=>{
+     const s=load();validateSeats(s);const cmd=command(s,actor,input);
+     let next;try{next=e.resolve(s,cmd).state;}catch{denied(409,'The engine rejected this action. Refresh and choose a legal action.');}
+     writeSave(path,next);
+     const checked=load();
+     if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
+     return {saved:true,...project(checked)};
+    });
+    return send(res,200,result);
+   }
+   denied(404,'Unknown local table operation.');
+  }catch(error){
+   if(!res.headersSent)send(res,error.status??500,{error:error.status?error.message:'The local table could not complete this request.'});
+  }
+ });
+ return {server,listen:(port=0,onReady)=>server.listen(port,'127.0.0.1',onReady)};
+}
