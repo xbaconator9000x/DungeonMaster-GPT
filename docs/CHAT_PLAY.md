@@ -36,7 +36,11 @@ The receipt validates the exact revision **and save content**, so a different sa
 - Start the visible Waypost encounter, attack or move, end a turn, and handle supported opportunity/Deflect Attack decisions.
 - Travel along an authored route and report the completed Waypost objective.
 - Pause with a player-visible recap and next step. Resume from the same private JSON in a later tool session.
-- Propose and separately approve a recorded creative ruling. Example player line: “Can I keep the sentinel’s legs for a future upgrade?” Offer what is permitted and its limits. The gateway records the agreement; it does **not** create an item, alter equipment or grant an upgrade. A separately reviewed mechanical edit is still required through the engine’s existing adjudication path.
+- Propose and separately approve a recorded creative ruling. Example player line: “Can I keep the sentinel’s legs for a future upgrade?” Offer what is permitted and its limits. The ruling records the agreement; it does **not** create an item or alter equipment. A separately approved **manual companion upgrade** can be linked to one approved proposal as documented below.
+
+### A custom companion upgrade
+
+Start the fictional owned-companion fixture with `node chat-cli.mjs new-companion-demo PRIVATE_SAVE`. If the DM proposes a manual upgrade, include an `upgrade` with `actor` (the owned companion ID), `name` and public `description` in an **allow** ruling. Confirm the wording and scope with the player; commit the approved ruling. The player can then choose to apply that specific change. Preview a `companion-upgrade` with the returned `rulingId`, then commit only with separate approval of the actual edit. The ruling can be used once and applies only its exact recorded change to that companion. The latest companion card lists the manual note after resume. No materials, rewards, movement, stats or rules benefits are invented or granted; if materials or mechanics matter, adjudicate those separately. A conditional or denied ruling cannot authorise an upgrade.
 
 This is a small operator interface, not a natural-language parser or a complete D&D implementation. The engine still validates actions on commit and may decline them. Other attacks, abilities, character building, private companion knowledge, general encounter setup and unsupported rulings are not automatically exposed. There is no hidden online service, chat bot deployment, or persistent context bridge to other people or devices.
 

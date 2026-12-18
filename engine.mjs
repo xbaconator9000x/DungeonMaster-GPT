@@ -598,6 +598,17 @@ export function engine(random=Math.random){
    case "adjudicate":{
     check(!c&&a&&cmd.dmApproved===true&&cmd.playerApproved===true&&words(cmd.intent)&&words(cmd.reason)&&words(cmd.ruleReference,500),"reviewed adjudication requires player and DM approval outside combat");
     check(Array.isArray(cmd.edits)&&cmd.edits.length>0&&cmd.edits.length<=12,"adjudication needs 1-12 edits");
+    const linked=cmd.sourceRulingId===undefined?null:s.world.rulings?.find(r=>r.id===cmd.sourceRulingId);
+    if(cmd.sourceRulingId!==undefined){
+     const source=s.events.find(event=>event.id===cmd.sourceRulingId&&event.command?.type==="ruling"&&event.command?.playerApproved===true);
+     const effect=linked?.reviewedEffect,edit=cmd.edits[0];
+     check(source&&linked?.decision==="allow"&&linked.revision===source.revision&&effect?.type==="petUpgrade"&&
+      JSON.stringify(source.command.reviewedEffect)===JSON.stringify(effect)&&
+      cmd.intent===linked.intent&&cmd.reason===linked.reason&&cmd.ruleReference===linked.ruleReference&&
+      effect.actor===a.id&&a.pet?.owner===Object.values(s.actors).find(x=>x.control==="player")?.id&&
+      cmd.edits.length===1&&edit?.op==="petUpgrade"&&effect.name===edit.name&&effect.description===edit.description&&
+      !s.world.rulings.some(r=>r.sourceRulingId===cmd.sourceRulingId),"approved matching unused upgrade ruling required");
+    }
     const changes=[];
     for(const edit of cmd.edits){
      check(edit&&typeof edit==="object","invalid adjudication edit");
@@ -642,7 +653,7 @@ export function engine(random=Math.random){
       a.pet.upgrades.push({name:edit.name,description:edit.description,reason:cmd.reason,status:"manual"});changes.push({op:"petUpgrade",name:edit.name});
      }else fail("unsupported adjudication edit");
     }
-    s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:"allow",reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,actor:a.id,changes:copy(changes)});
+    s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:"allow",reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,actor:a.id,changes:copy(changes),...(linked?{sourceRulingId:linked.id}:{})});
     details.changes=changes;break;
    }
    case "editScene":{Object.assign(details,editAssets(s,cmd));break}
@@ -736,7 +747,11 @@ export function engine(random=Math.random){
    case "revealFeature":{check(s.maps&&cmd.dmApproved===true,"invalid feature reveal");const f=currentMap(s).features.find(f=>f.id===cmd.feature);check(f&&currentMap(s).discovered.some(p=>cellKey(p)===cellKey(f)),"feature location not discovered");f.hidden=false;break}
    case "npcProfile":{check(cmd.dmApproved===true&&key(cmd.npcId)&&words(cmd.name,100)&&cmd.npcId!=="pc","invalid NPC profile");profileSpec(cmd.profile);s.world.npcs??={};const prev=s.world.npcs[cmd.npcId];check(!prev||words(cmd.reason),"personality change requires reason");const target=s.actors[cmd.npcId];check(!target||target.control!=="player","player personality is theirs");s.world.npcs[cmd.npcId]={name:cmd.name,profile:copy(cmd.profile),history:[...(prev?.history??[]),{revision:s.revision+1,reason:cmd.reason??"introduced",previous:prev?.profile??null}]};if(target)target.profile=copy(cmd.profile);break}
    case "conflict":{check(cmd.dmApproved===true&&key(cmd.conflictId)&&Array.isArray(cmd.parties)&&cmd.parties.length>=2&&new Set(cmd.parties).size===cmd.parties.length&&cmd.parties.every(id=>Object.hasOwn(s.actors,id)||Object.hasOwn(s.world.npcs??{},id))&&words(cmd.cause)&&words(cmd.consequence)&&["latent","active","resolved","escalated"].includes(cmd.status),"invalid conflict");s.world.conflicts??={};const prev=s.world.conflicts[cmd.conflictId];if(prev)check(JSON.stringify(prev.parties)===JSON.stringify(cmd.parties),"conflict identity changed");s.world.conflicts[cmd.conflictId]={parties:copy(cmd.parties),cause:prev?.cause??cmd.cause,status:cmd.status,history:[...(prev?.history??[]),{revision:s.revision+1,consequence:cmd.consequence,status:cmd.status}]};break}
-   case "ruling":{check(cmd.dmApproved===true&&words(cmd.intent)&&words(cmd.reason)&&["raw","allow","conditional","deny"].includes(cmd.decision)&&words(cmd.ruleReference,500),"invalid DM ruling");check(cmd.decision!=="conditional"||words(cmd.conditions),"conditional ruling requires conditions");check(settings(s).rulings!=="strict"||["raw","deny"].includes(cmd.decision)||cmd.playerApproved===true,"strict campaign exception needs approval");s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:cmd.decision,reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null});details.decision=cmd.decision;break}
+   case "ruling":{check(cmd.dmApproved===true&&words(cmd.intent)&&words(cmd.reason)&&["raw","allow","conditional","deny"].includes(cmd.decision)&&words(cmd.ruleReference,500),"invalid DM ruling");check(cmd.decision!=="conditional"||words(cmd.conditions),"conditional ruling requires conditions");check(settings(s).rulings!=="strict"||["raw","deny"].includes(cmd.decision)||cmd.playerApproved===true,"strict campaign exception needs approval");const effect=cmd.reviewedEffect;if(effect!==undefined){
+    check(!c&&cmd.decision==="allow"&&cmd.playerApproved===true&&effect?.type==="petUpgrade"&&
+     Object.hasOwn(s.actors,effect.actor)&&s.actors[effect.actor].pet?.owner===Object.values(s.actors).find(x=>x.control==="player")?.id&&
+     words(effect.name,100)&&words(effect.description,800),"reviewed upgrade proposal requires the player’s owned companion and explicit approval");
+   }s.world.rulings??=[];s.world.rulings.push({id:cmd.id,revision:s.revision+1,intent:cmd.intent,decision:cmd.decision,reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,...(effect?{reviewedEffect:copy(effect)}:{})});details.rulingId=cmd.id;details.decision=cmd.decision;break}
    default:fail("unsupported command: "+cmd.type);
   }
   updateVision(s);s.revision++;s.events.push({revision:s.revision,id:cmd.id,command:copy(cmd),details});return {state:validate(s),details};

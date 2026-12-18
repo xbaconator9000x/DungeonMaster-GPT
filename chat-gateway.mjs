@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { engine } from './engine.mjs';
 import { readSave, withSaveLock, writeSave } from './save-store.mjs';
 import { authoredRoutes, waypostCanReport, waypostDemo } from './web/waypost-demo.mjs';
@@ -9,7 +9,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -25,7 +25,7 @@ export function chatGateway(path,e=engine()) {
   const involved=c?new Set(c.order):null;
   const checkpoint=e.hud(s).sessionCheckpoint;
   return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,
-   party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),position:{x:a.pos.x,y:a.pos.y}})),
+   party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!waiting,
     ...(waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
     ...(waiting&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
@@ -76,11 +76,23 @@ export function chatGateway(path,e=engine()) {
    case 'checkpoint':
     requireThat(!c&&words(input.summary,1000)&&words(input.nextStep,500),'Finish combat and supply a public recap and next step.');
     return cmd('sessionCheckpoint',{summary:input.summary,nextStep:input.nextStep,playerApproved:true});
+   case 'companion-upgrade': {
+    requireThat(!c&&words(input.rulingId,80),'Select an explicitly approved companion-upgrade ruling outside combat.');
+    const ruling=s.world.rulings?.find(r=>r.id===input.rulingId);
+    const effect=ruling?.reviewedEffect;
+    requireThat(ruling?.decision==='allow'&&effect?.type==='petUpgrade'&&
+      Object.hasOwn(s.actors,effect.actor)&&s.actors[effect.actor].pet?.owner===pc.id&&
+      !s.world.rulings.some(r=>r.sourceRulingId===ruling.id),'This ruling is not an approved unused companion-upgrade proposal.');
+    return cmd('adjudicate',{actor:effect.actor,intent:ruling.intent,reason:ruling.reason,ruleReference:ruling.ruleReference,sourceRulingId:ruling.id,playerApproved:true,dmApproved:true,
+     edits:[{op:'petUpgrade',name:effect.name,description:effect.description}]});
+   }
    case 'ruling': {
     const r=input.ruling;
     requireThat(!c&&r&&words(r.intent,800)&&words(r.explanation,800)&&words(r.reference,500)&&['allow','conditional','deny','raw'].includes(r.decision),'Propose a specific out-of-combat ruling first.');
     requireThat(r.decision!=='conditional'||words(r.conditions,800),'Explain the condition before proposing the ruling.');
-    return cmd('ruling',{intent:r.intent,reason:r.explanation,ruleReference:r.reference,decision:r.decision,...(r.decision==='conditional'?{conditions:r.conditions}:{}),dmApproved:true,playerApproved:true});
+    const effect=r.upgrade;
+    if(effect!==undefined)requireThat(r.decision==='allow'&&effect&&Object.hasOwn(s.actors,effect.actor)&&s.actors[effect.actor].pet?.owner===pc.id&&words(effect.name,100)&&words(effect.description,800),'An upgrade proposal needs an owned companion, a name, and a public description.');
+    return cmd('ruling',{...(effect?{reviewedEffect:{type:'petUpgrade',actor:effect.actor,name:effect.name,description:effect.description}}:{}),intent:r.intent,reason:r.explanation,ruleReference:r.reference,decision:r.decision,...(r.decision==='conditional'?{conditions:r.conditions}:{}),dmApproved:true,playerApproved:true});
    }
   }
  }
@@ -99,15 +111,17 @@ export function chatGateway(path,e=engine()) {
  }
  return {
   newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),
+  newCompanionDemo:()=>withSaveLock(path,()=>{const example=e.validate(JSON.parse(readFileSync(new URL('./campaign/companion-demo.json',import.meta.url),'utf8')));writeSave(path,example,{create:true});return view(load());}),
   resume:()=>view(load()),
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=intent.kind==='ruling';
+   const needsApproval=['ruling','companion-upgrade'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
-    ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null}}:{}),
+    ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null,...(cmd.reviewedEffect?{proposedManualUpgrade:cmd.reviewedEffect}:{})}}:{}),
+    ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),
     ...(intent.kind==='attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
@@ -123,7 +137,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(staged.requestId===requestId,'That preview was replaced. Review the current preview first.');
    signature(s,staged.revision);
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
-   requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling.':'Clear player intent is required.');
+   requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
    const applied=e.resolve(s,staged.cmd);
    const next=settle(applied.state);
    writeSave(path,next);
@@ -133,7 +147,8 @@ export function chatGateway(path,e=engine()) {
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{})}):
-    staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true}:{applied:true};
+    staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
+    staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};
    return {saved:true,revision:verified.revision,outcome,view:view(verified)};
   })
  };

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, copyFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,5 +84,38 @@ try {
  assert.equal(s.waypostCompleted,true);
  assert.equal(run('resume').waypostCompleted,true);
  reject('preview',{revision:s.revision,intent:{kind:'report'}},/no Waypost objective/i);
- console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, checkpoint and fresh-process resume.');
+ // A separate player-owned companion fixture demonstrates a bounded change.
+ active=join(dir,'private-companion.json');
+ let companion=run('new-companion-demo');
+ const preUpgrade=JSON.parse(raw());
+ const upgrade={actor:'clockwork-demo',name:'Reinforced leg cowl',description:'A fitted decorative repair. Speed, AC and actions are unchanged.'};
+ const proposal=preview(companion,{kind:'ruling',ruling:{intent:'Fit a decorative reinforcing cowl to the defender',explanation:'The DM reviewed this cosmetic change. No supplies, stats or mechanical effects are added.',decision:'allow',reference:'Original campaign table ruling',upgrade}});
+ reject('commit',{requestId:proposal.requestId,authorization:'player-intent'},/explicitly approve/i);
+ const agreed=commit(proposal,'approved');
+ assert(agreed.outcome.rulingId);
+ assert.deepEqual(JSON.parse(raw()).actors,preUpgrade.actors,'approval to the proposal is not an applied change');
+ companion=agreed.view;
+ reject('preview',{revision:companion.revision,intent:{kind:'companion-upgrade',rulingId:'wrong'}},/not an approved unused/);
+ const earned=preview(companion,{kind:'companion-upgrade',rulingId:agreed.outcome.rulingId});
+ assert.equal(earned.upgrade.name,upgrade.name);
+ assert.equal(earned.needsApproval,true);
+ const stagedRaw=raw();
+ reject('commit',{requestId:earned.requestId,authorization:'player-intent'},/explicitly approve/i);
+ assert.equal(raw(),stagedRaw);
+ // A direct caller cannot apply a different upgrade under a valid source ruling.
+ const state=JSON.parse(raw()),linked=state.world.rulings.at(-1);
+ assert.throws(()=>engine().resolve(state,{type:'adjudicate',id:'outside-adapter',expectedRevision:state.revision,actor:upgrade.actor,playerApproved:true,dmApproved:true,
+  sourceRulingId:linked.id,intent:linked.intent,reason:linked.reason,ruleReference:linked.ruleReference,edits:[{op:'petUpgrade',name:'Different upgrade',description:upgrade.description}]
+ }),/matching unused upgrade ruling/);
+ const equipped=commit(earned,'approved');
+ assert.equal(equipped.outcome.automatedEffects,false);
+ const afterUpgrade=JSON.parse(raw());
+ const expectedActors=structuredClone(preUpgrade.actors);
+ expectedActors['clockwork-demo'].pet.upgrades.push({name:upgrade.name,description:upgrade.description,reason:linked.reason,status:'manual'});
+ assert.deepEqual(afterUpgrade.actors,expectedActors,'only the manual upgrade note may change');
+ assert.equal(afterUpgrade.world.rulings.at(-1).sourceRulingId,agreed.outcome.rulingId);
+ const nextCompanion=join(dir,'resumed-private-companion.json');copyFileSync(active,nextCompanion);active=nextCompanion;
+ assert.deepEqual(run('resume').party.find(a=>a.id==='clockwork-demo').manualUpgrades,[{name:upgrade.name,description:upgrade.description}]);
+ reject('preview',{revision:equipped.view.revision,intent:{kind:'companion-upgrade',rulingId:agreed.outcome.rulingId}},/not an approved unused/);
+ console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, one-use companion adjudication, checkpoint and fresh-process resume.');
 } finally { rmSync(dir,{recursive:true,force:true}); }
