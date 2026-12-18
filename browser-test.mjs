@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:1000,height:950}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -40,6 +40,30 @@ try{
  const linked=await page.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1')));
  assert.equal(linked.actors.pc.inventory.find(i=>i.id==='robot-legs').qty,2);assert.equal(linked.actors['clockwork-demo'].pet.owner,'pc');
  await page.goto('http://127.0.0.1:8000/web/board.html');await page.waitForFunction(expected=>document.querySelector('#stats')?.textContent.includes('Save '+expected),linked.revision);
+ const downloadPromise=page.waitForEvent('download');
+ await page.click('#download');
+ const backup=await downloadPromise;
+ const backupPath=await backup.path();
+ assert.equal(backup.suggestedFilename(),'dmgpt-campaign-r'+linked.revision+'.json');
+ const fresh=await browser.newPage();
+ fresh.on('pageerror',e=>errors.push(e.message));
+ await fresh.goto('http://127.0.0.1:8000/web/board.html');
+ await fresh.locator('#download').waitFor();
+ await fresh.evaluate(()=>localStorage.setItem('dmgpt-active-campaign-v1','{broken'));
+ await fresh.reload();
+ await fresh.waitForFunction(()=>document.querySelector('#status').textContent.includes('local save could not be opened'));
+ fresh.once('dialog',d=>d.dismiss());
+ await fresh.locator('#restore').setInputFiles(backupPath);
+ await fresh.waitForFunction(()=>document.querySelector('#status').textContent.includes('Nothing changed'));
+ assert.equal(await fresh.evaluate(()=>localStorage.getItem('dmgpt-active-campaign-v1')),'{broken');
+ fresh.once('dialog',d=>d.accept());
+ await fresh.locator('#restore').setInputFiles(backupPath);
+ await fresh.waitForFunction(rev=>document.querySelector('#status').textContent.includes('Restored private backup at revision '+rev),linked.revision);
+ assert.equal(await fresh.evaluate(()=>localStorage.getItem('dmgpt-damaged-campaign-v1')),'{broken');
+ assert.deepEqual(await fresh.evaluate(()=>JSON.parse(localStorage.getItem('dmgpt-active-campaign-v1'))),linked);
+ await fresh.reload();
+ await fresh.waitForFunction(rev=>document.querySelector('#stats').textContent.includes('Save '+rev),linked.revision);
+ await fresh.close();
  assert.deepEqual(errors,[]);
  console.log('Browser checks passed: initial WebGL render, orbit changes pixels without save mutation, placement, resize, compiled collision, player UI guard and local reload.');
 }finally{await browser.close()}

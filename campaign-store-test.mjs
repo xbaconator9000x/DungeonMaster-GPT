@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {engine} from './engine.mjs';
-import {readCampaign,writeCampaign,importCampaign} from './web/campaign-store.mjs';
+import {campaignKey,damagedCampaignKey,readCampaign,writeCampaign,importCampaign,restoreCampaign} from './web/campaign-store.mjs';
 const e=engine(()=>0.5),storage=new Map(),api={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v)};
 const validate=s=>e.validate(s);
 const initial=e.demo();assert.equal(readCampaign(api,validate),null);
@@ -14,3 +14,17 @@ assert.throws(()=>importCampaign(api,initial,validate),/Confirm replacement/);
 assert.equal(importCampaign(api,initial,validate,true),0);
 assert.equal(readCampaign(api,validate).revision,0);
 console.log('shared campaign storage checks passed');
+
+// A broken active slot does not prevent explicit recovery or get silently erased.
+storage.set(campaignKey,'{broken');
+assert.throws(()=>restoreCampaign(api,r.state,validate),/Confirm replacement/);
+assert.equal(storage.get(campaignKey),'{broken');
+assert.throws(()=>restoreCampaign(api,{bad:true},validate,true));
+assert.equal(storage.get(campaignKey),'{broken');
+assert.equal(restoreCampaign(api,r.state,validate,true),1);
+assert.equal(storage.get(damagedCampaignKey),'{broken');
+assert.equal(readCampaign(api,validate).revision,1);
+const full={...api,setItem:(k,v)=>{if(k===damagedCampaignKey)throw Error('Quota exceeded');api.setItem(k,v)}};
+storage.set(campaignKey,'also broken');
+assert.throws(()=>restoreCampaign(full,r.state,validate,true),/Quota exceeded/);
+assert.equal(storage.get(campaignKey),'also broken');

@@ -1,11 +1,20 @@
 import {engine} from '../engine.mjs';
-import {campaignKey,readCampaign,writeCampaign} from './campaign-store.mjs';
+import {campaignKey,readCampaign,writeCampaign,restoreCampaign} from './campaign-store.mjs';
 import {createBoard} from './board-gl.mjs';
 const e=engine(),$=id=>document.getElementById(id),canvas=$('canvas'),catalog=e.assetCatalog();let board;
 try{board=createBoard(canvas)}catch(err){$('status').textContent=err.message;throw err}
 const initial=await fetch('../campaign/modular-demo.json').then(r=>{if(!r.ok)throw Error('Demo unavailable');return r.json()});
 const petExample=await fetch('../campaign/companion-demo.json').then(r=>{if(!r.ok)throw Error('Companion demo unavailable');return r.json()});
-const shared=readCampaign(localStorage,s=>e.validate(s));let sharedRevision=shared?.revision??null;let state=shared??e.validate(structuredClone(initial)),mode='player',selection=null,selected=null,drag=null,serial=0,points=new Map(),pinch=null,actorId='pc';
+const validate=s=>e.validate(s);
+function boardCampaign(s) {
+ const next=validate(s),map=next.maps[next.activeMap];
+ if(!map || !Object.values(next.actors).some(a=>e.playerControlled(a)&&a.mapId===next.activeMap))
+  throw Error('This save needs a mapped scene with a player-controlled actor on it.');
+ return next;
+}
+let shared=null,startError=null;
+try { shared=readCampaign(localStorage,boardCampaign); } catch {startError='The local save could not be opened. It is unchanged. Restore a private JSON copy to continue, or try the fictional demo below.';}
+let sharedRevision=shared?.revision??null;let state=shared??e.validate(structuredClone(initial)),mode='player',selection=null,selected=null,drag=null,serial=0,points=new Map(),pinch=null,actorId='pc';
 const map=()=>e.hud(state).map,pc=()=>state.actors[actorId],owned=()=>Object.values(state.actors).filter(a=>e.playerControlled(a)&&a.mapId===state.activeMap),current=()=>state.combat?.pending?.reactors[0]??state.combat?.order[state.combat.index];
 function msg(t){$('status').textContent=t}
 function act(type,extra={}){const r=e.resolve(state,{type,id:'board-'+state.revision+'-'+(++serial),expectedRevision:state.revision,...extra});if(sharedRevision!==null)sharedRevision=writeCampaign(localStorage,r.state,v=>e.validate(v),sharedRevision);state=r.state;selection=null;return r.details}
@@ -34,7 +43,29 @@ $('start').onclick=()=>run(()=>{act('start',{participants:Object.values(state.ac
 $('end').onclick=()=>run(()=>{act('endTurn',{actor:actorId,playerApproved:true});settle();msg('Turn advanced.')});
 $('attack').onclick=()=>run(()=>{const r=act('attack',{actor:actorId,target:$('target').value,playerApproved:true});settle();msg(r.pending?'Reaction decision required.':r.hit?'Hit for '+r.damage:'Miss.')});
 for(const [id,choice] of [['reaction','attack'],['decline','decline']])$(id).onclick=()=>run(()=>{const pending=state.combat.pending;act(pending.type==='deflect'?'deflectAttack':'opportunity',{actor:pending.reactors[0],choice:pending.type==='deflect'&&choice==='attack'?'deflect':choice,playerApproved:true});settle();msg('Reaction resolved.')});
-$('actor').onchange=()=>{actorId=$('actor').value;selection=null;render()};$('focus').onclick=()=>run(()=>act('focusCompanion',{actor:actorId,playerApproved:true}));$('commandpet').onclick=()=>run(()=>act('commandPet',{actor:actorId,target:$('pet').value,playerApproved:true}));$('rendpet').onclick=()=>run(()=>act('commandRend',{actor:actorId,target:$('pet').value,playerApproved:true}));$('repairpet').onclick=()=>run(()=>act('petRepair',{actor:actorId,playerApproved:true}));$('dodgepet').onclick=()=>run(()=>act('dodge',{actor:actorId,playerApproved:true}));$('petdemo').onclick=()=>run(()=>{if(state.combat)throw Error('Finish combat first');state=e.validate(structuredClone(petExample));sharedRevision=null;actorId='pc';selection=null;selected=null;board.reset(map());msg('Loaded fictional companion demo.')});$('resetcamera').onclick=()=>board.reset(map());$('save').onclick=()=>run(()=>{sharedRevision=writeCampaign(localStorage,state,v=>e.validate(v),sharedRevision);msg('Saved shared campaign on this browser.')});$('load').onclick=()=>run(()=>{const saved=readCampaign(localStorage,v=>e.validate(v));if(!saved)throw Error('No shared campaign');state=saved;sharedRevision=saved.revision;selection=null;selected=null;actorId='pc';board.reset(map());msg('Loaded shared campaign.')});$('reset').onclick=()=>run(()=>{state=e.validate(structuredClone(initial));sharedRevision=null;actorId='pc';selection=null;selected=null;board.reset(map());msg('Reset.')});
-$('kit').onchange();board.reset(map());render();
+$('actor').onchange=()=>{actorId=$('actor').value;selection=null;render()};$('focus').onclick=()=>run(()=>act('focusCompanion',{actor:actorId,playerApproved:true}));$('commandpet').onclick=()=>run(()=>act('commandPet',{actor:actorId,target:$('pet').value,playerApproved:true}));$('rendpet').onclick=()=>run(()=>act('commandRend',{actor:actorId,target:$('pet').value,playerApproved:true}));$('repairpet').onclick=()=>run(()=>act('petRepair',{actor:actorId,playerApproved:true}));$('dodgepet').onclick=()=>run(()=>act('dodge',{actor:actorId,playerApproved:true}));$('petdemo').onclick=()=>run(()=>{if(state.combat)throw Error('Finish combat first');state=e.validate(structuredClone(petExample));sharedRevision=null;actorId='pc';selection=null;selected=null;board.reset(map());msg('Loaded fictional companion demo.')});$('resetcamera').onclick=()=>board.reset(map());$('save').onclick=()=>run(()=>{sharedRevision=writeCampaign(localStorage,state,v=>e.validate(v),sharedRevision);msg('Saved shared campaign on this browser.')});$('load').onclick=()=>run(()=>{const saved=readCampaign(localStorage,boardCampaign);if(!saved)throw Error('No shared campaign');state=saved;sharedRevision=saved.revision;selection=null;selected=null;actorId='pc';board.reset(map());msg('Loaded shared campaign.')});$('reset').onclick=()=>run(()=>{state=e.validate(structuredClone(initial));sharedRevision=null;actorId='pc';selection=null;selected=null;board.reset(map());msg('Reset.')});
+$('download').onclick=()=>run(()=>{
+ const blob=new Blob([JSON.stringify(state,null,2)+'\n'],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='dmgpt-campaign-r'+state.revision+'.json';
+ document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ msg('Downloaded a private copy of revision '+state.revision+'. Keep it somewhere safe.');
+});
+$('restore').onchange=async ev=>{
+ const file=ev.target.files?.[0];ev.target.value='';
+ if(!file)return;
+ try{
+  if(file.size>10_000_000)throw Error('Select a campaign JSON backup under 10 MB.');
+  const next=boardCampaign(JSON.parse(await file.text()));
+  const hasExisting=localStorage.getItem(campaignKey)!==null;
+  if(!confirm('Open private backup at revision '+next.revision+'? '+(hasExisting?'This replaces the active local campaign. ':'')+'Unsaved board changes will be lost.')){msg('Backup not opened. Nothing changed.');return;}
+  sharedRevision=restoreCampaign(localStorage,next,validate,true);
+  state=next;selection=null;selected=null;actorId='pc';board.reset(map());
+  msg('Restored private backup at revision '+next.revision+'.');
+  render();
+ }catch(err){msg('Backup not opened: '+err.message);}
+};
+$('kit').onchange();board.reset(map());render();if(startError)msg(startError);
 
 window.addEventListener('storage',ev=>{if(ev.key===campaignKey&&sharedRevision!==null)msg('Shared campaign changed in another tab. Load it before making more moves.')});
