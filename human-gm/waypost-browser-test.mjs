@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { chromium } from 'playwright';
+import { engine } from '../engine.mjs';
+import { createLocalHumanTable } from './local-table.mjs';
+import { prepareParty } from './prepare-party.mjs';
+import { create } from './reviewed-pc-test-fixture.mjs';
+
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
+const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
+const key=()=>randomBytes(32).toString('hex');
+const gmToken=key(),one=key(),two=key(),seats=[{actor:'pc',token:one},{actor:'pc-two',token:two}];
+const received=[],errors=[];
+let browser,table,url;
+async function restart(){
+ table=createLocalHumanTable({path,gmToken,seats,e:engine(()=>0.99,{localPlayerSeats:true})});
+ table.listen();await once(table.server,'listening');url='http://127.0.0.1:'+table.server.address().port;
+ browser=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM||undefined});
+}
+async function close(){
+ await browser?.close();browser=null;
+ if(table){table.server.close();await once(table.server,'close');table=null;}
+}
+async function joinSeat(token,player,name){
+ const page=await browser.newPage();
+ page.on('pageerror',e=>errors.push(e.message));
+ if(player)page.on('response',async r=>{if(/\/(view|act)$/.test(r.url()))await r.json().then(v=>received.push(v),()=>{});});
+ await page.goto(url);
+ await page.locator('#credential').fill(token);
+ await page.getByRole('button',{name:'Join table'}).click();
+ await page.getByRole('heading',{name}).waitFor();
+ return page;
+}
+const read=()=>JSON.parse(readFileSync(path,'utf8'));
+const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
+try{
+ create(first,'Rowan','fighter');create(second,'Briar','rogue');
+ const state=prepareParty(path,first,second);
+ state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
+ state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
+ writeFileSync(path,JSON.stringify(state));
+ await restart();
+ let [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ for(const id of ['pc','pc-two','sentinel'])await gm.locator('#participants input[value="'+id+'"]').check();
+ await gm.getByLabel('Reveal Scrap Sentinel to players').check();
+ await click(gm,'Start encounter');
+ await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
+ await click(p2,'Dodge');
+ await p2.getByText('Action saved.',{exact:true}).waitFor();
+ await click(p2,'End turn');
+ await click(p1,'Attack Scrap Sentinel');
+ await click(gm,'Record victory');
+ await click(gm,'Return to the warden');
+ await p1.locator('#scene').filter({hasText:'Warden’s Shelter'}).waitFor();
+ await p2.locator('#scene').filter({hasText:'Warden’s Shelter'}).waitFor();
+ await click(gm,'Hand over the lantern');
+ await click(gm,'Save completed session');
+ await p2.locator('#scene').filter({hasText:'Lantern returned · Session saved'}).waitFor();
+ const saved=read(),rev=saved.revision;
+ assert.equal(saved.activeMap,'warden');assert.equal(saved.actors.sentinel.hp,0);
+ for(const id of ['pc','pc-two'])assert.equal(saved.actors[id].mapId,'warden');
+ assert.notDeepEqual(saved.actors.pc.pos,saved.actors['pc-two'].pos);
+ assert.equal(saved.quests.lantern.status,'completed');
+ assert.equal(saved.events.at(-1).details.checkpoint.encounter,'victory');
+ await close();await restart();
+ [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ for(const p of [gm,p1,p2])await p.getByText('Campaign revision '+rev,{exact:true}).waitFor();
+ for(const [p,forbidden] of [[p1,'Briar'],[p2,'Rowan']]){
+  await p.locator('#scene').filter({hasText:'Session saved'}).waitFor();
+  assert(!(await p.locator('main').innerText()).includes(forbidden));
+  assert(await p.getByRole('button',{name:'Save completed session'}).isHidden());
+ }
+ assert(received.length>=12);
+ for(const value of received)assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference/i);
+ assert.deepEqual(errors,[]);
+ console.log('Browser Waypost complete: two reviewed PCs and a GM, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
+}finally{await close();rmSync(dir,{recursive:true,force:true});}

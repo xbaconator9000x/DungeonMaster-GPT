@@ -5,27 +5,13 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { engine } from '../engine.mjs';
-import { waypostDemo } from '../web/waypost-demo.mjs';
-import { writeSave } from '../save-store.mjs';
+import { create } from './reviewed-pc-test-fixture.mjs';
 import { prepareParty } from './prepare-party.mjs';
 import { createLocalHumanTable } from './local-table.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-two-pcs-'));
 const path=join(dir,'private-party.json'),first=join(dir,'first.json'),second=join(dir,'second.json');
 const e=engine(()=>0.99),tableEngine=engine(()=>0.99,{localPlayerSeats:true});
-function create(file,name,cls){
- let s=waypostDemo(e);s.srdCreation={step:'identity'};
- const execute=cmd=>{s=e.resolve(s,{id:'creation-'+s.revision,expectedRevision:s.revision,playerApproved:true,...cmd}).state;};
- const pick=(step,value)=>execute({type:'srdCreationStep',step,value});
- pick('identity',{name,class:cls,species:'dwarf',background:'criminal'});
- pick('scores',{method:'standard',scores:cls==='fighter'?{str:15,dex:12,con:13,int:8,wis:14,cha:10}:{str:12,dex:15,con:13,int:8,wis:14,cha:10},boosts:{dex:1,con:2}});
- pick('training',{size:'medium',skills:cls==='fighter'?['athletics','insight']:['acrobatics','insight','perception','persuasion'],
-  languages:['elvish','gnomish'],features:{class:cls==='fighter'?{fightingStyle:'defense',masteries:['longsword','greatsword','mace']}:{expertise:['stealth','perception'],extraLanguage:'orc',masteries:['dagger','shortbow']}}});
- pick('gear',{classPackage:'cash',backgroundPackage:'cash',purchases:[{id:'dagger',qty:1}],weapon:'dagger'});
- execute({type:'finalizeSRDCharacter'});
- s.actors.pc.known.push({fact:'SECRET_OTHER_CAMPAIGN'});
- writeSave(file,s,{create:true});
-}
 const secret=()=>randomBytes(32).toString('hex');
 const gmToken=secret(),one=secret(),two=secret();
 const seats=[{actor:'pc',token:one},{actor:'pc-two',token:two}];
@@ -56,6 +42,12 @@ try{
  assert.equal(opened.state.combat.order[0],'pc-two');
  const [mismatch]=await request(one,{id:'cross-seat',type:'dodge',actor:'pc-two',expectedRevision:opened.revision});
  assert.equal(mismatch,403);
+ const [,notRevealed]=await request(two);
+ assert(!JSON.stringify(notRevealed).includes('sentinel'));
+ const hidden=target=>request(two,{id:'hidden-target',type:'attack',actor:'pc-two',target,expectedRevision:opened.revision});
+ assert.deepEqual(await hidden('sentinel'),await hidden('not-a-real-actor'));
+ assert.equal((await hidden('sentinel'))[0],403);
+ assert.equal((await request(two,{id:'skip-scene',type:'travel',expectedRevision:opened.revision}))[0],403);
  const [advance,after]=await request(two,{id:'briar-end',type:'end-turn',actor:'pc-two',expectedRevision:opened.revision});
  assert.equal(advance,200);
  const disk=readFileSync(path,'utf8');

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { engine } from '../engine.mjs';
+import { authoredRoutes, waypostCanReport } from '../web/waypost-demo.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
 
 const assets=new Map([
@@ -18,15 +19,29 @@ const same=(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
 function denied(status,message){throw Object.assign(Error(message),{status});}
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
 const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
+const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&s.campaign?.id==='waypost-mini';
+const revealedSentinel=s=>hostedWaypost(s)&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0&&
+ s.events.findLast(event=>event.command?.type==='start')?.command?.revealSentinel===true;
+const atCheckpoint=s=>s.events.some(event=>event.command?.type==='sessionCheckpoint');
+const waypostAction=s=>{
+ if(!hostedWaypost(s))return null;
+ if(s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp===0)return 'finish';
+ if(authoredRoutes(s).some(route=>route.id==='warden'))return 'travel';
+ if(waypostCanReport(s))return 'report';
+ if(!s.combat&&s.activeMap==='warden'&&s.quests.lantern?.status==='completed'&&!atCheckpoint(s))return 'checkpoint';
+ return null;
+};
 const viewFor=(s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
- return {revision:s.revision,sceneAvailable:true,location:s.location,self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
+ return {revision:s.revision,sceneAvailable:true,location:s.location,
+  ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:atCheckpoint(s)?'Lantern returned · Session saved':'Lantern returned'}:{}),
+  self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
   }:null};
 };
 async function body(req){
@@ -71,7 +86,19 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
    if(s.combat)denied(409,'An encounter is already active.');
    if(!Array.isArray(input.participants)||input.participants.length<2||input.participants.length>20||
      !input.participants.every(id=>typeof id==='string'&&Object.hasOwn(s.actors,id)))denied(400,'Choose encounter participants.');
-   return {...base,type:'start',participants:input.participants};
+   if(input.revealSentinel===true&&(!hostedWaypost(s)||!input.participants.includes('sentinel')))denied(400,'Include the sentinel before revealing it.');
+   return {...base,type:'start',participants:input.participants,...(input.revealSentinel===true?{revealSentinel:true}:{})};
+  }
+  if(['finish','travel','report','checkpoint'].includes(input.type)){
+   if(!actor.gm)denied(403,'Only the GM may advance this scene.');
+   if(waypostAction(s)!==input.type)denied(409,'That Waypost step is not available.');
+   if(input.type==='finish')return {...base,type:'endCombat'};
+   if(input.type==='travel'){
+    const route=authoredRoutes(s).find(r=>r.id==='warden');
+    return {...base,type:'enterMap',mapId:route.id,minutes:route.minutes,positions:route.positions,dmApproved:true};
+   }
+   if(input.type==='report')return {...base,type:'quest',quest:'lantern',status:'completed',progress:1};
+   return {...base,type:'sessionCheckpoint',summary:'Both adventurers returned the lantern to the road warden.',nextStep:'The Waypost adventure is complete.',dmApproved:true};
   }
   if(typeof input.actor!=='string'||!Object.hasOwn(s.actors,input.actor))denied(403,'That actor is not assigned to this seat.');
   const a=s.actors[input.actor];
@@ -84,8 +111,11 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
   }
   if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
   if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
-  // Opponent targeting needs a separate deliberately published GM target list. Do not
-  // let player guesses probe hidden actors by name, response shape or damage.
+  // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
+  if(input.type==='attack'&&!actor.gm){
+   if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
+   return {...turn,type:'attack',target:'sentinel'};
+  }
   if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target))return {...turn,type:'attack',target:input.target};
   denied(400,'That action is not available in this local prototype.');
  }
@@ -100,7 +130,7 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s}:{role:'player',...viewFor(s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,waypostAction:waypostAction(s)}:{role:'player',...viewFor(s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }
