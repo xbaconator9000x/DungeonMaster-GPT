@@ -1,0 +1,140 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
+import { engine } from './engine.mjs';
+import { readSave, withSaveLock, writeSave } from './save-store.mjs';
+import { authoredRoutes, waypostCanReport, waypostDemo } from './web/waypost-demo.mjs';
+
+const fail=message=>{throw Error(message)};
+const requireThat=(ok,message)=>{if(!ok)fail(message)};
+const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
+const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
+const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling']);
+const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
+
+export function chatGateway(path,e=engine()) {
+ const pendingPath=path+'.chat-pending';
+ const load=()=>readSave(path,e.validate);
+ const signature=(s,revision)=>requireThat(s.revision===revision,'The save changed. Review the current scene before trying again.');
+ function view(s) {
+  const c=s.combat,m=e.mapProjection(s);
+  const mapIds=new Set((m.tokens??[]).map(t=>t.id));
+  const party=Object.values(s.actors).filter(a=>a.control!=='enemy'&&sameMap(s,a)&&mapIds.has(a.id));
+  const publicName=id=>mapIds.has(id)?s.actors[id]?.name:null;
+  const turn=current(s), waiting=c&&e.playerControlled(s.actors[turn]);
+  const involved=c?new Set(c.order):null;
+  const checkpoint=e.hud(s).sessionCheckpoint;
+  return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,
+   party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),position:{x:a.pos.x,y:a.pos.y}})),
+   combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!waiting,
+    ...(waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+    ...(waiting&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
+    targets:(m.tokens??[]).filter(t=>t.control==='enemy'&&involved.has(t.id)&&s.actors[t.id].hp>0).map(t=>({id:t.id,name:t.name,position:{x:t.pos.x,y:t.pos.y}}))
+   }:null,
+   encounters:!c&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&s.actors.sentinel?.hp>0?[{id:'sentinel',name:'Scrap Sentinel'}]:[],
+   destinations:authoredRoutes(s).map(({id,label})=>({id,label})),
+   canReport:waypostCanReport(s),
+   waypostCompleted:s.campaign?.id==='waypost-mini'&&s.quests.lantern?.status==='completed',
+   checkpoint:checkpoint?{revision:checkpoint.revision,summary:checkpoint.summary,nextStep:checkpoint.nextStep,encounter:checkpoint.encounter}:null};
+ }
+ function commandFor(s,input,id) {
+  requireThat(input&&kinds.includes(input.kind),'This intention is outside the supported chat actions. Ask the player what to try instead.');
+  const pc=Object.values(s.actors).find(a=>a.control==='player');
+  const a=Object.hasOwn(s.actors,input.actor??pc.id)?s.actors[input.actor??pc.id]:null,c=s.combat;
+  const controlled=()=>requireThat(a&&e.playerControlled(a)&&sameMap(s,a),'That actor is not controlled by the player here.');
+  const available=()=>{controlled();requireThat(!c||(!c.pending&&current(s)===a.id),'Wait for the current turn or reaction decision.');};
+  const cmd=(type,extra={})=>({type,id,expectedRevision:s.revision,...extra});
+  switch(input.kind){
+   case 'begin':
+    requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
+    return cmd('start',{participants:[pc.id,input.target]});
+   case 'attack':
+    available();requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
+    return cmd('attack',{actor:a.id,target:input.target,playerApproved:true});
+   case 'move': {
+    available();
+    const destination={x:input.x,y:input.y};
+    requireThat(Number.isInteger(destination.x)&&Number.isInteger(destination.y)&&e.planPath(s,a.id,destination).reachable,'Choose a reachable destination.');
+    return cmd(c?'moveTo':'exploreTo',{actor:a.id,destination,playerApproved:true});
+   }
+   case 'end-turn':
+    available();requireThat(c,'There is no turn to end.');
+    return cmd('endTurn',{actor:a.id,playerApproved:true});
+   case 'deflect':
+   case 'opportunity':
+    controlled();requireThat(c?.pending&&current(s)===a.id&&(c.pending.type==='deflect')===(input.kind==='deflect'),'There is no matching player reaction to resolve.');
+    requireThat(input.choice==='decline'||input.choice===(input.kind==='deflect'?'deflect':'attack'),'Choose whether to use or decline the reaction.');
+    return cmd(input.kind==='deflect'?'deflectAttack':'opportunity',{actor:a.id,choice:input.choice,playerApproved:true});
+   case 'travel': {
+    const route=authoredRoutes(s).find(r=>r.id===input.destination);
+    requireThat(route,'That route is not available.');
+    return cmd('enterMap',{mapId:route.id,minutes:route.minutes,positions:route.positions,playerApproved:true});
+   }
+   case 'report':
+    requireThat(waypostCanReport(s),'There is no Waypost objective ready to report.');
+    return cmd('quest',{quest:'lantern',status:'completed',progress:1});
+   case 'checkpoint':
+    requireThat(!c&&words(input.summary,1000)&&words(input.nextStep,500),'Finish combat and supply a public recap and next step.');
+    return cmd('sessionCheckpoint',{summary:input.summary,nextStep:input.nextStep,playerApproved:true});
+   case 'ruling': {
+    const r=input.ruling;
+    requireThat(!c&&r&&words(r.intent,800)&&words(r.explanation,800)&&words(r.reference,500)&&['allow','conditional','deny','raw'].includes(r.decision),'Propose a specific out-of-combat ruling first.');
+    requireThat(r.decision!=='conditional'||words(r.conditions,800),'Explain the condition before proposing the ruling.');
+    return cmd('ruling',{intent:r.intent,reason:r.explanation,ruleReference:r.reference,decision:r.decision,...(r.decision==='conditional'?{conditions:r.conditions}:{}),dmApproved:true,playerApproved:true});
+   }
+  }
+ }
+ function settle(s) {
+  for(let n=0;n<80&&s.combat;n++){
+   const c=s.combat;
+   if(!c.pending&&!c.order.some(id=>s.actors[id].control==='enemy'&&s.actors[id].hp>0)){
+    return e.resolve(s,{type:'endCombat',id:'chat-victory-'+s.revision,expectedRevision:s.revision}).state;
+   }
+   const id=current(s);
+   if(e.playerControlled(s.actors[id]))return s;
+   s=e.resolve(s,e.propose(s,id)).state;
+  }
+  requireThat(!s.combat||e.playerControlled(s.actors[current(s)]),'NPC resolution could not reach a player decision. No turn was saved.');
+  return s;
+ }
+ return {
+  newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),
+  resume:()=>view(load()),
+  preview:(revision,intent)=>withSaveLock(path,()=>{
+   const s=load();signature(s,revision);
+   const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
+   const needsApproval=intent.kind==='ruling';
+   // Store only the validated engine command. The public receipt cannot expose any private state.
+   const projected=view(s);
+   const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
+    ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null}}:{}),
+    ...(intent.kind==='attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
+    ...(intent.kind==='move'?{destination:cmd.destination}:{}),
+    ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
+    ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{})};
+   writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval});
+   return preview;
+  }),
+  commit:(requestId,authorization)=>withSaveLock(path,()=>{
+   const s=load();
+   requireThat(typeof requestId==='string'&&/^[0-9a-f-]{36}$/.test(requestId)&&!s.events.some(x=>x.id==='chat-'+requestId),'This turn has already been applied or the receipt is invalid.');
+   requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
+   const staged=readSave(pendingPath,value=>value);
+   requireThat(staged.requestId===requestId,'That preview was replaced. Review the current preview first.');
+   signature(s,staged.revision);
+   requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
+   requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling.':'Clear player intent is required.');
+   const applied=e.resolve(s,staged.cmd);
+   const next=settle(applied.state);
+   writeSave(path,next);
+   const verified=load();
+   requireThat(digest(verified)===digest(next),'The saved turn could not be verified.');
+   try{rmSync(pendingPath,{force:true});}catch{ /* replay still rejected by committed event ID */ }
+   const d=applied.details;
+   // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
+   const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{})}):
+    staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true}:{applied:true};
+   return {saved:true,revision:verified.revision,outcome,view:view(verified)};
+  })
+ };
+}

@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, copyFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-chat-test-'));
+let active=join(dir,'private.json');
+const rng=join(dir,'fictional-test-rng.mjs');
+writeFileSync(rng,'Math.random=()=>0.99;\n');
+const args=(op,input)=>['--import',rng,'chat-cli.mjs',op,active,...(input===undefined?[]:[JSON.stringify(input)])];
+const run=(op,input)=>JSON.parse(execFileSync(process.execPath,args(op,input),{encoding:'utf8'}));
+const reject=(op,input,pattern)=>{
+ const r=spawnSync(process.execPath,args(op,input),{encoding:'utf8'});
+ assert.equal(r.status,1);
+ assert.equal(r.stdout,'','A failed operation emits no successful player-facing result');
+ assert.match(r.stderr,pattern);
+};
+const raw=()=>readFileSync(active,'utf8');
+const preview=(s,intent)=>{const before=raw(),r=run('preview',{revision:s.revision,intent});assert.equal(raw(),before);return r;};
+const commit=(r,authorization='player-intent')=>run('commit',{requestId:r.requestId,authorization});
+const play=(s,intent)=>commit(preview(s,intent)).view;
+
+try {
+ let s=run('new-demo');
+ assert.equal(s.location,'Old Waypost');
+ assert.equal(s.revision,1);
+ assert.deepEqual(s.encounters,[{id:'sentinel',name:'Scrap Sentinel'}]);
+ reject('new-demo',undefined,/save exists/);
+ const source=JSON.parse(raw());
+ source.world.rumours.push({name:'PRIVATE_TEST_NEVER_ECHO'});
+ source.actors.pc.known.push({fact:'PRIVATE_ACTOR_FACT_NEVER_ECHO'});
+ source.events[0].command.enemies[0].description='HIDDEN_ENCOUNTER_NOTE_NEVER_ECHO';
+ writeFileSync(active,JSON.stringify(source));
+ assert.doesNotMatch(JSON.stringify(run('resume')),/NEVER_ECHO|sentinel.*"hp"|catalogueRef|\bability\b|\bac\b/);
+ reject('preview',{revision:0,intent:{kind:'begin',target:'sentinel'}},/save changed/i);
+ reject('preview',{revision:s.revision,intent:{kind:'reward',gold:999}},/outside the supported/);
+ const one=preview(s,{kind:'begin',target:'sentinel'}),two=preview(s,{kind:'begin',target:'sentinel'});
+ const beforeStart=raw();
+ reject('commit',{requestId:one.requestId,authorization:'player-intent'},/preview was replaced/);
+ reject('commit',{requestId:two.requestId},/Clear player intent/);
+ assert.equal(raw(),beforeStart);
+ const fight=commit(two);
+ assert.equal(fight.saved,true);
+ assert.equal(fight.view.combat.round,1);
+ assert.equal(fight.view.combat.waitingForPlayer,true);
+ assert(!Object.hasOwn(fight.view.combat.targets[0],'hp'));
+ reject('commit',{requestId:two.requestId,authorization:'player-intent'},/already been applied/);
+ s=fight.view;
+ reject('preview',{revision:s.revision,intent:{kind:'attack',actor:'sentinel',target:'pc'}},/not controlled/);
+ reject('preview',{revision:s.revision,intent:{kind:'attack',target:'secret'}},/visible target/);
+ const attack=preview(s,{kind:'attack',target:'sentinel'});
+ const hit=commit(attack);
+ assert(hit.outcome.hit&&hit.outcome.damage>=6);
+ assert.equal(hit.view.combat,null);
+ assert.equal(hit.view.destinations[0].id,'warden');
+ assert.doesNotMatch(JSON.stringify(hit),/NEVER_ECHO|targetHp|coverBonus|dice|details|events/);
+ s=play(hit.view,{kind:'travel',destination:'warden'});
+ assert.equal(s.location,'Warden’s Shelter');
+ const ruling=preview(s,{kind:'ruling',ruling:{intent:'Can I salvage the sentinel’s legs for a future companion upgrade?',decision:'conditional',explanation:'The warden permits inspecting salvage. Any item or upgrade will need a separate reviewed decision.',reference:'Original adventure: table ruling',conditions:'Inspect only; no item is awarded.'}});
+ assert.equal(ruling.needsApproval,true);
+ const beforeRuling=raw();
+ reject('commit',{requestId:ruling.requestId,authorization:'player-intent'},/explicitly approve/);
+ assert.equal(raw(),beforeRuling);
+ const approved=commit(ruling,'approved');
+ assert.deepEqual(approved.outcome,{recorded:true,decision:'conditional',noMechanicalChange:true});
+ assert.deepEqual(JSON.parse(raw()).actors.pc.inventory,source.actors.pc.inventory);
+ assert.equal(JSON.parse(raw()).world.rulings.length,1);
+
+ // Swap the saved file without changing its revision; a staged receipt must not follow it.
+ const changedReceipt=preview(approved.view,{kind:'report'});
+ const original=raw(), swapped=JSON.parse(original);swapped.world.rumours.push({name:'changed'});
+ writeFileSync(active,JSON.stringify(swapped));
+ reject('commit',{requestId:changedReceipt.requestId,authorization:'player-intent'},/exact private save changed/i);
+ writeFileSync(active,original);
+ s=play(approved.view,{kind:'checkpoint',summary:'Reached the shelter with the lantern.',nextStep:'Report back to the warden.'});
+ assert.equal(s.checkpoint.encounter,'victory');
+ assert.equal(s.checkpoint.nextStep,'Report back to the warden.');
+ const old=active;active=join(dir,'fresh-session-private.json');copyFileSync(old,active);
+ assert.deepEqual(run('resume'),s);
+ assert.deepEqual(raw(),readFileSync(old,'utf8'));
+ s=play(s,{kind:'report'});
+ assert.equal(s.waypostCompleted,true);
+ assert.equal(run('resume').waypostCompleted,true);
+ reject('preview',{revision:s.revision,intent:{kind:'report'}},/no Waypost objective/i);
+ console.log('Chat transcript passed: private CLI, revision and receipt checks, secrecy, authorised encounter, ruling approval, checkpoint and fresh-process resume.');
+} finally { rmSync(dir,{recursive:true,force:true}); }

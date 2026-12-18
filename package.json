@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test.mjs && node board-test.mjs && node catalogue-test.mjs && node source-locator-test.mjs && node save-store-test.mjs && node adjudication-test.mjs && node campaign-store-test.mjs"
+    "test": "node test.mjs && node board-test.mjs && node catalogue-test.mjs && node source-locator-test.mjs && node save-store-test.mjs && node adjudication-test.mjs && node campaign-store-test.mjs && node chat-gateway-test.mjs"
   }
 }
