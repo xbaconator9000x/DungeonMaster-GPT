@@ -1,0 +1,258 @@
+{
+  "id": "floodgate",
+  "title": "The Lantern at Low Water",
+  "start": "landing",
+  "attribution": "Original test scenario, not an official adventure. SRD mechanics used under CC-BY-4.0.",
+  "scenes": {
+    "landing": {
+      "title": "The river landing",
+      "read_aloud": "The river has fallen, exposing a stairway below the old ferry. A lantern swings above the waterline.",
+      "gm_notes": "The stair is sound; the abandoned service path reaches the same gate.",
+      "choices": {
+        "investigate": {
+          "label": "Inspect the lantern and stair",
+          "check": {
+            "ability": "wis",
+            "skill": "perception",
+            "dc": 12
+          },
+          "success": "clue",
+          "failure": "service"
+        },
+        "walk": {
+          "label": "Take the service path",
+          "next": "service"
+        }
+      }
+    },
+    "clue": {
+      "title": "A hidden warning",
+      "read_aloud": "Three fresh scratches on the lantern post point toward a side channel.",
+      "choices": {
+        "approach": {
+          "label": "Follow the warning",
+          "next": "gate",
+          "effects": [
+            {
+              "op": "fact",
+              "text": "Fresh scratches suggest a side channel near the gate.",
+              "visibility": "party"
+            }
+          ]
+        }
+      }
+    },
+    "service": {
+      "title": "Service passage",
+      "read_aloud": "An old service passage leads under the ferry platform.",
+      "choices": {
+        "approach": {
+          "label": "Advance to the gate",
+          "next": "gate"
+        }
+      }
+    },
+    "gate": {
+      "title": "The floodgate",
+      "read_aloud": "Two scavengers have dragged a chain across the passage. They draw weapons as you approach.",
+      "gm_notes": "Their stats are original simplified test profiles. No special actions.",
+      "encounter": {
+        "walls": [
+          [
+            4,
+            0
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            4,
+            6
+          ]
+        ],
+        "difficult": [
+          [
+            3,
+            3
+          ],
+          [
+            5,
+            3
+          ]
+        ],
+        "positions": {
+          "rowan": [
+            2,
+            2
+          ],
+          "ness": [
+            2,
+            4
+          ]
+        },
+        "actors": [
+          {
+            "op": "create",
+            "id": "scav1",
+            "name": "Scavenger",
+            "team": "opponents",
+            "scores": {
+              "str": 16,
+              "dex": 14,
+              "con": 14,
+              "int": 10,
+              "wis": 16,
+              "cha": 12
+            },
+            "hp": 18,
+            "ac": 12,
+            "position": [
+              5,
+              2
+            ],
+            "pc": false,
+            "attacks": {
+              "Club": {
+                "bonus": 3,
+                "damage": "1d6+1",
+                "type": "bludgeoning",
+                "range": 5,
+                "long_range": 5,
+                "ranged": false
+              }
+            }
+          },
+          {
+            "op": "create",
+            "id": "scav2",
+            "name": "Lookout",
+            "team": "opponents",
+            "scores": {
+              "str": 16,
+              "dex": 14,
+              "con": 14,
+              "int": 10,
+              "wis": 16,
+              "cha": 12
+            },
+            "hp": 15,
+            "ac": 12,
+            "position": [
+              6,
+              4
+            ],
+            "pc": false,
+            "attacks": {
+              "Bow": {
+                "bonus": 3,
+                "damage": "1d6+1",
+                "type": "piercing",
+                "range": 80,
+                "long_range": 320,
+                "ranged": true
+              }
+            }
+          }
+        ],
+        "initiative": {
+          "rowan": 18,
+          "ness": 15,
+          "scav1": 10,
+          "scav2": 7
+        },
+        "on_victory": "recovery",
+        "on_defeat": "retreat",
+        "victory_effects": [
+          {
+            "op": "quest_update",
+            "key": "lantern",
+            "objective": 0
+          },
+          {
+            "op": "xp",
+            "id": "rowan",
+            "amount": 150
+          },
+          {
+            "op": "xp",
+            "id": "ness",
+            "amount": 150
+          }
+        ]
+      }
+    },
+    "recovery": {
+      "title": "The gate opens",
+      "read_aloud": "The chain falls loose. Beyond it, a brass lantern gleams on a shelf.",
+      "choices": {
+        "recover": {
+          "label": "Recover the brass lantern",
+          "next": "return",
+          "effects": [
+            {
+              "op": "inventory",
+              "id": "rowan",
+              "name": "Brass lantern",
+              "delta": 1
+            },
+            {
+              "op": "quest_update",
+              "key": "lantern",
+              "objective": 1
+            }
+          ]
+        }
+      }
+    },
+    "return": {
+      "title": "Back at the ferry",
+      "read_aloud": "The ferryman greets you at the landing. The recovered lantern catches the last of the evening light.",
+      "choices": {
+        "deliver": {
+          "label": "Return the lantern to the ferryman",
+          "next": "finished",
+          "effects": [
+            {
+              "op": "inventory",
+              "id": "rowan",
+              "name": "Brass lantern",
+              "delta": -1
+            },
+            {
+              "op": "gold",
+              "id": "rowan",
+              "delta": 35
+            },
+            {
+              "op": "quest_update",
+              "key": "lantern",
+              "objective": 2,
+              "status": "completed"
+            },
+            {
+              "op": "relationship",
+              "key": "ferryman",
+              "delta": 30,
+              "reason": "Recovered the missing lantern"
+            }
+          ]
+        }
+      }
+    },
+    "finished": {
+      "title": "A light on the river",
+      "read_aloud": "The lantern burns again above the landing. The ferryman promises you safe passage whenever you return.",
+      "terminal": true
+    },
+    "retreat": {
+      "title": "The gate remains closed",
+      "read_aloud": "The expedition ends without the lantern. The passage remains blocked.",
+      "terminal": true
+    }
+  }
+}

@@ -1,0 +1,3428 @@
+{
+  "source": "SRD5.2.1",
+  "license": "CC-BY-4.0",
+  "attribution": "This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.\n\nChanges: PDF text extracted and indexed; search text normalized.",
+  "changes": "Class advancement tables normalized to records; feature labels only, not full implementations. Pact Magic and multiclassing not merged.",
+  "classes": {
+    "Barbarian": {
+      "page": 28,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Rage, Unarmored Defense, Weapon Mastery",
+          "resources": {
+            "rages": 2,
+            "rage_damage": 2,
+            "weapon_mastery": 2
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Danger Sense, Reckless Attack",
+          "resources": {
+            "rages": 2,
+            "rage_damage": 2,
+            "weapon_mastery": 2
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Barbarian Subclass, Primal Knowledge",
+          "resources": {
+            "rages": 3,
+            "rage_damage": 2,
+            "weapon_mastery": 2
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "rages": 3,
+            "rage_damage": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Extra Attack, Fast Movement",
+          "resources": {
+            "rages": 3,
+            "rage_damage": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Feral Instinct, Instinctive Pounce",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Brutal Strike",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 3,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Relentless Rage",
+          "resources": {
+            "rages": 4,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "rages": 5,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Improved Brutal Strike",
+          "resources": {
+            "rages": 5,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "rages": 5,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Persistent Rage",
+          "resources": {
+            "rages": 5,
+            "rage_damage": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "rages": 5,
+            "rage_damage": 4,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Improved Brutal Strike",
+          "resources": {
+            "rages": 6,
+            "rage_damage": 4,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Indomitable Might",
+          "resources": {
+            "rages": 6,
+            "rage_damage": 4,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "rages": 6,
+            "rage_damage": 4,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Primal Champion",
+          "resources": {
+            "rages": 6,
+            "rage_damage": 4,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        }
+      ]
+    },
+    "Bard": {
+      "page": 31,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Bardic Inspiration, Spellcasting",
+          "resources": {
+            "bardic_die": "d6",
+            "cantrips": 2,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Expertise, Jack of All Trades",
+          "resources": {
+            "bardic_die": "d6",
+            "cantrips": 2,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Bard Subclass",
+          "resources": {
+            "bardic_die": "d6",
+            "cantrips": 2,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "bardic_die": "d6",
+            "cantrips": 3,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Font of Inspiration",
+          "resources": {
+            "bardic_die": "d8",
+            "cantrips": 3,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "bardic_die": "d8",
+            "cantrips": 3,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Countercharm",
+          "resources": {
+            "bardic_die": "d8",
+            "cantrips": 3,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "bardic_die": "d8",
+            "cantrips": 3,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Expertise",
+          "resources": {
+            "bardic_die": "d8",
+            "cantrips": 3,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Magical Secrets",
+          "resources": {
+            "bardic_die": "d10",
+            "cantrips": 4,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "bardic_die": "d10",
+            "cantrips": 4,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "bardic_die": "d10",
+            "cantrips": 4,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "bardic_die": "d10",
+            "cantrips": 4,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "bardic_die": "d10",
+            "cantrips": 4,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 19
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Superior Inspiration",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 20
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 21
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Words of Creation",
+          "resources": {
+            "bardic_die": "d12",
+            "cantrips": 4,
+            "prepared_spells": 22
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 2,
+            "8": 1,
+            "9": 1
+          }
+        }
+      ]
+    },
+    "Cleric": {
+      "page": 36,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Spellcasting, Divine Order",
+          "resources": {
+            "channel_divinity": 0,
+            "cantrips": 3,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Channel Divinity",
+          "resources": {
+            "channel_divinity": 2,
+            "cantrips": 3,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Cleric Subclass",
+          "resources": {
+            "channel_divinity": 2,
+            "cantrips": 3,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 2,
+            "cantrips": 4,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Sear Undead",
+          "resources": {
+            "channel_divinity": 2,
+            "cantrips": 4,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 4,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Blessed Strikes",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 4,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 4,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 4,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Divine Intervention",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Improved Blessed Strikes",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "channel_divinity": 3,
+            "cantrips": 5,
+            "prepared_spells": 19
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 4,
+            "cantrips": 5,
+            "prepared_spells": 20
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "channel_divinity": 4,
+            "cantrips": 5,
+            "prepared_spells": 21
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Greater Divine Intervention",
+          "resources": {
+            "channel_divinity": 4,
+            "cantrips": 5,
+            "prepared_spells": 22
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 2,
+            "8": 1,
+            "9": 1
+          }
+        }
+      ]
+    },
+    "Druid": {
+      "page": 41,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Spellcasting, Druidic, Primal Order",
+          "resources": {
+            "wild_shape": 0,
+            "cantrips": 2,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Wild Shape, Wild Companion",
+          "resources": {
+            "wild_shape": 2,
+            "cantrips": 2,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Druid Subclass",
+          "resources": {
+            "wild_shape": 2,
+            "cantrips": 2,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "wild_shape": 2,
+            "cantrips": 3,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Wild Resurgence",
+          "resources": {
+            "wild_shape": 2,
+            "cantrips": 3,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 3,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Elemental Fury",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 3,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 3,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 3,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Improved Elemental Fury",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "wild_shape": 3,
+            "cantrips": 4,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "wild_shape": 4,
+            "cantrips": 4,
+            "prepared_spells": 19
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Beast Spells",
+          "resources": {
+            "wild_shape": 4,
+            "cantrips": 4,
+            "prepared_spells": 20
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "wild_shape": 4,
+            "cantrips": 4,
+            "prepared_spells": 21
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Archdruid",
+          "resources": {
+            "wild_shape": 4,
+            "cantrips": 4,
+            "prepared_spells": 22
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 2,
+            "8": 1,
+            "9": 1
+          }
+        }
+      ]
+    },
+    "Fighter": {
+      "page": 47,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Fighting Style, Second Wind, Weapon Mastery",
+          "resources": {
+            "second_wind": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Action Surge (one use), Tactical Mind",
+          "resources": {
+            "second_wind": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Fighter Subclass",
+          "resources": {
+            "second_wind": 2,
+            "weapon_mastery": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Extra Attack, Tactical Shift",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Indomitable (one use), Tactical Master",
+          "resources": {
+            "second_wind": 3,
+            "weapon_mastery": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Two Extra Attacks",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Indomitable (two uses), Studied Attacks",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 6
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Action Surge (two uses), Indomitable (three uses)",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 6
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 6
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 6
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Three Extra Attacks",
+          "resources": {
+            "second_wind": 4,
+            "weapon_mastery": 6
+          },
+          "spell_slots": {}
+        }
+      ]
+    },
+    "Monk": {
+      "page": 50,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Martial Arts, Unarmored Defense",
+          "resources": {
+            "martial_arts": "1d6",
+            "focus_points": 0,
+            "unarmored_movement": 0
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Monk’s Focus, Unarmored Movement, Uncanny Metabolism",
+          "resources": {
+            "martial_arts": "1d6",
+            "focus_points": 2,
+            "unarmored_movement": 10
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Deflect Attacks, Monk Subclass",
+          "resources": {
+            "martial_arts": "1d6",
+            "focus_points": 3,
+            "unarmored_movement": 10
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement, Slow Fall",
+          "resources": {
+            "martial_arts": "1d6",
+            "focus_points": 4,
+            "unarmored_movement": 10
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Extra Attack, Stunning Strike",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 5,
+            "unarmored_movement": 10
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Empowered Strikes, Subclass feature",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 6,
+            "unarmored_movement": 15
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Evasion",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 7,
+            "unarmored_movement": 15
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 8,
+            "unarmored_movement": 15
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Acrobatic Movement",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 9,
+            "unarmored_movement": 15
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Heightened Focus, Self-Restoration",
+          "resources": {
+            "martial_arts": "1d8",
+            "focus_points": 10,
+            "unarmored_movement": 20
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 11,
+            "unarmored_movement": 20
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 12,
+            "unarmored_movement": 20
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Deflect Energy",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 13,
+            "unarmored_movement": 20
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Disciplined Survivor",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 14,
+            "unarmored_movement": 25
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Perfect Focus",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 15,
+            "unarmored_movement": 25
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "martial_arts": "1d10",
+            "focus_points": 16,
+            "unarmored_movement": 25
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "martial_arts": "1d12",
+            "focus_points": 17,
+            "unarmored_movement": 25
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Superior Defense",
+          "resources": {
+            "martial_arts": "1d12",
+            "focus_points": 18,
+            "unarmored_movement": 30
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "martial_arts": "1d12",
+            "focus_points": 19,
+            "unarmored_movement": 30
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Body and Mind",
+          "resources": {
+            "martial_arts": "1d12",
+            "focus_points": 20,
+            "unarmored_movement": 30
+          },
+          "spell_slots": {}
+        }
+      ]
+    },
+    "Paladin": {
+      "page": 53,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Lay On Hands, Spellcasting, Weapon Mastery",
+          "resources": {
+            "channel_divinity": 0,
+            "prepared_spells": 2
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Fighting Style, Paladin’s Smite",
+          "resources": {
+            "channel_divinity": 0,
+            "prepared_spells": 3
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Channel Divinity, Paladin Subclass",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Extra Attack, Faithful Steed",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Aura of Protection",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Abjure Foes",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Aura of Courage",
+          "resources": {
+            "channel_divinity": 2,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Radiant Strikes",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Restoring Touch",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Aura Expansion",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "channel_divinity": 3,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        }
+      ]
+    },
+    "Ranger": {
+      "page": 58,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Spellcasting, Favored Enemy, Weapon Mastery",
+          "resources": {
+            "favored_enemy": 2,
+            "prepared_spells": 2
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Deft Explorer, Fighting Style",
+          "resources": {
+            "favored_enemy": 2,
+            "prepared_spells": 3
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Ranger Subclass",
+          "resources": {
+            "favored_enemy": 2,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "favored_enemy": 2,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Extra Attack",
+          "resources": {
+            "favored_enemy": 3,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Roving",
+          "resources": {
+            "favored_enemy": 3,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "favored_enemy": 3,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "favored_enemy": 3,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Expertise",
+          "resources": {
+            "favored_enemy": 4,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Tireless",
+          "resources": {
+            "favored_enemy": 4,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "favored_enemy": 4,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "favored_enemy": 4,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Relentless Hunter",
+          "resources": {
+            "favored_enemy": 5,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Nature’s Veil",
+          "resources": {
+            "favored_enemy": 5,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "favored_enemy": 5,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "favored_enemy": 5,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Precise Hunter",
+          "resources": {
+            "favored_enemy": 6,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Feral Senses",
+          "resources": {
+            "favored_enemy": 6,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "favored_enemy": 6,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Foe Slayer",
+          "resources": {
+            "favored_enemy": 6,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        }
+      ]
+    },
+    "Rogue": {
+      "page": 62,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Expertise, Sneak Attack, Thieves’ Cant, Weapon Mastery",
+          "resources": {
+            "sneak_attack": "1d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Cunning Action",
+          "resources": {
+            "sneak_attack": "1d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Rogue Subclass, Steady Aim",
+          "resources": {
+            "sneak_attack": "2d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sneak_attack": "2d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Cunning Strike, Uncanny Dodge",
+          "resources": {
+            "sneak_attack": "3d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Expertise",
+          "resources": {
+            "sneak_attack": "3d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Evasion, Reliable Talent",
+          "resources": {
+            "sneak_attack": "4d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sneak_attack": "4d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "sneak_attack": "5d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sneak_attack": "5d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Improved Cunning Strike",
+          "resources": {
+            "sneak_attack": "6d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sneak_attack": "6d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "sneak_attack": "7d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Devious Strikes",
+          "resources": {
+            "sneak_attack": "7d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Slippery Mind",
+          "resources": {
+            "sneak_attack": "8d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sneak_attack": "8d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "sneak_attack": "9d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Elusive",
+          "resources": {
+            "sneak_attack": "9d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "sneak_attack": "10d6"
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Stroke of Luck",
+          "resources": {
+            "sneak_attack": "10d6"
+          },
+          "spell_slots": {}
+        }
+      ]
+    },
+    "Sorcerer": {
+      "page": 65,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Spellcasting, Innate Sorcery",
+          "resources": {
+            "sorcery_points": 0,
+            "cantrips": 4,
+            "prepared_spells": 2
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Font of Magic, Metamagic",
+          "resources": {
+            "sorcery_points": 2,
+            "cantrips": 4,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Sorcerer Subclass",
+          "resources": {
+            "sorcery_points": 3,
+            "cantrips": 4,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sorcery_points": 4,
+            "cantrips": 5,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Sorcerous Restoration",
+          "resources": {
+            "sorcery_points": 5,
+            "cantrips": 5,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "sorcery_points": 6,
+            "cantrips": 5,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "Sorcery Incarnate",
+          "resources": {
+            "sorcery_points": 7,
+            "cantrips": 5,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sorcery_points": 8,
+            "cantrips": 5,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "sorcery_points": 9,
+            "cantrips": 5,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Metamagic",
+          "resources": {
+            "sorcery_points": 10,
+            "cantrips": 6,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "sorcery_points": 11,
+            "cantrips": 6,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sorcery_points": 12,
+            "cantrips": 6,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "sorcery_points": 13,
+            "cantrips": 6,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "sorcery_points": 14,
+            "cantrips": 6,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "sorcery_points": 15,
+            "cantrips": 6,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "sorcery_points": 16,
+            "cantrips": 6,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Metamagic",
+          "resources": {
+            "sorcery_points": 17,
+            "cantrips": 6,
+            "prepared_spells": 19
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Subclass feature",
+          "resources": {
+            "sorcery_points": 18,
+            "cantrips": 6,
+            "prepared_spells": 20
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "sorcery_points": 19,
+            "cantrips": 6,
+            "prepared_spells": 21
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Arcane Apotheosis",
+          "resources": {
+            "sorcery_points": 20,
+            "cantrips": 6,
+            "prepared_spells": 22
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 2,
+            "8": 1,
+            "9": 1
+          }
+        }
+      ]
+    },
+    "Warlock": {
+      "page": 71,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Eldritch Invocations, Pact Magic",
+          "resources": {
+            "eldritch_invocations": 1,
+            "cantrips": 2,
+            "prepared_spells": 2,
+            "pact_slots": 1,
+            "pact_slot_level": 1
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Magical Cunning",
+          "resources": {
+            "eldritch_invocations": 3,
+            "cantrips": 2,
+            "prepared_spells": 3,
+            "pact_slots": 2,
+            "pact_slot_level": 1
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Warlock Subclass",
+          "resources": {
+            "eldritch_invocations": 3,
+            "cantrips": 2,
+            "prepared_spells": 4,
+            "pact_slots": 2,
+            "pact_slot_level": 2
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "eldritch_invocations": 3,
+            "cantrips": 3,
+            "prepared_spells": 5,
+            "pact_slots": 2,
+            "pact_slot_level": 2
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "—",
+          "resources": {
+            "eldritch_invocations": 5,
+            "cantrips": 3,
+            "prepared_spells": 6,
+            "pact_slots": 2,
+            "pact_slot_level": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "eldritch_invocations": 5,
+            "cantrips": 3,
+            "prepared_spells": 7,
+            "pact_slots": 2,
+            "pact_slot_level": 3
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "—",
+          "resources": {
+            "eldritch_invocations": 6,
+            "cantrips": 3,
+            "prepared_spells": 8,
+            "pact_slots": 2,
+            "pact_slot_level": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "eldritch_invocations": 6,
+            "cantrips": 3,
+            "prepared_spells": 9,
+            "pact_slots": 2,
+            "pact_slot_level": 4
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "Contact Patron",
+          "resources": {
+            "eldritch_invocations": 7,
+            "cantrips": 3,
+            "prepared_spells": 10,
+            "pact_slots": 2,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "eldritch_invocations": 7,
+            "cantrips": 4,
+            "prepared_spells": 10,
+            "pact_slots": 2,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "Mystic Arcanum (level 6 spell)",
+          "resources": {
+            "eldritch_invocations": 7,
+            "cantrips": 4,
+            "prepared_spells": 11,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "eldritch_invocations": 8,
+            "cantrips": 4,
+            "prepared_spells": 11,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "Mystic Arcanum (level 7 spell)",
+          "resources": {
+            "eldritch_invocations": 8,
+            "cantrips": 4,
+            "prepared_spells": 12,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "eldritch_invocations": 8,
+            "cantrips": 4,
+            "prepared_spells": 12,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "Mystic Arcanum (level 8 spell)",
+          "resources": {
+            "eldritch_invocations": 9,
+            "cantrips": 4,
+            "prepared_spells": 13,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "eldritch_invocations": 9,
+            "cantrips": 4,
+            "prepared_spells": 13,
+            "pact_slots": 3,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "Mystic Arcanum (level 9 spell)",
+          "resources": {
+            "eldritch_invocations": 9,
+            "cantrips": 4,
+            "prepared_spells": 14,
+            "pact_slots": 4,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "eldritch_invocations": 10,
+            "cantrips": 4,
+            "prepared_spells": 14,
+            "pact_slots": 4,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "eldritch_invocations": 10,
+            "cantrips": 4,
+            "prepared_spells": 15,
+            "pact_slots": 4,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Eldritch Master",
+          "resources": {
+            "eldritch_invocations": 10,
+            "cantrips": 4,
+            "prepared_spells": 15,
+            "pact_slots": 4,
+            "pact_slot_level": 5
+          },
+          "spell_slots": {}
+        }
+      ]
+    },
+    "Wizard": {
+      "page": 77,
+      "levels": [
+        {
+          "level": 1,
+          "pb": 2,
+          "features": "Spellcasting, Ritual Adept, Arcane Recovery",
+          "resources": {
+            "cantrips": 3,
+            "prepared_spells": 4
+          },
+          "spell_slots": {
+            "1": 2
+          }
+        },
+        {
+          "level": 2,
+          "pb": 2,
+          "features": "Scholar",
+          "resources": {
+            "cantrips": 3,
+            "prepared_spells": 5
+          },
+          "spell_slots": {
+            "1": 3
+          }
+        },
+        {
+          "level": 3,
+          "pb": 2,
+          "features": "Wizard Subclass",
+          "resources": {
+            "cantrips": 3,
+            "prepared_spells": 6
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 2
+          }
+        },
+        {
+          "level": 4,
+          "pb": 2,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 7
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3
+          }
+        },
+        {
+          "level": 5,
+          "pb": 3,
+          "features": "Memorize Spell",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 9
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 2
+          }
+        },
+        {
+          "level": 6,
+          "pb": 3,
+          "features": "Subclass feature",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 10
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3
+          }
+        },
+        {
+          "level": 7,
+          "pb": 3,
+          "features": "—",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 11
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 1
+          }
+        },
+        {
+          "level": 8,
+          "pb": 3,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 12
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 2
+          }
+        },
+        {
+          "level": 9,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "cantrips": 4,
+            "prepared_spells": 14
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 1
+          }
+        },
+        {
+          "level": 10,
+          "pb": 4,
+          "features": "Subclass feature",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 15
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2
+          }
+        },
+        {
+          "level": 11,
+          "pb": 4,
+          "features": "—",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 12,
+          "pb": 4,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 16
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1
+          }
+        },
+        {
+          "level": 13,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 17
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 14,
+          "pb": 5,
+          "features": "Subclass feature",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 18
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1
+          }
+        },
+        {
+          "level": 15,
+          "pb": 5,
+          "features": "—",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 19
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 16,
+          "pb": 5,
+          "features": "Ability Score Improvement",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 21
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1
+          }
+        },
+        {
+          "level": 17,
+          "pb": 6,
+          "features": "—",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 22
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 2,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 18,
+          "pb": 6,
+          "features": "Spell Mastery",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 23
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 1,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 19,
+          "pb": 6,
+          "features": "Epic Boon",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 24
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 1,
+            "8": 1,
+            "9": 1
+          }
+        },
+        {
+          "level": 20,
+          "pb": 6,
+          "features": "Signature Spells",
+          "resources": {
+            "cantrips": 5,
+            "prepared_spells": 25
+          },
+          "spell_slots": {
+            "1": 4,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 2,
+            "7": 2,
+            "8": 1,
+            "9": 1
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,205 @@
+{
+  "protocol": "dm-gm-handoff-1",
+  "revision": 11,
+  "state_hash": "5648509d63c78c6f40ac9143957e2e5ad54e30dcba2860e63b881d67d0513f07",
+  "context": {
+    "role": "gm",
+    "minutes": 0,
+    "encounter": {
+      "active": false,
+      "round": 0,
+      "current": null
+    },
+    "actors": [
+      {
+        "id": "ness",
+        "name": "Ness",
+        "team": "party",
+        "level": 5,
+        "hp": 36,
+        "max_hp": 36,
+        "temporary_hp": 0,
+        "ac": 15,
+        "conditions": [],
+        "position": [
+          2,
+          4
+        ],
+        "speed": 30,
+        "budget": {},
+        "slots": {
+          "1": 4,
+          "2": 3,
+          "3": 2
+        },
+        "inventory": {},
+        "gp": 0,
+        "xp": 6500,
+        "concentration": null,
+        "attacks": {
+          "Shortbow": {
+            "bonus": 5,
+            "damage": "1d6+2",
+            "long_range": 320,
+            "range": 80,
+            "ranged": true,
+            "type": "piercing"
+          }
+        },
+        "spells": [
+          "Bless",
+          "Healing Word",
+          "Sacred Flame",
+          "Shield of Faith"
+        ],
+        "class_resources": {},
+        "controller": "companion"
+      },
+      {
+        "id": "rowan",
+        "name": "Rowan",
+        "team": "party",
+        "level": 5,
+        "hp": 44,
+        "max_hp": 44,
+        "temporary_hp": 0,
+        "ac": 17,
+        "conditions": [],
+        "position": [
+          2,
+          2
+        ],
+        "speed": 30,
+        "budget": {},
+        "slots": {},
+        "inventory": {
+          "Potion of Healing": 1
+        },
+        "gp": 0,
+        "xp": 6500,
+        "concentration": null,
+        "attacks": {
+          "Longsword": {
+            "bonus": 6,
+            "damage": "1d8+3",
+            "long_range": 5,
+            "range": 5,
+            "ranged": false,
+            "type": "slashing"
+          },
+          "Shortbow": {
+            "bonus": 5,
+            "damage": "1d6+2",
+            "long_range": 320,
+            "range": 80,
+            "ranged": true,
+            "type": "piercing"
+          }
+        },
+        "spells": [],
+        "class_resources": {
+          "action_surge": 1,
+          "second_wind": 3
+        },
+        "controller": "manual"
+      }
+    ],
+    "observed_opponents": [],
+    "location": null,
+    "quests": [
+      {
+        "id": "lantern",
+        "title": "Recover the lantern",
+        "status": "active",
+        "objectives": [
+          {
+            "done": false,
+            "text": "Clear the gate"
+          },
+          {
+            "done": false,
+            "text": "Recover the lantern"
+          },
+          {
+            "done": false,
+            "text": "Return it to the ferryman"
+          }
+        ]
+      }
+    ],
+    "facts": [],
+    "scene": {
+      "scenario": "The Lantern at Low Water",
+      "scene": "landing",
+      "title": "The river landing",
+      "read_aloud": "The river has fallen, exposing a stairway below the old ferry. A lantern swings above the waterline.",
+      "terminal": false,
+      "choices": [
+        {
+          "id": "investigate",
+          "label": "Inspect the lantern and stair"
+        },
+        {
+          "id": "walk",
+          "label": "Take the service path"
+        }
+      ],
+      "pending": null,
+      "encounter_available": false,
+      "encounter_active": false,
+      "gm_notes": "The stair is sound; the abandoned service path reaches the same gate.",
+      "history": []
+    },
+    "notes": [],
+    "npcs": {
+      "ferryman": {
+        "attitude": 0,
+        "goal": "Restore the lantern",
+        "memories": [],
+        "name": "Ferryman",
+        "personality": "Reserved but grateful"
+      }
+    },
+    "terrain": {
+      "width": 10,
+      "height": 7,
+      "walls": [],
+      "difficult": []
+    },
+    "active_effects": []
+  },
+  "allowed_operations": [
+    "action_surge",
+    "attack_sequence",
+    "automated_turn",
+    "cast",
+    "cunning_action",
+    "dash",
+    "disengage",
+    "dodge",
+    "drop_concentration",
+    "encounter_launch",
+    "encounter_resolve",
+    "lay_on_hands",
+    "martial_attack",
+    "martial_sequence",
+    "move",
+    "next",
+    "potion",
+    "scene_check",
+    "scene_choose",
+    "second_wind",
+    "stand",
+    "steady_aim",
+    "tactical_attack"
+  ],
+  "maximum_commands": 12,
+  "response_shape": {
+    "revision": 11,
+    "state_hash": "5648509d63c78c6f40ac9143957e2e5ad54e30dcba2860e63b881d67d0513f07",
+    "narrative": "Proposed narration",
+    "commands": [],
+    "needs_review": []
+  },
+  "instructions": "Propose only commands in allowed_operations. Never invent stats, rolls, spell effects, missing rules or state changes. Use existing actor and scene IDs. Narrative is a proposal, not a record of success. Stop for GM review on ambiguity. The engine executes the approved commands, then provides authoritative results. Do not claim that a proposed action succeeded before the result."
+}

@@ -1,0 +1,1 @@
+{"class_name":"Fighter","species":"Dwarf","background":"Soldier","scores":{"str":15,"dex":14,"con":13,"int":12,"wis":10,"cha":8},"increases":{"str":2,"con":1},"armor":"Chain Mail","shield":true,"weapons":["Longsword"],"gm_weapon_proficient":["Longsword"],"gm_armor_training":true,"gm_shield_training":true}
