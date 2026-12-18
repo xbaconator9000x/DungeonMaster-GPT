@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';
+import {readCampaign,writeCampaign,importCampaign} from './web/campaign-store.mjs';
+const e=engine(()=>0.5),storage=new Map(),api={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v)};
+const validate=s=>e.validate(s);
+const initial=e.demo();assert.equal(readCampaign(api,validate),null);
+assert.equal(writeCampaign(api,initial,validate),0);
+assert.throws(()=>writeCampaign(api,initial,validate),/already exists/);
+const r=e.resolve(initial,{type:'journal',id:'store-test',expectedRevision:0,summary:'A turn',present:[]});
+assert.equal(writeCampaign(api,r.state,validate,0),1);
+assert.throws(()=>writeCampaign(api,initial,validate,0),/changed/);
+assert.throws(()=>writeCampaign(api,initial,validate,1),/newer revision/);
+assert.throws(()=>importCampaign(api,initial,validate),/Confirm replacement/);
+assert.equal(importCampaign(api,initial,validate,true),0);
+assert.equal(readCampaign(api,validate).revision,0);
+console.log('shared campaign storage checks passed');

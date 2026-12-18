@@ -241,6 +241,7 @@ export function engine(random=Math.random){
    for(const [k,v] of Object.entries(a.maxSlots))check(int(v,0,100)&&int(a.slots[k],0,v),"missing spell slot");
    check(int(a.hitDice,0,a.level)&&int(a.hitDie,4,12),"invalid hit dice");if(a.attackOptions){check(Array.isArray(a.attackOptions)&&a.attackOptions.length>0&&a.attackOptions.length<=20&&new Set(a.attackOptions.map(x=>x.id)).size===a.attackOptions.length,"invalid attack options");for(const x of a.attackOptions){check(key(x.id),"invalid attack id");attackSpec(x)}check(a.attackOptions.some(x=>JSON.stringify(x)===JSON.stringify(a.attack)),"default attack not in options")}if(a.initiativeModifier!==undefined)check(int(a.initiativeModifier,-10,25),"invalid initiative modifier");if(a.saveModifiers)check(["str","dex","con","int","wis","cha"].every(k=>int(a.saveModifiers[k],-10,25)),"invalid save modifiers");if(a.catalogueRef)check(a.control==="enemy"&&typeof a.catalogueRef.id==="string"&&words(a.catalogueRef.source,100)&&a.catalogueRef.coverage==="basic-attacks","invalid creature provenance");for(const key of ["resistances","immunities","vulnerabilities","conditionImmunities"])if(a[key])check(Array.isArray(a[key])&&a[key].every(x=>typeof x==="string"),"invalid defense");if(a.resources?.secondWind)check(int(a.resources.secondWind.current,0,a.resources.secondWind.max)&&int(a.resources.secondWind.max,1,4),"invalid second wind");
    for(const i of a.inventory)check(typeof i.id==="string"&&int(i.qty,0,100000),"invalid inventory");
+   if(a.manualActions)check(Array.isArray(a.manualActions)&&a.manualActions.length<=100&&a.manualActions.every(x=>words(x.name,100)&&words(x.description)&&["action","bonus","reaction","free","manual"].includes(x.economy)),"invalid manual actions");
   }
   if(s.combat){const c=s.combat;check(int(c.round,1,100000)&&int(c.index,0,c.order.length-1)&&new Set(c.order).size===c.order.length&&c.order.every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])),"invalid initiative");check(c.economy&&typeof c.economy.action==="boolean"&&typeof c.economy.bonus==="boolean"&&int(c.economy.move,0,1000),"invalid action economy");if(c.group){const g=c.group,t=turnGroup(s);check(t&&t.owner===g.owner&&JSON.stringify(t.ids)===JSON.stringify(g.ids)&&Array.isArray(g.done)&&new Set(g.done).size===g.done.length&&g.done.every(id=>g.ids.includes(id))&&!g.done.includes(c.order[c.index])&&g.ids.every(id=>g.economies[id]&&typeof g.economies[id].action==="boolean"&&typeof g.economies[id].bonus==="boolean"&&int(g.economies[id].move,0,1000)),"invalid shared turn")}if(c.pending){const p=c.pending;check(Array.isArray(p.reactors)&&p.reactors.length>0&&new Set(p.reactors).size===p.reactors.length&&p.reactors.every(id=>c.order.includes(id)&&c.reactions[id]),"invalid pending reaction actors");if(p.type==="deflect"){check(p.attacker===c.order[c.index]&&c.order.includes(p.target)&&p.attack&&p.reactors.every(id=>deflectors(s,s.actors[p.attacker],s.actors[p.target]).includes(id)),"invalid deflect pending");attackReady(s,s.actors[p.attacker],s.actors[p.target],p.attack)}else check(p.type==="opportunity"&&p.mover===c.order[c.index]&&Array.isArray(p.path)&&p.path.length>0,"invalid pending opportunity");}}
   check(Array.isArray(s.events)&&s.events.length===s.revision&&s.events.every((e,i)=>e.revision===i+1),"event sequence invalid");
@@ -594,6 +595,56 @@ export function engine(random=Math.random){
    case "petTransfer":{check(!c&&a?.control==="player"&&cmd.playerApproved===true&&cmd.dmApproved===true&&int(cmd.qty,1,1000),"pet equipment transfer requires approval");const pet=entity(s,cmd.target);check(pet.pet?.owner===a.id&&["give","take"].includes(cmd.direction),"invalid pet transfer");const [from,to]=cmd.direction==="give"?[a,pet]:[pet,a],i=from.inventory.find(x=>x.id===cmd.item&&x.qty>=cmd.qty);check(i&&!to.inventory.some(x=>x.id===i.id&&x.qty>0),"item missing or duplicate instance");if(i.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),i.ruleRef,i.ruleRef.key);const moved={...copy(i),qty:cmd.qty,equipped:false,attuned:false};i.qty-=cmd.qty;if(!i.qty)from.inventory=from.inventory.filter(x=>x!==i);to.inventory=to.inventory.filter(x=>x.id!==moved.id||x.qty>0);to.inventory.push(moved);details.item=moved.id;break}
    case "petAttune":{check(!c&&a?.pet&&cmd.playerApproved===true&&cmd.dmApproved===true&&typeof cmd.attuned==="boolean"&&words(cmd.reason),"attunement requires reviewed eligibility and rest");const i=a.inventory.find(x=>x.id===cmd.item&&x.qty===1);check(i,"pet must own unique item");check(!cmd.attuned||i.attuned||a.inventory.filter(x=>x.attuned&&x.qty>0).length<3,"pet attunement limit");i.attuned=cmd.attuned;details.attuned=i.attuned;break}
    case "petUpgrade":{check(!c&&a?.pet&&cmd.playerApproved===true&&cmd.dmApproved===true&&words(cmd.name,100)&&words(cmd.description)&&words(cmd.reason),"upgrade requires review");check(a.pet.upgrades.length<100,"upgrade limit");a.pet.upgrades.push({name:cmd.name,description:cmd.description,reason:cmd.reason,status:"manual"});details.upgrade=cmd.name;break}
+   case "adjudicate":{
+    check(!c&&a&&cmd.dmApproved===true&&cmd.playerApproved===true&&words(cmd.intent)&&words(cmd.reason)&&words(cmd.ruleReference,500),"reviewed adjudication requires player and DM approval outside combat");
+    check(Array.isArray(cmd.edits)&&cmd.edits.length>0&&cmd.edits.length<=12,"adjudication needs 1-12 edits");
+    const changes=[];
+    for(const edit of cmd.edits){
+     check(edit&&typeof edit==="object","invalid adjudication edit");
+     if(edit.op==="item"){
+      check(key(edit.item)&&int(edit.delta,-1000,1000)&&edit.delta!==0,"invalid item change");
+      const item=a.inventory.find(i=>i.id===edit.item);
+      if(edit.delta<0){check(item&&item.qty>=-edit.delta,"insufficient item quantity");item.qty+=edit.delta;if(!item.qty)a.inventory=a.inventory.filter(i=>i!==item)}
+      else if(item){check(item.qty+edit.delta<=100000,"item quantity exceeded");item.qty+=edit.delta}
+      else a.inventory.push({id:edit.item,name:words(edit.name,100)?edit.name:edit.item,qty:edit.delta});
+      changes.push({op:"item",item:edit.item,delta:edit.delta});
+     }else if(edit.op==="stat"){
+      check(["hp","maxHp","tempHp","ac","speed","gold"].includes(edit.field)&&int(edit.value,0,100000000),"unsupported stat edit");
+      check(edit.field!=="maxHp"||edit.value>=1,"maximum HP must be positive");
+      a[edit.field]=edit.value;
+      changes.push({op:"stat",field:edit.field,value:edit.value});
+     }else if(edit.op==="ability"){
+      check(["str","dex","con","int","wis","cha"].includes(edit.field)&&int(edit.value,-10,25),"invalid ability modifier");
+      a.ability[edit.field]=edit.value;changes.push({op:"ability",field:edit.field,value:edit.value});
+     }else if(edit.op==="spell"){
+      check(key(edit.spell)&&["add","remove"].includes(edit.change),"invalid spell edit");
+      if(edit.change==="add"){check(!a.spells.includes(edit.spell),"spell already known");a.spells.push(edit.spell)}
+      else{check(a.spells.includes(edit.spell),"spell not known");a.spells=a.spells.filter(x=>x!==edit.spell)}
+      changes.push({op:"spell",spell:edit.spell,change:edit.change});
+     }else if(edit.op==="attack"){
+      attackSpec(edit.profile);const profile=copy(edit.profile);
+      if(a.attackOptions){check(key(profile.id),"attack profile id required");a.attackOptions=a.attackOptions.filter(x=>x.id!==profile.id);a.attackOptions.push(profile);check(a.attackOptions.length<=20,"too many attacks")}
+      a.attack=profile;changes.push({op:"attack",name:profile.name});
+     }else if(edit.op==="feature"){
+      check(words(edit.name,100)&&words(edit.description)&&["add","remove"].includes(edit.change),"invalid feature edit");
+      a.manualFeatures??=[];check(Array.isArray(a.manualFeatures),"invalid feature ledger");
+      if(edit.change==="add"){check(!a.manualFeatures.some(x=>x.name===edit.name),"feature already recorded");a.manualFeatures.push({name:edit.name,description:edit.description,source:"DM adjudication"})}
+      else{check(a.manualFeatures.some(x=>x.name===edit.name),"feature not recorded");a.manualFeatures=a.manualFeatures.filter(x=>x.name!==edit.name)}
+      changes.push({op:"feature",name:edit.name,change:edit.change});
+     }else if(edit.op==="manualAction"){
+      check(words(edit.name,100)&&words(edit.description)&&["action","bonus","reaction","free","manual"].includes(edit.economy)&&["add","remove"].includes(edit.change),"invalid custom action");
+      a.manualActions??=[];
+      if(edit.change==="add"){check(!a.manualActions.some(x=>x.name===edit.name)&&a.manualActions.length<100,"custom action already exists or limit reached");a.manualActions.push({name:edit.name,description:edit.description,economy:edit.economy})}
+      else{check(a.manualActions.some(x=>x.name===edit.name),"custom action not recorded");a.manualActions=a.manualActions.filter(x=>x.name!==edit.name)}
+      changes.push({op:"manualAction",name:edit.name,change:edit.change});
+     }else if(edit.op==="petUpgrade"){
+      check(a.pet&&words(edit.name,100)&&words(edit.description)&&a.pet.upgrades.length<100,"invalid companion upgrade");
+      a.pet.upgrades.push({name:edit.name,description:edit.description,reason:cmd.reason,status:"manual"});changes.push({op:"petUpgrade",name:edit.name});
+     }else fail("unsupported adjudication edit");
+    }
+    s.world.rulings??=[];s.world.rulings.push({revision:s.revision+1,intent:cmd.intent,decision:"allow",reason:cmd.reason,ruleReference:cmd.ruleReference,conditions:cmd.conditions??null,actor:a.id,changes:copy(changes)});
+    details.changes=changes;break;
+   }
    case "editScene":{Object.assign(details,editAssets(s,cmd));break}
    case "door":{check(s.maps&&a&&onMap(s,a)&&capable(a)&&["open","close"].includes(cmd.choice),"invalid door interaction");if(c){active(s,a.id);petActionAllowed(s,a,"interact")}else if(a.control==="player")check(cmd.playerApproved===true,"player approval required");const door=currentMap(s).obstacles?.find(o=>o.id===cmd.obstacle);check(door&&door.kind==="door"&&!door.hidden&&distance3(s,a.pos,door)<=5&&door.open!==(cmd.choice==="open"),"door unavailable");check(!door.locked,"door is locked");if(cmd.choice==="close")check(!occupied(s,door,null),"doorway occupied");if(c){check(!c.economy.interaction,"free object interaction already used");c.economy.interaction=true}door.open=cmd.choice==="open";door.blocksMove=door.blocksSight=door.blocksEffect=!door.open;if(door.assetId){const a=currentMap(s).assets.find(a=>a.id===door.assetId);check(a,"asset door missing");a.open=door.open;}details.open=door.open;break}
    case "forcedDrop":{check(s.maps&&a&&onMap(s,a)&&!a.death.dead&&cmd.dmApproved===true&&words(cmd.reason)&&point(s,cmd.destination)&&distance(a.pos,cmd.destination)===5&&!blocked(s,cmd.destination)&&!occupied(s,cmd.destination,a.id),"invalid forced drop");const feet=elevation(s,a.pos)-elevation(s,cmd.destination);check(feet>0,"destination must be below actor");const n=Math.min(20,Math.floor(feet/10)),dice=n?roll(n,6):[],raw=sum(dice),dealt=mitigate(a,raw,"bludgeoning");a.pos=copy(cmd.destination);const concentration=harm(s,a,dealt);if(dealt>0&&!a.conditionImmunities?.includes("prone")&&!a.death.dead)a.conditions=[...new Set([...a.conditions,"prone"])];Object.assign(details,{feet,dice,rawDamage:raw,damage:dealt,concentration,hp:a.hp,position:copy(a.pos)});break}
