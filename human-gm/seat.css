@@ -7,8 +7,9 @@ h1,h2,h3,p{margin:0 0 .65rem}
 h2{font-size:1.75rem}h3{font-size:1.125rem}
 .eyebrow{color:#ffd18b;font-size:.875rem;font-weight:700}
 form,section{min-width:0}
-.table-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:1rem;margin:1rem 0}
+.table-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:'map actions';gap:1rem;margin:1rem 0}
 .table-layout>section{background:#212832;border:1px solid #697384;border-radius:.75rem;padding:1rem}
+#action-panel{grid-area:actions} #map-panel{grid-area:map}
 #grid{max-width:32rem;margin-top:1rem}
 svg{display:block;width:100%;height:auto;background:#111822}
 .grid-line{fill:none;stroke:#678097;stroke-width:.04}
@@ -25,4 +26,4 @@ button{min-height:44px;padding:.5rem .85rem;border:1px solid #94a5bc;border-radi
 #encounter button{margin:.65rem 0}
 #revision{color:#c1ccda;font-size:.875rem}
 [hidden]{display:none!important}
-@media(max-width:640px){.table-layout{grid-template-columns:minmax(0,1fr)} #controls button{flex:1 1 auto}}
+@media(max-width:640px){.table-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:'actions' 'map'} #controls button{flex:1 1 auto}}

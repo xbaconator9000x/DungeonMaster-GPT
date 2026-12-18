@@ -61,6 +61,7 @@ try{
  await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
  await p2.locator('#map-tokens').getByText('Scrap Sentinel',{exact:false}).waitFor();
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
+ assert((await dodge.boundingBox()).y+44<=740,'player’s primary action fits the phone viewport');
  await dodge.focus();
  await p2.waitForTimeout(800);
  assert(await dodge.evaluate(elem=>elem===document.activeElement));

@@ -20,12 +20,7 @@
 <p id="scene"></p>
 <p id="turn" aria-live="polite"></p>
 <div class="table-layout">
-<section aria-labelledby="map-title">
-<h3 id="map-title">Scene map</h3>
-<p id="map-scope"></p><div id="grid" hidden></div><ol id="map-tokens" aria-label="Visible token positions"></ol>
-<details id="board" hidden><summary>Token position</summary><p id="position"></p></details>
-</section>
-<section aria-labelledby="action-title">
+<section id="action-panel" aria-labelledby="action-title">
 <h3 id="action-title" tabindex="-1">Turn controls</h3>
 <p id="economy"></p>
 <form id="encounter" hidden>
@@ -34,6 +29,11 @@
 <button>Start encounter</button>
 </form>
 <div id="controls"></div>
+</section>
+<section id="map-panel" aria-labelledby="map-title">
+<h3 id="map-title">Scene map</h3>
+<p id="map-scope"></p><div id="grid" hidden></div><ol id="map-tokens" aria-label="Visible token positions"></ol>
+<details id="board" hidden><summary>Token position</summary><p id="position"></p></details>
 </section>
 </div>
 <p id="revision"></p>
