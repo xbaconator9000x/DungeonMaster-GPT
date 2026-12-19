@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { chromium } from 'playwright';
+import { engine } from '../engine.mjs';
+import { createLocalHumanTable } from './local-table.mjs';
+import { prepareParty } from './prepare-party.mjs';
+import { create } from './reviewed-pc-test-fixture.mjs';
+import { createEncounterEditor } from './author-encounter.mjs';
+
+const quarry=process.argv.includes('--quarry');
+const custom=process.argv.includes("--custom");
+const authored=process.argv.includes('--author');
+const mixed=process.argv.includes('--mixed');
+assert(!mixed||authored,'Use --mixed with --author');
+const expectedRough=authored?[{x:4,y:4}]:[];
+const expectedWalls=mixed?[{x:5,y:5},{x:8,y:6}]:[];
+assert(!authored||custom,'Use --author with --custom');
+let form=new URL('./examples/glasshouse.json',import.meta.url),labels,opponent,destination,returned;
+
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
+const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
+const key=()=>randomBytes(32).toString('hex');
+const gmToken=key(),one=key(),two=key(),seats=[{actor:'pc',token:one},{actor:'pc-two',token:two}];
+const received=[],errors=[];
+let browser,table,url;
+async function restart(){
+ table=createLocalHumanTable({path,gmToken,seats,e:engine(()=>0.99,{localPlayerSeats:true})});
+ table.listen();await once(table.server,'listening');url='http://127.0.0.1:'+table.server.address().port;
+ browser=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM||undefined});
+}
+async function close(){
+ await browser?.close();browser=null;
+ if(table){table.server.close();await once(table.server,'close');table=null;}
+}
+async function joinSeat(token,player,name){
+ const page=await browser.newPage(player?{viewport:{width:360,height:740},isMobile:true,hasTouch:true}:{});
+ page.on('pageerror',e=>errors.push(e.message));
+ if(player)page.on('response',async r=>{if(/\/(view|act)$/.test(r.url()))await r.json().then(v=>received.push(v),()=>{});});
+ await page.goto(url);
+ await page.locator('#credential').fill(token);
+ await page.locator('#credential').press('Enter');
+ await page.getByRole('heading',{name}).waitFor();
+ return page;
+}
+const read=()=>JSON.parse(readFileSync(path,'utf8'));
+const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
+async function author(){
+ const editor=createEncounterEditor();editor.listen();await once(editor.server,'listening');
+ let b;
+ try{
+  b=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM||undefined});
+  const p=await b.newPage({acceptDownloads:true,viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.goto('http://127.0.0.1:'+editor.server.address().port+'/');
+  const button=p.getByRole('button',{name:'Download encounter JSON'});
+  assert(await button.isDisabled());
+  await p.getByRole('button',{name:'Fill with an example'}).press('Enter');
+  const title=p.getByRole('textbox',{name:'Adventure title'});
+  const picker=p.getByLabel('Encounter JSON file');
+  const column=p.getByLabel('Terrain square column (1–10)'),row=p.getByLabel('Terrain square row (1–8)');
+  const grid=p.getByRole('group',{name:'Opening map squares'});
+  const square=(c,r)=>grid.getByRole('button',{name:new RegExp('^Column '+c+', row '+r+', ')});
+  const kind=p.getByLabel('Terrain type'),setTool=type=>kind.selectOption(type);
+  assert.equal(await grid.getByRole('button',{includeHidden:true}).count(),80);
+  const input=Buffer.from(readFileSync(form));
+  const original=JSON.parse(input.toString('utf8'));
+  const roughDraft=Buffer.from(JSON.stringify({...original,roughSquare:{column:6,row:4}}));
+  const requests=[];p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.method()+' '+r.url());});
+  await title.fill('Keep this unsaved draft');
+  const select=buffer=>picker.setInputFiles({name:'private-encounter-fixture.json',mimeType:'application/json',buffer});
+  const apply=p.getByRole('button',{name:'Replace editor fields with this preview'});
+  const preview=p.getByRole('region',{name:'Import preview'});
+  await select(roughDraft);
+  await preview.getByText(original.title,{exact:true}).waitFor();
+  await preview.getByText(original.opponent,{exact:true}).waitFor();
+  await preview.getByText('Column 6, row 4',{exact:true}).waitFor();
+  assert.equal(await column.inputValue(),'');
+  assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  await p.getByRole('button',{name:'Discard preview'}).press('Enter');
+  assert(await preview.isHidden());
+  assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  for(const [bad,message] of [[Buffer.from('{'),/valid UTF-8 encounter JSON/],
+    [Buffer.from([0xff]),/valid UTF-8 encounter JSON/],
+    [Buffer.from(JSON.stringify({...original,hp:31})),/Invalid local encounter stat: hp/],
+    [Buffer.from(JSON.stringify({...original,unexpected:true})),/Expected exactly the fields/],
+    [Buffer.from(JSON.stringify({...original,roughSquare:{column:4,row:6}})),/must be unoccupied/],
+    [Buffer.alloc(8193),/no larger than 8 KiB/]]){
+   await select(bad);
+   await p.locator('#import-status').filter({hasText:message}).waitFor();
+   assert(await preview.isHidden());assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  }
+  await select(roughDraft);
+  await apply.waitFor();
+  await p.locator('#import-file').dispatchEvent('cancel');
+  assert(await apply.isVisible());assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await apply.press('Enter');
+  assert(await title.evaluate(el=>document.activeElement===el));
+  assert.equal(await title.inputValue(),original.title);
+  assert.equal(await column.inputValue(),'');assert.equal(await row.inputValue(),'');
+  assert(await preview.isHidden());
+  assert.equal(await square(6,4).getAttribute('aria-pressed'),'true');
+  await setTool('erase');
+  await square(6,4).press('Enter');
+  assert.equal(await square(6,4).getAttribute('aria-pressed'),'false');
+  assert.equal(await square(6,4).getAttribute('aria-label'),'Column 6, row 4, Open ground');
+  await setTool('rough');
+  await square(5,5).tap();
+  assert.equal(await column.inputValue(),'5');assert.equal(await row.inputValue(),'5');
+  await square(5,5).press('ArrowRight');
+  assert(await square(6,5).evaluate(el=>el===document.activeElement));
+  await square(6,5).press('Space');
+  assert.equal(await square(5,5).getAttribute('aria-pressed'),'true');
+  assert.equal(await square(6,5).getAttribute('aria-pressed'),'true');
+  await setTool('erase');
+  await square(6,5).press('Enter');
+  const blocked=grid.getByRole('button',{name:'Column 5, row 6, Player two start',exact:true});
+  assert.equal(await blocked.getAttribute('aria-disabled'),'true');
+  await square(5,5).press('ArrowDown');assert(await blocked.evaluate(el=>el===document.activeElement));
+  await blocked.press('Enter');assert.equal(await row.inputValue(),'5');
+  assert.equal(await square(5,5).getAttribute('aria-pressed'),'true');
+  await title.fill('The Orchard Lantern');
+  await p.getByRole('textbox',{name:'Opponent name'}).fill('Orchard Bronze Watcher');
+  const hp=p.getByRole('spinbutton',{name:'Opponent HP (1–30)'});
+  await hp.fill('31');assert(await button.isDisabled());
+  assert.match(await p.locator('#validation').innerText(),/check opponent hp/i);
+  await hp.fill('6');assert(await button.isEnabled());
+  const applyTerrain=p.getByRole('button',{name:'Apply terrain tool'});
+  await row.fill('');await applyTerrain.press('Enter');
+  assert.match(await p.locator('#rough-action').innerText(),/Enter a column/);
+  assert(await button.isEnabled(),'incomplete coordinate draft does not corrupt placed terrain');
+  await column.fill('5');await row.fill('6');await applyTerrain.press('Enter');
+  assert.match(await p.locator('#rough-action').innerText(),/must be unoccupied/);
+  assert.equal(await square(5,5).getAttribute('aria-pressed'),'true');
+  if(mixed){
+   // Legacy walls can be reopened, then the editor writes the new mixed list.
+   const wallDraft=Buffer.from(JSON.stringify({...original,title:'Legacy wall',wallSquare:{column:6,row:4}}));
+   await select(wallDraft);await preview.getByText('Solid wall',{exact:true}).waitFor();
+   await apply.press('Enter');assert.equal(await square(6,4).innerText(),'■');
+   const draft=Buffer.from(JSON.stringify({...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,terrainSquares:[
+    {column:5,row:5,kind:'rough'},{column:6,row:6,kind:'wall'},{column:9,row:7,kind:'rough'},
+   ]}));
+   await select(draft);
+   await preview.getByText('Column 6, row 6',{exact:true}).waitFor();
+   assert.equal(await preview.getByText('Difficult ground',{exact:true}).count(),2);
+   assert.equal(await square(6,4).innerText(),'■','file preview does not change placed terrain');
+   await apply.press('Enter');
+   assert.equal(await square(6,4).innerText(),'·');
+   assert.equal(await square(6,6).innerText(),'■');
+   assert.equal(await square(9,7).innerText(),'✓');
+   await setTool('wall');
+   const shape=p.getByLabel('Apply to',{exact:true});
+   await shape.selectOption('line');
+   await square(1,3).press('Enter');await square(2,4).tap();
+   assert.match(await p.locator('#rough-action').innerText(),/same row or column/);
+   await p.getByRole('button',{name:'Cancel line'}).press('Enter');
+   assert.equal(await square(1,3).innerText(),'·');
+   await square(3,6).press('Enter');await square(6,6).tap();
+   assert.match(await p.locator('#rough-action').innerText(),/crosses a starting square/);
+   assert.equal(await square(3,6).innerText(),'·');
+   await p.getByRole('button',{name:'Cancel line'}).tap();
+   await square(9,7).press('Space');await square(9,8).tap();
+   assert.equal(await square(9,7).innerText(),'■','a stroke replaces existing rough ground');
+   assert.equal(await square(9,8).innerText(),'■');
+   await p.getByRole('button',{name:'Undo terrain edit'}).press('Enter');
+   assert.equal(await square(9,7).innerText(),'✓','undo restores the previous type');
+   assert.equal(await square(9,8).innerText(),'·','undo removes the whole stroke');
+   await square(9,7).press('Enter');await square(9,8).tap();
+   await shape.selectOption('square');await setTool('erase');await square(9,8).press('Enter');
+   await setTool('wall');
+   await square(1,2).tap();await square(2,1).tap();
+   assert(await button.isDisabled());
+   assert.match(await p.locator('#validation').innerText(),/open squares connected/);
+   await setTool('erase');await square(1,2).press('Enter');await square(2,1).press('Enter');
+   assert(await button.isEnabled());
+  }
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
+  form=join(dir,'from-editor.json');await file.saveAs(form);
+  const saved=JSON.parse(readFileSync(form,'utf8'));
+  assert.equal(saved.title,'The Orchard Lantern');assert.equal(saved.opponent,'Orchard Bronze Watcher');
+  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,terrainSquares:[
+   {column:5,row:5,kind:'rough'},...(mixed?[{column:6,row:6,kind:'wall'},{column:9,row:7,kind:'wall'}]:[]),
+  ]});
+  assert.deepEqual(JSON.parse(readFileSync(new URL('./examples/glasshouse.json',import.meta.url),'utf8')),original);
+  assert.deepEqual(requests,[],'choosing, previewing and exporting a file makes no HTTP requests');
+ }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
+}
+try{
+ if(authored)await author();
+ labels=custom?JSON.parse(readFileSync(form,'utf8')):null;
+ opponent=labels?.opponent??(quarry?'Slate Construct':'Scrap Sentinel');
+ destination=labels?.returnSite??(quarry?'Quarry Office':'Warden’s Shelter');
+ returned=labels?.outcome??(quarry?'Bell returned':'Lantern returned');
+ create(first,'Rowan','fighter');create(second,'Briar','rogue');
+ const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
+ assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
+ assert.deepEqual(state.map.difficult,expectedRough);
+ assert.deepEqual(state.maps.waypost.difficult,state.map.difficult);
+ assert.deepEqual(state.maps.warden.difficult,[]);
+ assert.deepEqual(state.maps.waypost.walls,expectedWalls);
+ assert.deepEqual(state.maps.warden.walls,[]);
+ if(custom){assert.equal(state.actors.sentinel.hp,labels.hp);assert.equal(state.actors.sentinel.ac,labels.ac);}
+ state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
+ state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
+ writeFileSync(path,JSON.stringify(state));
+ await restart();
+ let [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ for(const [p,own,other] of [[p1,'Rowan','Briar'],[p2,'Briar','Rowan']]){
+  const markers=p.locator('#map-tokens');
+  await markers.getByText(own+' (you)',{exact:false}).waitFor();
+  assert(!(await markers.innerText()).includes(other));
+  assert(!(await markers.innerText()).includes(opponent));
+  assert.equal(await markers.locator('li').count(),1);
+  assert(await p.locator('#seat').evaluate(elem=>elem===document.activeElement));
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ }
+ await gm.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
+ for(const id of ['pc','pc-two','sentinel'])await gm.locator('#participants input[value="'+id+'"]').check();
+ await click(gm,'Start encounter');
+ await p2.getByText('Round 1 · Your turn',{exact:true}).waitFor();
+ const act=async(token,body)=>fetch(url+'/act',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const hidden=read();
+ for(const p of [p1,p2]){
+  assert.equal(await p.locator('#map-tokens li').count(),1);
+  assert.equal(await p.locator('#table-notice').innerText(),'');
+  assert.equal(await p.getByRole('button',{name:'Reveal '+opponent+' to players'}).count(),0);
+ }
+ const reveal={type:'reveal-sentinel',id:'revealer-check',expectedRevision:hidden.revision};
+ assert.equal((await act(two,reveal)).status,403);
+ assert.equal((await act(gmToken,{...reveal,expectedRevision:hidden.revision-1})).status,409);
+ assert.equal(read().revision,hidden.revision);
+ await gm.getByRole('button',{name:'Reveal '+opponent+' to players',exact:true}).press('Enter');
+ for(const p of [p1,p2]){
+  await p.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
+  await p.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
+ }
+ const shared=read();assert.equal(shared.revision,hidden.revision+1);
+ assert.deepEqual(shared.combat,hidden.combat);
+ assert.equal((await act(gmToken,{...reveal,expectedRevision:shared.revision})).status,409);
+ assert.equal(read().revision,shared.revision);
+ await p2.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
+ const current=read(),startPos=current.actors['pc-two'].pos;
+ const request={id:'browser-move-check',type:'step',actor:'pc-two',direction:'west',expectedRevision:current.revision};
+ assert(await p2.getByRole('button',{name:'Move west',exact:true}).isHidden(),'occupied square unavailable');
+ assert(await p1.getByRole('button',{name:/^Move /}).count()===0,'waiting seat has no movement controls');
+ assert.equal((await act(two,request)).status,409);
+ assert.equal((await act(one,{...request,actor:'pc',direction:'south'})).status,409);
+ assert.equal(read().revision,current.revision);
+ if(mixed){
+  assert(await p2.getByRole('button',{name:'Move east',exact:true}).isHidden(),'solid wall blocks east');
+  assert.equal((await act(two,{...request,direction:'east'})).status,409);
+  assert.equal(read().revision,current.revision);
+ }
+ await p2.getByRole('button',{name:'Move north',exact:true}).press('Enter');
+ await p2.getByText('Action saved.',{exact:true}).waitFor();
+ const moved=read(),movedPos={x:startPos.x,y:startPos.y-1};
+ assert.deepEqual(moved.actors['pc-two'].pos,movedPos);
+ assert.equal(moved.combat.economy.move,current.combat.economy.move-(authored?10:5));
+ assert.equal(moved.combat.economy.action,current.combat.economy.action);
+ const stale=await act(two,{...request,direction:'south'});
+ assert.equal(stale.status,409);
+ assert.equal(read().revision,moved.revision);
+ await gm.locator('#map-tokens').getByText('Briar · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
+ assert(!(await p1.locator('#map-tokens').innerText()).includes('Briar'));
+ await close();await restart();
+ [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
+ await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
+ assert.deepEqual(read().maps.waypost.difficult,expectedRough);
+ assert.deepEqual(read().maps.waypost.walls,expectedWalls);
+ await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
+ assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
+ const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
+ assert((await dodge.boundingBox()).y+44<=740,'player’s primary action fits the phone viewport');
+ await dodge.focus();
+ await p2.waitForTimeout(800);
+ assert(await dodge.evaluate(elem=>elem===document.activeElement));
+ await dodge.press('Enter');
+ await p2.getByText('Action saved.',{exact:true}).waitFor();
+ assert(await p2.locator('#action-title').evaluate(elem=>elem===document.activeElement));
+ assert.match(await p2.locator('#economy').innerText(),/Action: spent/);
+ await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
+ await click(p1,'Attack '+opponent);
+ await click(gm,'Record victory');
+ await click(gm,labels?.travel??(quarry?"Return to the quarry office":"Return to the warden"));
+ await p1.locator('#scene').filter({hasText:destination}).waitFor();
+ await p2.locator('#scene').filter({hasText:destination}).waitFor();
+ await click(gm,labels?.report??(quarry?"Hand over the bell":"Hand over the lantern"));
+ await click(gm,'Save completed session');
+ await p2.locator('#scene').filter({hasText:returned+' · Session saved'}).waitFor();
+ const saved=read(),rev=saved.revision;
+ assert.equal(saved.activeMap,'warden');assert.equal(saved.actors.sentinel.hp,0);
+ for(const id of ['pc','pc-two'])assert.equal(saved.actors[id].mapId,'warden');
+ assert.notDeepEqual(saved.actors.pc.pos,saved.actors['pc-two'].pos);
+ assert.equal(saved.quests.lantern.status,'completed');
+ assert.equal(saved.events.at(-1).details.checkpoint.encounter,'victory');
+ await close();await restart();
+ [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+ for(const p of [gm,p1,p2])await p.getByText('Campaign revision '+rev,{exact:true}).waitFor();
+ for(const [p,forbidden] of [[p1,'Briar'],[p2,'Rowan']]){
+  await p.locator('#scene').filter({hasText:'Session saved'}).waitFor();
+  assert(!(await p.locator('main').innerText()).includes(forbidden));
+  assert(await p.getByRole('button',{name:'Save completed session'}).isHidden());
+  assert(!(await p.locator('#map-tokens').innerText()).includes(opponent));
+  assert.equal(await p.locator('#map-tokens li').count(),1);
+ }
+ assert(received.length>=12);
+ for(const value of received){
+  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|discovered/i);
+  for(const marker of value.board?.tokens??[]){
+   assert.deepEqual(Object.keys(marker).sort(),['kind','name','x','y']);
+   assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name===opponent);
+  }
+ }
+ assert.deepEqual(errors,[]);
+ console.log('Browser '+(custom?"Custom":quarry?"Quarry":"Waypost")+' complete: two reviewed PCs and a GM, keyboard movement and cold turn resume, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
+}finally{await close();rmSync(dir,{recursive:true,force:true});}

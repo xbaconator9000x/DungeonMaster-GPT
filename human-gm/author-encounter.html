@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft a local encounter</title>
+<style>
+ body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#202332;background:#faf9f4}
+ label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,select,button{font:inherit;padding:.4rem}
+ input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
+ dd{margin-bottom:.4rem;overflow-wrap:anywhere} code{overflow-wrap:anywhere}
+ .square-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-width:29rem}
+ .square-grid>div{display:contents}
+ .square-grid button{box-sizing:border-box;width:100%;height:2rem;margin:0;padding:0;border:1px solid #87908f;border-radius:3px;background:#fffdf7;color:#202332}
+ .square-grid button[aria-disabled=true]{background:#dedfd9}
+ .square-grid button[data-line-start=true]{box-shadow:inset 0 0 0 2px #b55f15}
+ .square-grid button[aria-pressed=true]{background:#173e55;color:#fff}
+ #rough-field{min-inline-size:0} #rough-selection{margin:.35rem 0}
+ button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
+</style>
+<main>
+ <h1>Draft a local encounter</h1>
+ <p>Write one fight, then a return scene. The map layout is fixed, but you can mark difficult and blocked squares in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <button id="example" type="button">Fill with an example</button>
+ <section aria-labelledby="import-heading">
+  <h2 id="import-heading">Open an existing encounter</h2>
+  <p>Preview an encounter JSON file (up to 8 KiB) before replacing any fields. The file stays in this browser.</p>
+  <label for="import-file">Encounter JSON file</label>
+  <input id="import-file" type="file" accept=".json,application/json" aria-describedby="import-status">
+  <p id="import-status" role="status"></p>
+  <section id="import-review" aria-labelledby="preview-heading" hidden>
+   <h3 id="preview-heading">Import preview</h3>
+   <dl id="import-preview"></dl>
+   <button id="import-apply" type="button">Replace editor fields with this preview</button>
+   <button id="import-cancel" type="button">Discard preview</button>
+  </section>
+ </section>
+ <form id="editor" novalidate>
+  <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
+  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Opening terrain (optional)</legend>
+   <p id="rough-help">Choose a tool, then activate a square to paint or erase it. You can also enter coordinates and select Apply terrain tool. Up to 16 squares. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to apply.</p>
+   <label for="terrain-kind">Terrain type</label>
+   <select id="terrain-kind"><option value="rough">Difficult ground</option><option value="wall">Solid wall</option><option value="erase">Erase terrain</option></select>
+   <label for="terrain-shape">Apply to</label>
+   <select id="terrain-shape"><option value="square">One square</option><option value="line">Straight row or column</option></select>
+   <p id="line-help">For a row or column, choose its first and last squares. The whole line is applied at once.</p>
+   <button id="cancel-line" type="button" disabled>Cancel line</button>
+   <button id="undo-terrain" type="button" disabled>Undo terrain edit</button>
+   <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
+   <p id="rough-selection" role="status">No terrain placed.</p>
+
+   <label for="rough-column">Terrain square column (1–10)</label>
+   <input id="rough-column" type="number" min="1" max="10" step="1">
+   <label for="rough-row">Terrain square row (1–8)</label>
+   <input id="rough-row" type="number" min="1" max="8" step="1">
+   <button id="rough-apply" type="button">Apply terrain tool</button>
+   <p id="rough-action" role="status"></p>
+  </fieldset>
+  <fieldset id="closing"><legend>Return and ending</legend></fieldset>
+  <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>
+  <button id="download" type="submit" disabled>Download encounter JSON</button>
+ </form>
+ <h2>Start the table</h2>
+ <p>Stop this editor after downloading. With two separately reviewed character saves, run <code>node human-gm/prepare-party.mjs NEW_TABLE FIRST_SAVE SECOND_SAVE --encounter FILE</code>, replacing the placeholders with your private file paths. Use the documented local table launch steps and give each player only their own seat credential.</p>
+</main>
+<script type="module" src="/editor.mjs"></script>
+</html>
