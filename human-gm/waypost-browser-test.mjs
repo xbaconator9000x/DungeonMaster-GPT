@@ -97,16 +97,6 @@ async function author(){
   await apply.waitFor();
   await p.locator('#import-file').dispatchEvent('cancel');
   assert(await apply.isVisible());assert.equal(await title.inputValue(),'Keep this unsaved draft');
-  const edgeAdd=p.getByRole('button',{name:'Add wall between squares'});
-  const edgeColumn=p.getByLabel('Wall column'),edgeRow=p.getByLabel('Wall row');
-  const walls=p.getByRole('list',{name:'Walls between squares'});
-  await edgeColumn.selectOption('10');await edgeAdd.press('Enter');
-  assert.match(await p.locator('#edge-status').innerText(),/outside of the map/);
-  await edgeColumn.selectOption('5');await edgeRow.selectOption('6');await edgeAdd.tap();
-  const remove=walls.getByRole('button',{name:/Remove wall at Column 5, row 6/});
-  await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
-  await edgeAdd.press('Enter');await edgeAdd.press('Enter');
-  assert.match(await p.locator('#edge-status').innerText(),/already placed/);
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await apply.press('Enter');
   assert(await title.evaluate(el=>document.activeElement===el));
@@ -242,6 +232,16 @@ async function author(){
    await paintOnly.check();await wayApply.press('Enter');
   }
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  const edgeAdd=p.getByRole('button',{name:'Add wall between squares'});
+  const edgeColumn=p.getByLabel('Wall column'),edgeRow=p.getByLabel('Wall row');
+  const walls=p.getByRole('list',{name:'Walls between squares'});
+  await edgeColumn.selectOption('10');await edgeAdd.press('Enter');
+  assert.match(await p.locator('#edge-status').innerText(),/outside of the map/);
+  await edgeColumn.selectOption('5');await edgeRow.selectOption('6');await edgeAdd.tap();
+  const remove=walls.getByRole('button',{name:/Remove wall at Column 5, row 6/});
+  await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
+  await edgeAdd.press('Enter');await edgeAdd.press('Enter');
+  assert.match(await p.locator('#edge-status').innerText(),/already placed/);
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
   const saved=JSON.parse(readFileSync(form,'utf8'));
