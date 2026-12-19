@@ -3,11 +3,15 @@
 Standalone, two-dimensional map editor in DungeonMaster-GPT. No account, API, campaign state or third-party art. Serve this directory over HTTP locally for development or HTTPS for deployment. Open `index.html` directly to use the editor without a server; service-worker caching needs HTTP(S).
 
 - **Terrain:** ten textured surfaces; drag a one-, three- or five-square brush.
-- **Path:** drag a dirt trail, cobblestone path or boardwalk. Choose a width.
-- **Room:** drag between opposite corners. Use a square drag for a circular room, or set Rectangle; choose timber, stone or earth floors, walls and an optional entrance.
-- **Assets:** 30 original overhead trees, terrain objects, props and modular building pieces. Tap to place. The Select tool moves, rotates, rescales or deletes placed art.
-- **Settings:** 6–80 squares per axis; daylight, dusk, moonlight and fog; adjustable tone; grid preview, zoom, and pan.
+- **Path:** drag a dirt trail, cobblestone path or boardwalk. Choose a width. Turn **Snap** on to draw connected, square-cornered path tiles instead of freehand paths.
+- **Room:** drag between opposite corners. Use a square drag for a circular room, or set Rectangle; choose timber, stone or earth floors, and fully enclosed walls. Place a Door from Assets near a wall to make a doorway. Removing the door restores the wall. Older files keep any saved entrance.
+- **Assets:** 30 starter props plus 356 original variants in 13 packs. Browse by pack, or search by item, family or material. Tap to place. The Select tool moves, rotates, rescales or deletes placed art. With **Snap** on, props land at tile centres; doors align to walls.
+- **Settings:** 6–80 squares per axis; daylight, dusk, moonlight and fog; adjustable tone; grid preview, pinch zoom, and pan. Use two fingers to zoom without editing the map.
 - **Saving:** edits are stored locally on this device, not in your account. Export editable JSON to move a map between devices or keep a backup. Resize can crop outer content; undo restores it. Load The Willow Ford from Import & export to try a complete example.
+
+## Asset suites
+
+See the [complete catalogue with counts and variants](ASSET_CATALOG.md). Pack artwork is drawn locally from original canvas code, with no image downloads. The app includes all listed variants. You can mix assets across packs on the same map. Doors and gates are separate pieces; trap art does not implement game mechanics.
 
 ## D&D Beyond Maps
 

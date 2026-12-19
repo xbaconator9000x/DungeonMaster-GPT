@@ -10,12 +10,12 @@ const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAY
 const root=dirname(fileURLToPath(import.meta.url));const types={html:'text/html',js:'text/javascript',css:'text/css'};
 const server=createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.split('/').at(-1)||'index.html';
- if(!['index.html','style.css','editor.js','art.js','sw.js'].includes(name)){res.writeHead(404).end();return;}
+ if(!['index.html','style.css','editor.js','art.js','sw.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',types[name.split('.').at(-1)]);res.end(await readFile(join(root,name)));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const executablePath=process.env.CHROMIUM_EXECUTABLE,args=['--no-sandbox','--disable-dev-shm-usage'];
-if(executablePath==='/tmp/chromium')args.push('--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--single-process');
+if(process.env.WAYMARK_SWIFTSHADER==='1'||executablePath==='/tmp/chromium')args.push('--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--single-process');
 let browser=await chromium.launch({headless:true,executablePath,args});
 const context=await browser.newContext({viewport:{width:1150,height:820},acceptDownloads:true}),page=await context.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -33,9 +33,28 @@ try{
  assert.deepEqual((await saveState()).tiles.slice(25,32),Array(7).fill('water'));
  await pick('path');await drag(await locate(2.5,2.5),await locate(9.5,5.5));assert.ok((await saveState()).paths[0].points.length>=8);
  await pick('room');await drag(await locate(3.5,6.5),await locate(7.5,9.5));
- assert.deepEqual((await saveState()).rooms[0],{x:3,y:6,w:5,h:4,shape:'rect',floor:'plank',wall:'stone',entrance:true});
+ assert.deepEqual((await saveState()).rooms[0],{x:3,y:6,w:5,h:4,shape:'rect',floor:'plank',wall:'stone',entrance:false});
  await page.locator('#roomShape').selectOption('oval');await drag(await locate(13.5,5.5),await locate(17.5,9.5));
  assert.equal((await saveState()).rooms[1].shape,'oval');
+ // Add a tile path by moving diagonally with only one pointermove.
+ await page.locator('#snapGrid').check();await pick('path');
+ await drag(await locate(2.7,3.1),await locate(8.1,4.81),1);
+ const tiled=(await saveState()).paths[1];assert.equal(tiled.tiled,true);
+ assert.deepEqual(tiled.points[0],[2.5,3.5]);assert.deepEqual(tiled.points.at(-1),[8.5,4.5]);
+ assert.ok(tiled.points.slice(1).every(([x,y],i)=>Math.abs(x-tiled.points[i][0])+Math.abs(y-tiled.points[i][1])===1));
+ await pick('asset');await page.locator('[data-asset=oak]').click();
+ let snapped=await locate(12.26,3.18);await page.mouse.click(snapped.x,snapped.y);
+ assert.deepEqual([(await saveState()).assets[0].x,(await saveState()).assets[0].y],[12.5,3.5]);await page.locator('#undo').click();
+ const roomPixels=async()=>await page.locator('#map').evaluate(c=>{const q=c.getContext('2d');return Array.from(q.getImageData(Math.round(c.width*5.5/24)-2,Math.round(c.height*9.88/16)-2,5,5).data);});
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ const solid=await roomPixels();assert.ok(solid.length===100&&solid.every((v,i)=>i%4!==3||v===255));
+ await page.locator('[data-asset=door]').click();let door=await locate(5.42,9.91);await page.mouse.click(door.x,door.y);
+ const mounted=(await saveState()).assets[0];assert.equal(mounted.type,'door');assert.equal(mounted.x,5.5);assert.equal(mounted.y,9.88);assert.equal(mounted.rotation,0);
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ assert.notDeepEqual(await roomPixels(),solid);
+ await page.locator('#undo').click();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ assert.deepEqual(await roomPixels(),solid);
+ await page.locator('#snapGrid').uncheck();
  await pick('asset');await page.locator('[data-asset=oak]').click();let p=await locate(12.5,11.5);await page.mouse.click(p.x,p.y);
  await pick('select');await drag(p,await locate(11.5,10.5));assert.ok(Math.abs((await saveState()).assets[0].x-11.5)<.1);
  await page.locator('#selectedRotate').selectOption('90');await page.locator('#selectedScale').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('change'));});
@@ -45,7 +64,7 @@ try{
  await page.locator('#settings button').click();assert.deepEqual([(await saveState()).width,(await saveState()).height,(await saveState()).lighting],[30,20,'night']);
  const [image,gridless]=await exported('#png');assert.match(image.suggestedFilename(),/\.png$/);assert.equal(gridless.subarray(1,4).toString(),'PNG');assert.equal(gridless.readUInt32BE(16),1920);assert.equal(gridless.readUInt32BE(20),1280);
  await page.locator('#fileTools summary').click();await page.locator('#exportGrid').check();const [,withGrid]=await exported('#png');assert.notDeepEqual(gridless,withGrid);
- const [,saved]=await exported('#save');assert.equal(JSON.parse(saved).rooms.length,2);
+ const [,saved]=await exported('#save');assert.equal(JSON.parse(saved).rooms.length,2);assert.deepEqual(JSON.parse(saved).paths[1],tiled);
  await page.reload();assert.equal((await saveState()).title,'Woodland crossing');assert.equal((await saveState()).assets[0].rotation,90);
  await page.locator('#fileTools summary').click();await page.locator('#sample').click();assert.equal((await saveState()).title,'The Willow Ford');
  if(process.env.QA_ARTIFACTS){const out=process.env.QA_ARTIFACTS;await mkdir(out,{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:join(out,'waymark-desktop.png')});const [sample]=await exported('#png');await sample.saveAs(join(out,'willow-ford.png'));}
@@ -64,7 +83,43 @@ try{
  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).rooms[0].w),6);
  assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
- if(process.env.QA_ARTIFACTS){await phone.locator('#sample').click();await phone.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('22 × 15'));await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo(0,0);resolve();}))));await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-mobile.png')});}
+ // The first finger starts a room gesture; adding a second cancels it and
+ // changes only the viewport. The remaining finger cannot paint after it.
+ const view=await phone.locator('#map').boundingBox();
+ const [mx,my]=[view.x+view.width*.55,view.y+view.height*.52];
+ const before=await phone.evaluate(()=>localStorage.getItem('waymark-map-v1'));
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:mx-30,y:my}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:mx-31,y:my+3}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:mx-31,y:my+3},{id:2,x:mx+30,y:my-3}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:mx-68,y:my},{id:2,x:mx+68,y:my}]});
+ await phone.waitForFunction(()=>document.querySelector('#zoom').value==='pinch');
+ const after=await phone.locator('#map').boundingBox();assert.ok(after.width>view.width*2);
+ const anchorX=after.x+(mx-.5-view.x)/view.width*after.width,anchorY=after.y+(my-view.y)/view.height*after.height;
+ assert.ok(Math.abs(anchorX-mx)<2&&Math.abs(anchorY-my)<2,JSON.stringify({anchorX,anchorY,mx,my}));
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{id:1,x:mx-68,y:my}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:mx-49,y:my+15}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ assert.equal(await phone.evaluate(()=>localStorage.getItem('waymark-map-v1')),before);
+ // The next single-finger gesture still edits normally.
+ await phone.locator('#zoom').selectOption('fit');const b2=await phone.locator('#map').boundingBox();
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:3,x:b2.x+50,y:b2.y+70}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:3,x:b2.x+90,y:b2.y+90}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).rooms.length),2);
+ // Terrain mutates its in-memory layer on pointerdown. Pinch must roll it
+ // back, not simply avoid saving; a later edit would otherwise save it.
+ await phone.locator('[data-tool=terrain]').click();await phone.locator('[data-terrain=water]').click();await phone.evaluate(()=>scrollTo(0,0));
+ const b3=await phone.locator('#map').boundingBox(),touchAt=(id,x,y)=>({id,x:b3.x+x,y:b3.y+y});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchAt(1,90,50)]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchAt(1,90,50),touchAt(2,130,60)]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touchAt(1,80,45),touchAt(2,140,65)]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await phone.locator('#zoom').selectOption('fit');
+ const b4=await phone.locator('#map').boundingBox();await phone.touchscreen.tap(b4.x+200,b4.y+100);
+ assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).tiles.filter(t=>t==='water').length),1);
+
+
+ if(process.env.QA_ARTIFACTS){await phone.locator('#fileTools summary').click();await phone.locator('#sample').click();await phone.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('22 × 15'));await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo(0,0);resolve();}))));await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-mobile.png')});}
  assert.deepEqual(errors,[]);
- console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, and touch drawing.');
+ console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, and touch pinch without ghost edits.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

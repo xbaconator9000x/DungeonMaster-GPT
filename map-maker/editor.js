@@ -12,13 +12,13 @@ function sample(){
  }
  m.paths=[{material:'dirt',width:1,points:[[0,10.4],[3.4,10],[6.6,8.6],[9.1,8.5],[13.2,8.5],[15.8,8.8],[18.7,11.7],[22,12]]},
   {material:'dirt',width:.55,points:[[17,9.5],[17,7],[17.1,6.2]]}];
- m.rooms=[{x:14,y:2,w:6,h:4,shape:'rect',floor:'plank',wall:'stone',entrance:true},
- {x:3,y:3,w:4,h:4,shape:'oval',floor:'pave',wall:'stone',entrance:true}];
+ m.rooms=[{x:14,y:2,w:6,h:4,shape:'rect',floor:'plank',wall:'stone',entrance:false},
+ {x:3,y:3,w:4,h:4,shape:'oval',floor:'pave',wall:'stone',entrance:false}];
  const entries=[
   ['oak',1.2,1.9,1.9],['pine',2.1,4.1,1.65],['oak',6.9,1.4,1.7],['pine',3.6,1.2,1.5],['willow',7.7,4.5,2.1],['rock',7.9,6.7,.95],
   ['rocks',1.6,6.6,1.6],['bush',3.3,7.9,1.2],['flowers',5.3,7.4,1.1],['log',1.8,12.3,1.6,90],['oak',3.4,13.9,2.1],['pine',5.3,12.6,1.6],
   ['campfire',5.1,4.8,1],['bench',4.3,5.5,.85,90],['reeds',9.2,4.8,1.15],['reeds',13.8,7,1.2],['bridge',12.9,8.5,3.65,90],
-  ['barrel',14.7,3.1,.95],['table',16.9,4.1,1.4],['bench',17,3,.9],['books',18.6,2.6,1,90],['bed',18.7,4.6,1.0],['torch',16.2,5.6,.95],['torch',17.8,5.6,.95],
+  ['door',17.5,5.88,1],['door',5,6.88,1],['barrel',14.7,3.1,.95],['table',16.9,4.1,1.4],['bench',17,3,.9],['books',18.6,2.6,1,90],['bed',18.7,4.6,1.0],['torch',16.2,5.6,.95],['torch',17.8,5.6,.95],
   ['well',15.2,10.1,1.25],['fence',17.5,10.5,1.45],['fence',18.9,10.5,1.35],['bush',20.5,6.9,1.2],['pine',20.6,3.2,1.5],['oak',20.8,9,1.5],['willow',14.1,13.6,2],['tent',18.8,13.2,1.25],
  ];
  m.assets=entries.map(([type,x,y,scale,rotation=0])=>({type,x,y,scale,rotation}));return m;
@@ -31,15 +31,27 @@ function valid(m){
  if(m?.version!==1||typeof m.title!=='string'||!m.title.trim()||m.title.length>70||!integer(m.width,6,80)||!integer(m.height,6,80)||!lighting.includes(m.lighting)||!integer(m.tone,0,100))throw Error('Invalid map settings.');
  const lists=['tiles','paths','rooms','assets'];if(lists.some(k=>!Array.isArray(m[k]))||m.tiles.length!==m.width*m.height||m.tiles.some(k=>!Object.hasOwn(terrain,k))||['paths','rooms','assets'].some(k=>m[k].length>max[k]))throw Error('This file has too many elements or contains invalid terrain.');
  const point=p=>Array.isArray(p)&&p.length===2&&finite(p[0],0,m.width)&&finite(p[1],0,m.height);
- if(m.paths.some(p=>!p||!pathMaterials.includes(p.material)||![.55,1,2,3].includes(p.width)||!Array.isArray(p.points)||!p.points.length||p.points.length>max.points||p.points.some(x=>!point(x))))throw Error('Invalid path data.');
+ if(m.paths.some(p=>!p||!pathMaterials.includes(p.material)||![.55,1,2,3].includes(p.width)||!Array.isArray(p.points)||!p.points.length||p.points.length>max.points||p.points.some(x=>!point(x))||p.tiled!==undefined&&(typeof p.tiled!=='boolean'||p.tiled&&(p.points.some(([x,y])=>x%1!==.5||y%1!==.5||x>=m.width||y>=m.height)||p.points.some(([x,y],i)=>i&&Math.abs(x-p.points[i-1][0])+Math.abs(y-p.points[i-1][1])!==1)))))throw Error('Invalid path data.');
  if(m.rooms.some(r=>!r||!['rect','oval'].includes(r.shape)||!pathMaterials.includes(r.floor)||!['wood','stone'].includes(r.wall)||typeof r.entrance!=='boolean'||!integer(r.x,0,m.width-1)||!integer(r.y,0,m.height-1)||!integer(r.w,1,m.width-r.x)||!integer(r.h,1,m.height-r.y)))throw Error('Invalid room data.');
  if(m.assets.some(a=>!a||!Object.hasOwn(assets,a.type)||!point([a.x,a.y])||a.x>=m.width||a.y>=m.height||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
  return m;
 }
-let map=fresh(),tool='terrain',terrainType='grass',assetType='oak',past=[],future=[],pending=null,selection=-1,gesture=null,cellPixels=40,cssCell=40,keyboard=[.5,.5],keyboardStart=null,frame=0;
+let map=fresh(),tool='terrain',terrainType='grass',assetType='oak',past=[],future=[],pending=null,selection=-1,gesture=null,cellPixels=40,cssCell=40,keyboard=[.5,.5],keyboardStart=null,frame=0,customZoom=0,pinch=null;
+const touches=new Map();
 function say(message){$('status').textContent=message;}
 try{const saved=localStorage.getItem(storageKey);if(saved)map=valid(JSON.parse(saved));}catch{say('The previous local save could not be opened. Started with a blank map.');}
 const selectVal=(id,v)=>{$(id).value=v;};
+try{$('snapGrid').checked=localStorage.getItem(storageKey+'-snap')==='1';}catch{}
+function snapOn(){return $('snapGrid').checked;}
+function isDoor(type){return type==='door'||assets[type]?.doorway===true;}
+function pathTiles(p){
+ const set=new Set(),wide=Math.max(1,Math.round(p.width)),offset=Math.floor(wide/2);
+ for(const [x,y] of p.points)for(let j=0;j<wide;j++)for(let i=0;i<wide;i++){
+  const u=Math.floor(x)+i-offset,v=Math.floor(y)+j-offset;
+  if(u>=0&&v>=0&&u<map.width&&v<map.height)set.add(v*map.width+u);
+ }
+ return set;
+}
 function readSettings(){for(const [id,key] of [['title','title'],['columns','width'],['rows','height'],['lighting','lighting'],['tone','tone']])selectVal(id,map[key]);}
 function persist(message){
  try{localStorage.setItem(storageKey,JSON.stringify(map));say(message+' · Saved on this device');}
@@ -60,6 +72,18 @@ function draw(c,s,opt={}){
  const patterns={};
  const pattern=k=>patterns[k]??=(tilePattern(c,k));
  function path(p){
+  if(p.tiled){
+   const set=pathTiles(p);
+   c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
+   c.fillStyle=pattern(p.material);c.fill();
+   c.beginPath();for(const n of set){const x=n%map.width,y=Math.floor(n/map.width);
+    if(y===0||!set.has(n-map.width)){c.moveTo(x,y);c.lineTo(x+1,y);}
+    if(y===map.height-1||!set.has(n+map.width)){c.moveTo(x,y+1);c.lineTo(x+1,y+1);}
+    if(x===0||!set.has(n-1)){c.moveTo(x,y);c.lineTo(x,y+1);}
+    if(x===map.width-1||!set.has(n+1)){c.moveTo(x+1,y);c.lineTo(x+1,y+1);}
+   }
+   c.strokeStyle='#2e2a216e';c.lineWidth=.055;c.stroke();c.restore();return;
+  }
   const [first]=p.points,last=p.points.at(-1);
   c.lineCap='round';c.lineJoin='round';
   const trace=()=>{c.beginPath();c.moveTo(...first);for(const a of p.points.slice(1))c.lineTo(...a);if(p.points.length===1)c.lineTo(first[0]+.001,first[1]);};
@@ -73,14 +97,40 @@ function draw(c,s,opt={}){
   c.save();c.shadowColor='#211c18bb';c.shadowBlur=4;c.shadowOffsetX=3;c.shadowOffsetY=5;
   c.beginPath();if(r.shape==='rect')c.rect(x+.12,y+.12,w-.24,h-.24);else c.ellipse(a,b,rx,ry,0,0,Math.PI*2);
   c.fillStyle=pattern(r.floor);c.fill();c.restore();
+  const doors=map.assets.filter(a=>isDoor(a.type));
   function boundary(){
    c.beginPath();
-   if(!r.entrance){if(r.shape==='rect')c.rect(x+.12,y+.12,w-.24,h-.24);else c.ellipse(a,b,rx,ry,0,0,Math.PI*2);return;}
+   function segments(start,end,gaps,draw){
+    let at=start;for(const [from,to] of gaps.sort((a,b)=>a[0]-b[0])){
+     if(from>at)draw(at,Math.min(end,from));at=Math.max(at,to);if(at>=end)return;
+    }
+    if(at<end)draw(at,end);
+   }
    if(r.shape==='rect'){
-    const d=Math.min(.43,w*.30);
-    c.moveTo(a+d,y+h-.12);c.lineTo(x+w-.12,y+h-.12);c.lineTo(x+w-.12,y+.12);c.lineTo(x+.12,y+.12);c.lineTo(x+.12,y+h-.12);c.lineTo(a-d,y+h-.12);
+    for(const [horizontal,fixed,lo,hi,bottom] of [[true,y+.12,x+.12,x+w-.12,false],[true,y+h-.12,x+.12,x+w-.12,true],[false,x+.12,y+.12,y+h-.12,false],[false,x+w-.12,y+.12,y+h-.12,false]]){
+     const gaps=[];
+     if(bottom&&r.entrance){const d=Math.min(.43,w*.30);gaps.push([a-d,a+d]);}
+     for(const door of doors){
+      const fixedPos=horizontal?door.y:door.x,pos=horizontal?door.x:door.y;
+      if(Math.abs(fixedPos-fixed)>.15||pos<lo+.14||pos>hi-.14||horizontal!==!(door.rotation%180))continue;
+      const d=Math.min(1.1,.42*door.scale);gaps.push([Math.max(lo,pos-d),Math.min(hi,pos+d)]);
+     }
+     segments(lo,hi,gaps,(l,u)=>{
+      c.moveTo(horizontal?l:fixed,horizontal?fixed:l);c.lineTo(horizontal?u:fixed,horizontal?fixed:u);
+     });
+    }
    }else{
-    const ang=Math.asin(Math.min(.78,.39/rx));c.ellipse(a,b,rx,ry,0,Math.PI/2+ang,Math.PI*2.5-ang);
+    const tau=Math.PI*2,gaps=[],add=(ang,d)=>{
+     const f=ang-d,t=ang+d;
+     if(f<0)gaps.push([0,t],[f+tau,tau]);else if(t>tau)gaps.push([f,tau],[0,t-tau]);else gaps.push([f,t]);
+    };
+    if(r.entrance)add(Math.PI/2,Math.asin(Math.min(.78,.39/rx)));
+    for(const door of doors){
+     const dx=(door.x-a)/rx,dy=(door.y-b)/ry,ang=(Math.atan2(dy,dx)+tau)%tau,card=Math.round(ang/(Math.PI/2))%4;
+     if(Math.abs(Math.hypot(dx,dy)-1)*Math.max(rx,ry)>.16||Math.abs(Math.sin(ang-card*Math.PI/2))>.19||(card%2===1)!==!(door.rotation%180))continue;
+     add(ang,Math.asin(Math.min(.79,.42*door.scale/(card%2?rx:ry))));
+    }
+    segments(0,tau,gaps,(l,u)=>{c.moveTo(a+Math.cos(l)*rx,b+Math.sin(l)*ry);c.ellipse(a,b,rx,ry,0,l,u);});
    }
   }
   c.lineCap='butt';c.lineJoin='round';boundary();c.lineWidth=.26;c.strokeStyle='#332e27';c.stroke();
@@ -98,7 +148,7 @@ function draw(c,s,opt={}){
  if(map.lighting==='fog')overlay('#d1d6cc',.32);
  if(tone!==0)overlay(tone<0?'#211d24':'#f6e6b8',Math.abs(tone)*.27);
  if(map.lighting==='dusk'||map.lighting==='night'){
-  for(const a of map.assets.filter(a=>['torch','campfire'].includes(a.type))){
+  for(const a of map.assets.filter(a=>['torch','campfire'].includes(a.type)||assets[a.type]?.light)){
    const g=c.createRadialGradient(a.x,a.y,0,a.x,a.y,2.1*a.scale);g.addColorStop(0,'#ffe29ab8');g.addColorStop(1,'#ffd68200');
    c.save();c.globalCompositeOperation='screen';c.fillStyle=g;c.fillRect(a.x-2.1*a.scale,a.y-2.1*a.scale,4.2*a.scale,4.2*a.scale);c.restore();
   }
@@ -116,12 +166,12 @@ function draw(c,s,opt={}){
 function queue(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw(ctx,cellPixels,{grid:$('previewGrid').checked,pending,ui:true});});}
 function size(){
  const zoom=$('zoom').value,availW=scroll.clientWidth-2*(innerWidth<=620?6:12),availH=scroll.clientHeight-2*(innerWidth<=620?6:12);
- cssCell=zoom==='fit'?Math.max(3,Math.floor(Math.min(availW/map.width,availH/map.height))):+zoom;
+ cssCell=zoom==='fit'?Math.max(3,Math.floor(Math.min(availW/map.width,availH/map.height))):zoom==='pinch'?customZoom:+zoom;
  cellPixels=Math.min(cssCell*Math.min(2,devicePixelRatio||1),Math.floor(4096/Math.max(map.width,map.height)));
  canvas.width=Math.ceil(map.width*cellPixels);canvas.height=Math.ceil(map.height*cellPixels);
  canvas.style.width=map.width*cssCell+'px';canvas.style.height=map.height*cssCell+'px';
 }
-const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path over the terrain.',room:'Drag across squares to build a room. For a round room, drag a square.',asset:'Tap to place. Set the size and rotation beforehand, or adjust them with Select.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
+const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path. Turn Snap on to lay connected orthogonal tiles.',room:'Drag across squares to build a room. For a round room, drag a square.',asset:'Tap to place. Set the size and rotation beforehand, or adjust them with Select.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
 function refresh(resize=false){
  if(resize)size();$('mapInfo').textContent=map.width+' × '+map.height+' squares';
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('help').textContent=messages[tool];
@@ -137,14 +187,32 @@ function swatches(){
   b.setAttribute('aria-pressed',String(type===terrainType));b.onclick=()=>{terrainType=type;for(const q of $('terrains').children)q.setAttribute('aria-pressed',String(q===b));};$('terrains').append(b);
  }
 }
+const thumbnailCache=new Map();
+let assetPage=0;
+function selectedAssetLabel(){const a=assets[assetType];$('assetChoice').textContent=a?'Selected: '+a.name+' · '+a.category:'';}
 function assetButtons(){
- const el=$('assets');el.replaceChildren();
- for(const [key,a] of Object.entries(assets)){
-  if($('category').value!=='All'&&$('category').value!==a.category)continue;
-  const b=document.createElement('button'),c=document.createElement('canvas');c.width=50;c.height=44;
-  const p=c.getContext('2d');p.translate(25,20);p.scale(30,30);asset(p,key);
-  b.append(c,a.name);b.dataset.asset=key;b.setAttribute('aria-pressed',String(key===assetType));b.onclick=()=>{assetType=key;for(const q of el.children)q.setAttribute('aria-pressed',String(q===b));};el.append(b);
+ const el=$('assets'),category=$('category'),search=$('assetSearch').value.trim().toLowerCase();
+ if(category.options.length===1){
+  for(const label of new Set(['Nature','Structure','Props',...window.WaymarkSuites.catalogue.map(pack=>pack.name),...Object.values(assets).map(a=>a.category)]))category.append(new Option(label,label));
  }
+ const rows=Object.entries(assets).filter(([key,a])=>(category.value==='All'||category.value===a.category)&&
+  (!search||[a.name,a.family,a.category,key].some(value=>value?.toLowerCase().includes(search))));
+ const size=30,last=Math.max(0,Math.ceil(rows.length/size)-1);assetPage=Math.max(0,Math.min(assetPage,last));el.replaceChildren();
+ for(const [key,a] of rows.slice(assetPage*size,(assetPage+1)*size)){
+  if(!thumbnailCache.has(key)){
+   const c=document.createElement('canvas');c.width=64;c.height=64;
+   const p=c.getContext('2d');p.translate(32,31);const scale=52/Math.max(1,a.radius);
+   p.scale(scale,scale);asset(p,key);thumbnailCache.set(key,c.toDataURL('image/png'));
+  }
+  const b=document.createElement('button'),img=document.createElement('img'),name=document.createElement('span');
+  b.type='button';img.src=thumbnailCache.get(key);img.alt='';img.width=42;img.height=42;
+  name.textContent=a.name;b.append(img,name);b.title=[a.category,a.family,a.name].filter(Boolean).join(' · ');
+  b.dataset.asset=key;b.setAttribute('aria-pressed',String(key===assetType));
+  b.onclick=()=>{assetType=key;for(const q of el.children)q.setAttribute('aria-pressed',String(q===b));selectedAssetLabel();};el.append(b);
+ }
+ if(!rows.length){const empty=document.createElement('p');empty.textContent='No assets found. Try another pack or search.';el.append(empty);}
+ $('assetCount').textContent=rows.length?(assetPage*size+1)+'–'+Math.min(rows.length,(assetPage+1)*size)+' of '+rows.length:'0 assets';
+ $('assetPrev').disabled=assetPage===0;$('assetNext').disabled=assetPage>=last;selectedAssetLabel();
 }
 function pointer(event){
  const r=canvas.getBoundingClientRect();return [clamp((event.clientX-r.left)/r.width*map.width,0,map.width-.001),clamp((event.clientY-r.top)/r.height*map.height,0,map.height-.001)];
@@ -160,21 +228,62 @@ function assetAt(p){
 function roomAt(p){return map.rooms.findLastIndex(r=>r.shape==='oval'?((p[0]-r.x-r.w/2)/(r.w/2))**2+((p[1]-r.y-r.h/2)/(r.h/2))**2<=1:p[0]>=r.x&&p[0]<r.x+r.w&&p[1]>=r.y&&p[1]<r.y+r.h);}
 function nearSegment(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y,t=l?clamp(((p[0]-a[0])*x+(p[1]-a[1])*y)/l,0,1):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);}
 function erase(p){
- const a=assetAt(p),r=roomAt(p),i=map.paths.findLastIndex(x=>x.points.some((h,i)=>nearSegment(p,h,x.points[i+1]||h)<x.width/2));
+ const a=assetAt(p),r=roomAt(p),i=map.paths.findLastIndex(x=>x.tiled?pathTiles(x).has(Math.floor(p[1])*map.width+Math.floor(p[0])):x.points.some((h,i)=>nearSegment(p,h,x.points[i+1]||h)<x.width/2));
  if(a>=0)map.assets.splice(a,1);else if(r>=0)map.rooms.splice(r,1);else if(i>=0)map.paths.splice(i,1);else map.tiles[Math.floor(p[1])*map.width+Math.floor(p[0])]='grass';
 }
-function addAsset(p){if(map.assets.length>=max.assets)throw Error('This map is full. Remove an asset before adding more.');
- map.assets.push({type:assetType,x:Math.round(Math.min(map.width-.1,p[0])*20)/20,y:Math.round(Math.min(map.height-.1,p[1])*20)/20,scale:+$('assetScale').value,rotation:+$('assetRotate').value});
+function mountedDoor(p){
+ let best=null;
+ for(const r of map.rooms){
+  const l=r.x+.12,t=r.y+.12,rr=r.x+r.w-.12,b=r.y+r.h-.12,mx=(l+rr)/2,my=(t+b)/2;
+  const pick=(x,y,rotation)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<.55&&(!best||d<best.d))best={x,y,rotation,d};};
+  if(r.shape==='oval'){pick(mx,t,0);pick(mx,b,0);pick(l,my,90);pick(rr,my,90);}
+  else{
+   const x=clamp(snapOn()?Math.floor(p[0])+.5:p[0],l+.20,rr-.20),y=clamp(snapOn()?Math.floor(p[1])+.5:p[1],t+.20,b-.20);
+   pick(x,t,0);pick(x,b,0);pick(l,y,90);pick(rr,y,90);
+  }
+ }
+ return best;
 }
-function startPath(p){return {material:$('pathMaterial').value,width:+$('pathWidth').value,points:[p]};}
+function assetPosition(p,type){
+ const door=isDoor(type)&&mountedDoor(p);if(door)return {x:door.x,y:door.y,rotation:door.rotation};
+ const q=snapOn()?p.map(x=>Math.floor(x)+.5):p.map(x=>Math.round(x*20)/20);
+ return {x:clamp(q[0],.05,map.width-.05),y:clamp(q[1],.05,map.height-.05)};
+}
+function addAsset(p){if(map.assets.length>=max.assets)throw Error('This map is full. Remove an asset before adding more.');
+ map.assets.push({type:assetType,scale:+$('assetScale').value,rotation:+$('assetRotate').value,...assetPosition(p,assetType)});
+}
+const centre=p=>p.map(v=>Math.floor(v)+.5);
+function startPath(p){const tiled=snapOn();return {material:$('pathMaterial').value,width:+$('pathWidth').value,tiled,points:[tiled?centre(p):p]};}
+function extendPath(path,p){
+ const arr=path.points,k=arr.at(-1);if(!path.tiled){
+  if(Math.hypot(p[0]-k[0],p[1]-k[1])>=.10&&arr.length<max.points)arr.push(p);return;
+ }
+ const [tx,ty]=centre(p),nx=Math.abs(tx-k[0]),ny=Math.abs(ty-k[1]),sx=Math.sign(tx-k[0]),sy=Math.sign(ty-k[1]);
+ let [x,y]=k,i=0,j=0;
+ while((i<nx||j<ny)&&arr.length<max.points){
+  if(i<nx&&(j>=ny||(i+.5)/nx<=(j+.5)/ny)){x+=sx;i++;}else{y+=sy;j++;}
+  arr.push([x,y]);
+ }
+}
 function makeRoom(a,b){
  const [ax,ay]=a.map(Math.floor),[bx,by]=b.map(Math.floor);
- return {x:Math.min(ax,bx),y:Math.min(ay,by),w:Math.abs(ax-bx)+1,h:Math.abs(ay-by)+1,shape:$('roomShape').value,floor:$('floor').value,wall:$('wall').value,entrance:$('entrance').checked};
+ return {x:Math.min(ax,bx),y:Math.min(ay,by),w:Math.abs(ax-bx)+1,h:Math.abs(ay-by)+1,shape:$('roomShape').value,floor:$('floor').value,wall:$('wall').value,entrance:false};
 }
 function requireSpace(key){if(map[key].length>=max[key])throw Error('Remove a '+(key==='paths'?'path':'room')+' before adding another.');}
 canvas.onpointerdown=e=>{
- if(gesture||e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);
- const p=pointer(e);gesture={id:e.pointerId,before:tool==='pan'?null:JSON.stringify(map),start:p,last:p,screen:[e.clientX,e.clientY],scroll:[scroll.scrollLeft,scroll.scrollTop]};
+ if(e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);
+ if(e.pointerType==='touch'){
+  touches.set(e.pointerId,[e.clientX,e.clientY]);
+  if(touches.size===2){
+   cancelGesture();
+   const g=touchGeometry(),r=canvas.getBoundingClientRect();
+   pinch={ids:[...touches.keys()],start:g.distance||1,zoom:cssCell,x:(g.x-r.x)/r.width,y:(g.y-r.y)/r.height};
+   return;
+  }
+  if(pinch||touches.size>1)return;
+ }
+ if(gesture)return;
+ const p=pointer(e);gesture={id:e.pointerId,before:tool==='pan'?null:JSON.stringify(map),selection,start:p,last:p,screen:[e.clientX,e.clientY],scroll:[scroll.scrollLeft,scroll.scrollTop]};
  try{
   if(tool==='terrain')paint(p);
   if(tool==='path'){requireSpace('paths');pending={type:'path',value:startPath(p)};}
@@ -190,20 +299,42 @@ function move(e){
  if(tool==='pan'){scroll.scrollLeft=gesture.scroll[0]+gesture.screen[0]-e.clientX;scroll.scrollTop=gesture.scroll[1]+gesture.screen[1]-e.clientY;return;}
  const p=pointer(e),last=gesture.last,d=Math.hypot(p[0]-last[0],p[1]-last[1]);gesture.last=p;
  if(tool==='terrain'){const steps=Math.max(1,Math.ceil(d*3));for(let i=1;i<=steps;i++)paint([last[0]+(p[0]-last[0])*i/steps,last[1]+(p[1]-last[1])*i/steps]);}
- if(tool==='path'&&pending){const arr=pending.value.points,k=arr.at(-1);if(Math.hypot(p[0]-k[0],p[1]-k[1])>=.10&&arr.length<max.points)arr.push(p);}
+ if(tool==='path'&&pending)extendPath(pending.value,p);
  if(tool==='room'&&pending)pending.value=makeRoom(gesture.start,p);
- if(tool==='select'&&gesture.offset&&d>.001){const a=map.assets[selection];a.x=clamp(p[0]+gesture.offset[0],.05,map.width-.05);a.y=clamp(p[1]+gesture.offset[1],.05,map.height-.05);}
+ if(tool==='select'&&gesture.offset&&d>.001){const a=map.assets[selection];Object.assign(a,assetPosition([p[0]+gesture.offset[0],p[1]+gesture.offset[1]],a.type));}
  queue();
 }
-canvas.onpointermove=move;
+function touchGeometry(ids=[...touches.keys()]){
+ const [a,b]=ids.map(id=>touches.get(id));if(!a||!b)return null;
+ return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,distance:Math.hypot(a[0]-b[0],a[1]-b[1])};
+}
+function cancelGesture(){
+ if(gesture?.before){map=JSON.parse(gesture.before);selection=gesture.selection;}
+ gesture=null;pending=null;refresh();
+}
+canvas.onpointermove=e=>{
+ if(touches.has(e.pointerId))touches.set(e.pointerId,[e.clientX,e.clientY]);
+ if(!pinch){move(e);return;}
+ const g=touchGeometry(pinch.ids);if(!g)return;
+ customZoom=clamp(pinch.zoom*g.distance/pinch.start,4,128);
+ const option=$('zoom').querySelector('[value=pinch]');option.disabled=false;option.textContent=Math.round(customZoom)+' px';$('zoom').value='pinch';
+ size();const r=canvas.getBoundingClientRect();
+ scroll.scrollLeft+=r.left+pinch.x*r.width-g.x;scroll.scrollTop+=r.top+pinch.y*r.height-g.y;queue();
+};
+function releaseTouch(e){
+ if(!touches.delete(e.pointerId)||!pinch)return false;
+ if(!touches.size)pinch=null;return true;
+}
 canvas.onpointerup=e=>{
+ if(releaseTouch(e))return;
  if(!gesture||gesture.id!==e.pointerId)return;move(e);const before=gesture.before;gesture=null;
  if(pending?.type==='room')map.rooms.push(pending.value);
  if(pending?.type==='path')map.paths.push(pending.value);
  pending=null;
  if(before)remember(before,tool==='room'?'Room built':tool==='path'?'Path drawn':'Map updated');
 };
-canvas.onpointercancel=e=>{if(gesture?.id===e.pointerId){if(gesture.before)map=JSON.parse(gesture.before);gesture=null;pending=null;refresh();}};
+canvas.onpointercancel=e=>{if(!releaseTouch(e)&&gesture?.id===e.pointerId)cancelGesture();};
+canvas.onlostpointercapture=e=>{if(touches.has(e.pointerId)||gesture?.id===e.pointerId)canvas.onpointercancel(e);};
 canvas.onfocus=queue;canvas.onblur=queue;
 canvas.onkeydown=e=>{
  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
@@ -216,7 +347,7 @@ canvas.onkeydown=e=>{
   if(tool==='room'||tool==='path'){
    if(!keyboardStart){keyboardStart=keyboard;say('Move the cursor to the endpoint, then press Enter. Escape cancels.');return;}
    if(tool==='room'){requireSpace('rooms');map.rooms.push(makeRoom(keyboardStart,keyboard));}
-   else{requireSpace('paths');const p=startPath(keyboardStart);p.points.push(keyboard);map.paths.push(p);}keyboardStart=null;
+   else{requireSpace('paths');const p=startPath(keyboardStart);extendPath(p,keyboard);map.paths.push(p);}keyboardStart=null;
   }
   remember(before,'Map updated');refresh();
  }catch(error){say(error.message);}
@@ -227,7 +358,8 @@ $('selectedScale').onchange=()=>changeSelection(a=>{a.scale=+$('selectedScale').
 $('selectedRotate').onchange=()=>changeSelection(a=>{a.rotation=+$('selectedRotate').value;});
 $('removeAsset').onclick=()=>changeSelection(()=>{map.assets.splice(selection,1);selection=-1;});
 $('assetScale').oninput=()=>{$('assetScaleValue').textContent=$('assetScale').value+'×';};
-$('category').onchange=assetButtons;
+$('category').onchange=$('assetSearch').oninput=()=>{assetPage=0;assetButtons();};
+$('assetPrev').onclick=()=>{assetPage--;assetButtons();};$('assetNext').onclick=()=>{assetPage++;assetButtons();};
 $('settings').onsubmit=e=>{
  e.preventDefault();const w=+$('columns').value,h=+$('rows').value,title=$('title').value.trim()||'Untitled map',before=JSON.stringify(map);
  if(!integer(w,6,80)||!integer(h,6,80)){say('Set both map dimensions between 6 and 80 squares.');return;}
@@ -235,7 +367,12 @@ $('settings').onsubmit=e=>{
  const tiles=Array(w*h).fill('grass');
  for(let i=0;i<Math.min(map.height,h);i++)for(let j=0;j<Math.min(map.width,w);j++)tiles[i*w+j]=map.tiles[i*map.width+j];
  map={...map,title,width:w,height:h,tiles,lighting:$('lighting').value,tone:+$('tone').value,
-  paths:map.paths.map(p=>({...p,points:p.points.map(([x,y])=>[Math.min(x,w),Math.min(y,h)])})).filter((p,i)=>map.paths[i].points.some(([x,y])=>x<w&&y<h)),
+  paths:map.paths.flatMap(p=>{
+   if(!p.tiled)return p.points.some(([x,y])=>x<w&&y<h)?[{...p,points:p.points.map(([x,y])=>[Math.min(x,w),Math.min(y,h)])}]:[];
+   const runs=[];let run=[];
+   for(const q of p.points){if(q[0]<w&&q[1]<h)run.push(q);else if(run.length){runs.push({...p,points:run});run=[];}}
+   if(run.length)runs.push({...p,points:run});return runs;
+  }).slice(0,max.paths),
   rooms:map.rooms.filter(r=>r.x<w&&r.y<h).map(r=>({...r,w:Math.min(r.w,w-r.x),h:Math.min(r.h,h-r.y)})),
   assets:map.assets.filter(a=>a.x<w&&a.y<h)};
  selection=-1;keyboard=[.5,.5];remember(before,'Settings applied');refresh(true);
@@ -263,6 +400,7 @@ $('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the 
 $('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();remember(before,'New map');refresh(true);}};
 $('undo').onclick=()=>restore(past,future,'Undid edit');$('redo').onclick=()=>restore(future,past,'Redid edit');
 $('zoom').onchange=()=>refresh(true);$('previewGrid').onchange=queue;
+$('snapGrid').onchange=()=>{try{localStorage.setItem(storageKey+'-snap',snapOn()?'1':'0');}catch{}say(snapOn()?'Grid snapping on · paths use connected tiles':'Grid snapping off · free placement and freehand paths');};
 for(const b of $('tools').children)b.onclick=()=>chooseTool(b.dataset.tool);
 readSettings();swatches();assetButtons();chooseTool('terrain');refresh(true);
 window.addEventListener('resize',()=>refresh(true));

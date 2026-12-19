@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
+unsigned=false
+if [[ "${1:-}" == "--unsigned" ]]; then unsigned=true; shift; fi
 web_root="${1:-$here/../map-maker}"
-apk_output="${2:-$here/build/DungeonMaster_Map_Maker_v0.1.0.apk}"
+suffix=""
+if "$unsigned"; then suffix="-unsigned"; fi
+apk_output="${2:-$here/build/Waymark-Map-Maker-v0.2.0${suffix}.apk}"
+if "$unsigned" && [[ "$apk_output" != *-unsigned.apk ]]; then
+  echo 'An unsigned build must end in -unsigned.apk.' >&2; exit 2
+fi
+if ! "$unsigned"; then
+  : "${APK_SIGN_KEYSTORE:?the original Waymark signing key is required; use --unsigned for testing packaging only}"
+  : "${APK_SIGN_STORE_PASS:?set APK_SIGN_STORE_PASS by a secure method}"
+fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 build_tools="${ANDROID_BUILD_TOOLS:-35.0.0}"
 platform="${ANDROID_PLATFORM:-35}"
@@ -64,23 +75,17 @@ mapfile -t classes < <(find "$work/classes" -name '*.class' -print)
 "$tools/d8" --lib "$android" --min-api 26 --output "$work/dex" "${classes[@]}"
 (cd "$work/dex" && zip -q -j "$work/base.apk" classes.dex)
 "$tools/zipalign" -f -P 16 4 "$work/base.apk" "$work/aligned.apk"
-store="${APK_SIGN_KEYSTORE:-${HOME}/.android/dm-map-maker-preview.jks}"
-alias="${APK_SIGN_ALIAS:-mapmaker-preview}"
-if [[ -z "${APK_SIGN_KEYSTORE:-}" ]]; then
-  mkdir -p "$(dirname "$store")"
-  if [[ ! -f "$store" ]]; then
-    (umask 077 && keytool -genkeypair -noprompt -storetype JKS -keystore "$store" -alias "$alias" \
-      -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-      -dname 'CN=DungeonMaster Map Maker Preview')
-  fi
-  export APK_SIGN_STORE_PASS=android APK_SIGN_KEY_PASS=android
-else
-  : "${APK_SIGN_STORE_PASS:?set APK_SIGN_STORE_PASS to sign with APK_SIGN_KEYSTORE}"
-  export APK_SIGN_KEY_PASS="${APK_SIGN_KEY_PASS:-$APK_SIGN_STORE_PASS}"
-fi
 mkdir -p -- "$(dirname "$apk_output")"
-"$tools/apksigner" sign --ks "$store" --ks-key-alias "$alias" --ks-pass env:APK_SIGN_STORE_PASS \
+if "$unsigned"; then
+  "$here/verify-apk.sh" --unsigned "$work/aligned.apk" "$web_root"
+  cp -- "$work/aligned.apk" "$apk_output"
+  echo "Wrote unsigned package for QA only (not installable): $apk_output"
+  exit 0
+fi
+alias="${APK_SIGN_ALIAS:-mapmaker-preview}"
+export APK_SIGN_KEY_PASS="${APK_SIGN_KEY_PASS:-$APK_SIGN_STORE_PASS}"
+"$tools/apksigner" sign --ks "$APK_SIGN_KEYSTORE" --ks-key-alias "$alias" --ks-pass env:APK_SIGN_STORE_PASS \
   --key-pass env:APK_SIGN_KEY_PASS --v4-signing-enabled false --out "$work/signed.apk" "$work/aligned.apk"
-"$tools/apksigner" verify --min-sdk-version 26 --print-certs "$work/signed.apk"
+"$here/verify-apk.sh" "$work/signed.apk" "$web_root"
 cp -- "$work/signed.apk" "$apk_output"
 echo "Wrote $apk_output"

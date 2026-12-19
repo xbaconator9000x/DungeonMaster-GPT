@@ -1,20 +1,25 @@
-# Map Maker for Android
+# Waymark for Android
 
-Offline Android wrapper for the DungeonMaster-GPT Map Maker. It bundles the same web editor and original art as the web build. The app requests no internet or broad storage permissions. Use Android's file picker to open a map JSON or save a map PNG / editable JSON. The local autosave is separate from browser storage and is removed with the app; export a JSON backup before uninstalling. Imports and exports do not connect to D&D Beyond.
+The Android shell uses the same Waymark editor and art as the web app, with no internet or broad storage permissions. The system file picker opens an editable map JSON and saves either a PNG or JSON. Android keeps its autosave separate from browser storage. Back up your map to an editable JSON before uninstalling.
 
-## Build and install
+## Build
 
-Requires a JDK (17+), Python 3, zip, the Android SDK Platform 35, and Build Tools 35.0.0. The APK runs on Android 8.0 or newer. From the repository root:
+Requires a JDK (17+), Python 3, zip, Android SDK Platform 35 and Build Tools 35.0.0. Android 8.0 or newer is required, with Android System WebView up to date.
+
+From the repository root, to check assembly and bundled assets without a signing key:
 
 ```sh
 export ANDROID_SDK_ROOT=/path/to/android-sdk
-./map-maker-android/build.sh
-./map-maker-android/verify-apk.sh map-maker-android/build/DungeonMaster_Map_Maker_v0.1.0.apk
-adb install -r map-maker-android/build/DungeonMaster_Map_Maker_v0.1.0.apk
+./map-maker-android/build.sh --unsigned
 ```
 
-The script defaults to a **preview** signing key in `~/.android/dm-map-maker-preview.jks`, not a production signing identity. Keep the same key to update a prior sideload. For release signing provide `APK_SIGN_KEYSTORE`, `APK_SIGN_ALIAS`, `APK_SIGN_STORE_PASS` and, if different, `APK_SIGN_KEY_PASS`. Keep keys out of the repository. The optional first two build arguments are the web editor folder and output APK path.
+The resulting `Waymark-Map-Maker-v0.2.0-unsigned.apk` is for packaging QA and **cannot be installed**. Version 0.2.0 retains the preview package `com.dungeonmastergpt.mapmaker` and increments Android version code to 2. An installable upgrade requires the original Waymark preview signing key; the build will reject a different signer instead of silently issuing an incompatible update.
 
-Manual device check: launch with networking off, draw a path or building, close and reopen, export a PNG and an editable JSON through the Android save dialog, then re-open the exported JSON. The Android package is distinct from PokéBacon Studio.
+For a signed build, point `APK_SIGN_KEYSTORE` at the original preview key, set `APK_SIGN_ALIAS` if not `mapmaker-preview`, and supply `APK_SIGN_STORE_PASS` and, if different, `APK_SIGN_KEY_PASS` securely. Do not commit signing material. Run:
 
-Optional browser-side bridge smoke test (requires Playwright and its Chromium): `node map-maker-android/test-web-bridge.cjs`. This uses the Android wrapper's CSP and checks the PNG/JSON bytes handed to a mocked bridge plus JSON reopen; it does not replace the on-device file-picker test.
+```sh
+./map-maker-android/build.sh
+adb install -r map-maker-android/build/Waymark-Map-Maker-v0.2.0.apk
+```
+
+The optional positional arguments are the web editor folder and the APK output path. When building unsigned, a custom output name must end in `-unsigned.apk`. On a device, test drawing and autosave with networking off, export PNG and editable JSON through Android's save dialog, and reopen the exported JSON. Browser tests do not exercise the Android file picker.
