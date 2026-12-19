@@ -64,4 +64,6 @@ This uses the same two-scene encounter rules and layout as Quarry, with your own
 
 Advanced local setup: add optional `"movementEdges": [{"x":4,"y":5,"axis":"east"}]` to an encounter JSON file and pass it to the existing `--encounter FILE` setup command. Coordinates are **zero-based**. East blocks movement between column 5 and 6 of row 6; south would block between row 6 and 7 of column 5. Each entry is one internal edge, not a blocked square, and applies in both directions. At most 16 unique boundaries are supported. Leave all walkable cells connected and a route to the opponent, or setup will reject the file.
 
-These boundaries affect movement only, not line of sight, attacks or cover. The browser editor does not edit them and will refuse such files rather than drop them; keep the original JSON for changes. Waymark drawn walls are still not imported.
+These boundaries affect movement only, not line of sight, attacks or cover. Waymark drawn walls are still not imported.
+
+In the encounter editor, use **Walls between squares** to choose a column and row, then add the right or bottom edge. Remove individual walls with their labeled buttons. Reopening encounter JSON previews its edges before replacing the draft, and downloading makes a new copy. The existing 16-wall limit and route validation still apply.

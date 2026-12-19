@@ -1,4 +1,4 @@
-import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,waymarkMaterials,inspectWaymarkTerrain,mapWaymarkTerrain } from './local-encounter.mjs';
+import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,maxLocalEdges,waymarkMaterials,inspectWaymarkTerrain,mapWaymarkTerrain } from './local-encounter.mjs';
 const form=document.querySelector('#editor');
 const status=document.querySelector('#validation');
 const download=document.querySelector('#download');
@@ -148,11 +148,46 @@ document.querySelector('#rough-apply').addEventListener('click',applyTerrain);
 for(const el of [column,row])el.addEventListener('keydown',event=>{
  if(event.key==='Enter'){event.preventDefault();applyTerrain();}
 });
+const edgeColumn=document.querySelector('#edge-column'),edgeRow=document.querySelector('#edge-row');
+const edgeAxis=document.querySelector('#edge-axis'),edgeAdd=document.querySelector('#edge-add');
+const edgeList=document.querySelector('#edge-list'),edgeStatus=document.querySelector('#edge-status');
+const edges=new Map();
+const edgeKey=edge=>[edge.x,edge.y,edge.axis].join(',');
+const edgeLabel=({x,y,axis})=>position(x,y)+', '+(axis==='east'?'right edge':'bottom edge');
+for(const [control,count] of [[edgeColumn,localOpening.width],[edgeRow,localOpening.height]]){
+ for(let n=1;n<=count;n++)control.add(new Option(n,n));
+}
+function syncEdges(){
+ edgeList.replaceChildren();
+ for(const [key,edge] of edges){
+  const item=document.createElement('li'),remove=document.createElement('button');
+  item.textContent=edgeLabel(edge)+' ';
+  remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove wall at '+edgeLabel(edge));
+  remove.addEventListener('click',()=>{
+   edges.delete(key);syncEdges();refresh();edgeAdd.focus();
+   edgeStatus.textContent='Wall removed. '+edges.size+' of '+maxLocalEdges+' walls placed.';
+  });
+  item.append(remove);edgeList.append(item);
+ }
+ edgeStatus.textContent=edges.size+' of '+maxLocalEdges+' walls placed.';
+}
+edgeAdd.addEventListener('click',()=>{
+ const edge={x:Number(edgeColumn.value)-1,y:Number(edgeRow.value)-1,axis:edgeAxis.value};
+ if((edge.axis==='east'&&edge.x===localOpening.width-1)||(edge.axis==='south'&&edge.y===localOpening.height-1)){
+  edgeStatus.textContent='Choose an edge between two squares, not the outside of the map.';return;
+ }
+ const key=edgeKey(edge);
+ if(edges.has(key)){edgeStatus.textContent='That wall is already placed.';return;}
+ if(edges.size>=maxLocalEdges){edgeStatus.textContent='Remove a wall before adding more than '+maxLocalEdges+'.';return;}
+ edges.set(key,edge);syncEdges();refresh();
+});
+syncEdges();
 function refresh(){
  syncSquares();
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
  for(const el of controls.values())el.removeAttribute('aria-invalid');
  if(terrain.size)values.terrainSquares=[...terrain.values()];
+ if(edges.size)values.movementEdges=[...edges.values()];
  const missing=entries.find(([key])=>!controls.get(key).value);
  if(missing){status.textContent='Enter '+missing[1].toLowerCase()+'.';download.disabled=true;return null;}
  try{
@@ -252,7 +287,6 @@ picker.addEventListener('change',async()=>{
   try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));}
   catch{throw Error('Could not read valid UTF-8 encounter JSON.');}
   const {id,...values}=localEncounter(parsed);
-  if(values.movementEdges?.length)throw Error("This editor does not edit movement boundaries. Keep the original JSON and use --encounter FILE.");
   if(selected!==selection)return;
   for(const [key,label] of entries){
    const dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -264,6 +298,10 @@ picker.addEventListener('change',async()=>{
    dt.textContent=cell?terrainLabel(cell.kind):'Terrain';
    dd.textContent=cell?position(cell.column-1,cell.row-1):'None';
    preview.append(dt,dd);
+  }
+  for(const edge of values.movementEdges??[]){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent='Movement wall';dd.textContent=edgeLabel(edge);preview.append(dt,dd);
   }
   pending=values;review.hidden=false;
   importStatus.textContent='Valid encounter. Review the preview before replacing any fields.';
@@ -278,6 +316,7 @@ document.querySelector('#import-apply').addEventListener('click',()=>{
  for(const cell of localTerrainSquares(pending))terrain.set(keyAt(cell.column,cell.row),cell);
  clearWaymark();wayStatus.textContent='';
  resetStroke();terrainKind.value='rough';column.value='';row.value='';actionStatus.textContent='';
+ edges.clear();for(const edge of pending.movementEdges??[])edges.set(edgeKey(edge),edge);syncEdges();
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -286,9 +325,10 @@ document.querySelector('#import-cancel').addEventListener('click',()=>{
 });
 form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
- if((terrain.size||[...controls.values(),column,row].some(el=>el.value||el.validity.badInput))&&!confirm('Replace the current fields with the example?'))return;
+ if((terrain.size||edges.size||[...controls.values(),column,row].some(el=>el.value||el.validity.badInput))&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
  clearWaymark();wayStatus.textContent='';
+ edges.clear();syncEdges();
  resetStroke();terrainKind.value='rough';terrain.clear();column.value='';row.value='';actionStatus.textContent='';
  refresh();controls.get('title').focus();
 });

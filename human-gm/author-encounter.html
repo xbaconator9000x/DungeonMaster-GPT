@@ -73,6 +73,15 @@
    <button id="rough-apply" type="button">Apply terrain tool</button>
    <p id="rough-action" role="status"></p>
   </fieldset>
+  <fieldset aria-describedby="edge-help"><legend>Walls between squares (optional)</legend>
+   <p id="edge-help">Choose a square and its right or bottom edge. These walls block movement only, not sight or attacks.</p>
+   <label for="edge-column">Wall column</label><select id="edge-column"></select>
+   <label for="edge-row">Wall row</label><select id="edge-row"></select>
+   <label for="edge-axis">Wall side</label><select id="edge-axis"><option value="east">Right (east)</option><option value="south">Bottom (south)</option></select>
+   <button id="edge-add" type="button">Add wall between squares</button>
+   <p id="edge-status" role="status"></p>
+   <ul id="edge-list" aria-label="Walls between squares"></ul>
+  </fieldset>
   <fieldset id="closing"><legend>Return and ending</legend></fieldset>
   <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>
   <button id="download" type="submit" disabled>Download encounter JSON</button>
