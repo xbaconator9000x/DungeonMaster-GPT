@@ -39,3 +39,13 @@ During the revealed Waypost encounter, the active player can choose a **Move nor
 ### Choose a different original scenario
 
 Append `quarry` to the preparation command to open **The Bell at Slate Quarry** with the same two reviewed seats and a new private save path. Start the Slate Construct encounter, reveal it when ready, then return the bell to the Quarry Office. Omit the selector or pass `waypost` for the original table. These are two bundled examples using the same local encounter pattern, not arbitrary campaign import or authoring.
+
+### Use your own scenario labels
+
+Copy `human-gm/examples/glasshouse.json` to a private file and edit its eleven text fields and two numbers, then run:
+
+```sh
+node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE --encounter MY_ENCOUNTER.json
+```
+
+This uses the same two-scene encounter rules and terrain as Quarry, with your own names, premise, objective, route and ending. It does not import maps, custom abilities, scripting, additional enemies or saves. Set enemy HP to 1–30 and AC to 8–18. All fields are required and unknown fields are rejected. Keep most labels to 60 characters and premise/summary/ending to 180; input is plain UTF-8 JSON up to 8 KiB. Start with the example and use the same private local server steps above.

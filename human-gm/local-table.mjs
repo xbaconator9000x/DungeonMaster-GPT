@@ -19,8 +19,9 @@ const same=(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
 function denied(status,message){throw Object.assign(Error(message),{status});}
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
 const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
-const scenario=s=>s.campaign?.id===quarryScenario.id?quarryScenario:null;
-const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&['waypost-mini',quarryScenario.id].includes(s.campaign?.id);
+import { localEncounter } from '../web/local-encounter.mjs';
+const scenario=s=>s.campaign?.id===quarryScenario.id?quarryScenario:s.campaign?.id==='local-encounter-v1'?localEncounter(s.localEncounter):null;
+const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&['waypost-mini',quarryScenario.id,'local-encounter-v1'].includes(s.campaign?.id);
 const liveSentinel=s=>hostedWaypost(s)&&s.activeMap==='waypost'&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0;
 const revealedSentinel=s=>{
  if(!liveSentinel(s))return false;

@@ -1,0 +1,15 @@
+{
+  "title": "The Glasshouse Key",
+  "site": "Fern Glasshouse",
+  "returnSite": "Gardener's Office",
+  "premise": "Bring the glasshouse key back before the doors are locked.",
+  "opponent": "Brass Custodian",
+  "hp": 7,
+  "ac": 11,
+  "goal": "Return the glasshouse key",
+  "travel": "Return to the gardener's office",
+  "report": "Hand over the key",
+  "outcome": "Key returned",
+  "summary": "The adventurers returned the key to the gardener.",
+  "end": "The glasshouse adventure is complete."
+}

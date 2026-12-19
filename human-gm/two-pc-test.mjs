@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -27,6 +27,13 @@ async function request(token,cmd){
 try{
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
  assert.throws(()=>prepareParty(path,first,first),/separately reviewed/);
+ const invalid=join(dir,"bad-encounter.json");
+ const sample=JSON.parse(readFileSync(new URL("./examples/glasshouse.json",import.meta.url),"utf8"));
+ for(const bad of [JSON.stringify({...sample,script:"extra"}),JSON.stringify({...sample,opponent:"<tag>"}),JSON.stringify({...sample,hp:0}),JSON.stringify({...sample,ac:999}),"{", " ".repeat(8193)]){
+  writeFileSync(invalid,bad);
+  assert.throws(()=>prepareParty(path,first,second,"--encounter",invalid));
+  assert.equal(existsSync(path),false);
+ }
  const fresh=prepareParty(path,first,second);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);
  assert.throws(()=>e.validate(fresh),/invalid private human-GM player seats/);

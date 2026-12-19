@@ -19,11 +19,11 @@ export function waypostDemo(engine, scenario=null) {
  // This objective is part of the authored starting scenario, not a player grant.
  state.quests.lantern={title:scenario?.goal??'Return the waypost lantern',status:'active',progress:0,target:1};
  return engine.resolve(state,{type:'spawnEncounter',id:'waypost-setup',expectedRevision:state.revision,dmApproved:true,enemies:[
-  {id:'sentinel',name:scenario?.opponent??'Scrap Sentinel',pos:{x:3,y:4},hp:6,ac:10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
+  {id:'sentinel',name:scenario?.opponent??'Scrap Sentinel',pos:{x:3,y:4},hp:scenario?.hp??6,ac:scenario?.ac??10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
  ]}).state;
 }
 export function waypostCanReport(s) {
- return ['waypost-mini',quarryScenario.id].includes(s.campaign?.id)&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
+ return ['waypost-mini',quarryScenario.id,'local-encounter-v1'].includes(s.campaign?.id)&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
 }
 
 // An authored, optional helper. Not built from any character class, summon or feat.

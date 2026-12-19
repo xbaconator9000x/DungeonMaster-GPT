@@ -11,9 +11,12 @@ import { prepareParty } from './prepare-party.mjs';
 import { create } from './reviewed-pc-test-fixture.mjs';
 
 const quarry=process.argv.includes('--quarry');
-const opponent=quarry?'Slate Construct':'Scrap Sentinel';
-const destination=quarry?'Quarry Office':'Warden’s Shelter';
-const returned=quarry?'Bell returned':'Lantern returned';
+const custom=process.argv.includes("--custom");
+const form=new URL("./examples/glasshouse.json",import.meta.url);
+const labels=custom?JSON.parse(readFileSync(form,"utf8")):null;
+const opponent=labels?.opponent??(quarry?"Slate Construct":"Scrap Sentinel");
+const destination=labels?.returnSite??(quarry?"Quarry Office":"Warden’s Shelter");
+const returned=labels?.outcome??(quarry?"Bell returned":"Lantern returned");
 
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
 const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
@@ -44,8 +47,9 @@ const read=()=>JSON.parse(readFileSync(path,'utf8'));
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
 try{
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
- const state=prepareParty(path,first,second,quarry?'quarry':'waypost');
- assert.equal(state.maps.waypost.width,quarry?10:9);
+ const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
+ assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
+ if(custom){assert.equal(state.actors.sentinel.hp,labels.hp);assert.equal(state.actors.sentinel.ac,labels.ac);}
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
  state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
  writeFileSync(path,JSON.stringify(state));
@@ -121,10 +125,10 @@ try{
  await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
  await click(p1,'Attack '+opponent);
  await click(gm,'Record victory');
- await click(gm,quarry?'Return to the quarry office':'Return to the warden');
+ await click(gm,labels?.travel??(quarry?"Return to the quarry office":"Return to the warden"));
  await p1.locator('#scene').filter({hasText:destination}).waitFor();
  await p2.locator('#scene').filter({hasText:destination}).waitFor();
- await click(gm,quarry?'Hand over the bell':'Hand over the lantern');
+ await click(gm,labels?.report??(quarry?"Hand over the bell":"Hand over the lantern"));
  await click(gm,'Save completed session');
  await p2.locator('#scene').filter({hasText:returned+' · Session saved'}).waitFor();
  const saved=read(),rev=saved.revision;
@@ -152,5 +156,5 @@ try{
   }
  }
  assert.deepEqual(errors,[]);
- console.log('Browser '+(quarry?'Quarry':'Waypost')+' complete: two reviewed PCs and a GM, keyboard movement and cold turn resume, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
+ console.log('Browser '+(custom?"Custom":quarry?"Quarry":"Waypost")+' complete: two reviewed PCs and a GM, keyboard movement and cold turn resume, real attack and victory, shared travel and session checkpoint, cold restart with scoped roles.');
 }finally{await close();rmSync(dir,{recursive:true,force:true});}
