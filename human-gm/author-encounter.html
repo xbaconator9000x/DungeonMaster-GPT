@@ -7,12 +7,26 @@
  body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#202332;background:#faf9f4}
  label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,button{font:inherit;padding:.4rem}
  input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
+ dd{margin-bottom:.4rem;overflow-wrap:anywhere} code{overflow-wrap:anywhere}
  button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
 </style>
 <main>
  <h1>Draft a local encounter</h1>
  <p>Write one fight, then a return scene. The map, opponent actions and number of scenes are fixed. This page does not open a table or read any saves.</p>
  <button id="example" type="button">Fill with an example</button>
+ <section aria-labelledby="import-heading">
+  <h2 id="import-heading">Open an existing encounter</h2>
+  <p>Preview an encounter JSON file (up to 8 KiB) before replacing any fields. The file stays in this browser.</p>
+  <label for="import-file">Encounter JSON file</label>
+  <input id="import-file" type="file" accept=".json,application/json" aria-describedby="import-status">
+  <p id="import-status" role="status"></p>
+  <section id="import-review" aria-labelledby="preview-heading" hidden>
+   <h3 id="preview-heading">Import preview</h3>
+   <dl id="import-preview"></dl>
+   <button id="import-apply" type="button">Replace editor fields with this preview</button>
+   <button id="import-cancel" type="button">Discard preview</button>
+  </section>
+ </section>
  <form id="editor" novalidate>
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
   <fieldset id="closing"><legend>Return and ending</legend></fieldset>

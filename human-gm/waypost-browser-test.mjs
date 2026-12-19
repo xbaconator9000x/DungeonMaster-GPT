@@ -55,18 +55,54 @@ async function author(){
   const button=p.getByRole('button',{name:'Download encounter JSON'});
   assert(await button.isDisabled());
   await p.getByRole('button',{name:'Fill with an example'}).press('Enter');
-  await p.getByRole('textbox',{name:'Adventure title'}).fill('The Orchard Lantern');
+  const title=p.getByRole('textbox',{name:'Adventure title'});
+  const picker=p.getByLabel('Encounter JSON file');
+  const input=Buffer.from(readFileSync(form));
+  const original=JSON.parse(input.toString('utf8'));
+  const requests=[];p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.method()+' '+r.url());});
+  await title.fill('Keep this unsaved draft');
+  const select=buffer=>picker.setInputFiles({name:'private-encounter-fixture.json',mimeType:'application/json',buffer});
+  const apply=p.getByRole('button',{name:'Replace editor fields with this preview'});
+  const preview=p.getByRole('region',{name:'Import preview'});
+  await select(input);
+  await preview.getByText(original.title,{exact:true}).waitFor();
+  await preview.getByText(original.opponent,{exact:true}).waitFor();
+  assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  await p.getByRole('button',{name:'Discard preview'}).press('Enter');
+  assert(await preview.isHidden());
+  assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  for(const [bad,message] of [[Buffer.from('{'),/valid UTF-8 encounter JSON/],
+    [Buffer.from([0xff]),/valid UTF-8 encounter JSON/],
+    [Buffer.from(JSON.stringify({...original,hp:31})),/Invalid local encounter stat: hp/],
+    [Buffer.from(JSON.stringify({...original,unexpected:true})),/Expected exactly the fields/],
+    [Buffer.alloc(8193),/no larger than 8 KiB/]]){
+   await select(bad);
+   await p.locator('#import-status').filter({hasText:message}).waitFor();
+   assert(await preview.isHidden());assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  }
+  await select(input);
+  await apply.waitFor();
+  await p.locator('#import-file').dispatchEvent('cancel');
+  assert(await apply.isVisible());assert.equal(await title.inputValue(),'Keep this unsaved draft');
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await apply.press('Enter');
+  assert(await title.evaluate(el=>document.activeElement===el));
+  assert.equal(await title.inputValue(),original.title);
+  assert(await preview.isHidden());
+  await title.fill('The Orchard Lantern');
   await p.getByRole('textbox',{name:'Opponent name'}).fill('Orchard Bronze Watcher');
   const hp=p.getByRole('spinbutton',{name:'Opponent HP (1–30)'});
   await hp.fill('31');assert(await button.isDisabled());
-  assert.match(await p.getByRole('status').innerText(),/check opponent hp/i);
+  assert.match(await p.locator('#validation').innerText(),/check opponent hp/i);
   await hp.fill('6');assert(await button.isEnabled());
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
   const saved=JSON.parse(readFileSync(form,'utf8'));
   assert.equal(saved.title,'The Orchard Lantern');assert.equal(saved.opponent,'Orchard Bronze Watcher');
-  assert.equal(saved.hp,6);assert.equal(Object.hasOwn(saved,'id'),false);
+  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6});
+  assert.deepEqual(JSON.parse(readFileSync(new URL('./examples/glasshouse.json',import.meta.url),'utf8')),original);
+  assert.deepEqual(requests,[],'choosing, previewing and exporting a file makes no HTTP requests');
  }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
 }
 try{

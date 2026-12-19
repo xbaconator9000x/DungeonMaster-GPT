@@ -40,6 +40,10 @@ During the revealed Waypost encounter, the active player can choose a **Move nor
 
 Append `quarry` to the preparation command to open **The Bell at Slate Quarry** with the same two reviewed seats and a new private save path. Start the Slate Construct encounter, reveal it when ready, then return the bell to the Quarry Office. Omit the selector or pass `waypost` for the original table. These are two bundled examples using the same local encounter pattern, not arbitrary campaign import or authoring.
 
+### Reopen an encounter draft
+
+Choose an encounter JSON file in the authoring page. A valid file shows a preview of every field. Select **Replace editor fields with this preview** to load it, or **Discard preview** to leave your draft alone. An invalid file does not change the draft. Edit the fields and use **Download encounter JSON** to save a new copy. This does not overwrite the selected file, start a table or change an existing session. To play the new version, prepare a new private table with the downloaded copy.
+
 ### Use your own scenario labels
 
 On the GM computer, run `node human-gm/author-encounter.mjs` and open the printed local address. Start from the example or fill in the fields yourself. Invalid entries block **Download encounter JSON**. The editor does not read character saves, start a table or collect seat credentials. Stop it with Ctrl+C after downloading the file.

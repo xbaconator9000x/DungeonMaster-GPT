@@ -37,6 +37,44 @@ function refresh(){
   download.disabled=true;return null;
  }
 }
+const picker=document.querySelector('#import-file');
+const importStatus=document.querySelector('#import-status');
+const review=document.querySelector('#import-review');
+const preview=document.querySelector('#import-preview');
+let pending=null,selection=0;
+function clearPreview(){pending=null;review.hidden=true;preview.replaceChildren();}
+picker.addEventListener('change',async()=>{
+ const file=picker.files[0];
+ if(!file)return;
+ const selected=++selection;
+ picker.value=''; // Selecting the same file again should work.
+ clearPreview();importStatus.textContent='Checking encounter file…';
+ try{
+  if(file.size>8192)throw Error('Choose a JSON file no larger than 8 KiB.');
+  let parsed;
+  try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));}
+  catch{throw Error('Could not read valid UTF-8 encounter JSON.');}
+  const {id,...values}=localEncounter(parsed);
+  if(selected!==selection)return;
+  for(const [key,label] of entries){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=label;dd.textContent=values[key];preview.append(dt,dd);
+  }
+  pending=values;review.hidden=false;
+  importStatus.textContent='Valid encounter. Review the preview before replacing any fields.';
+ }catch(error){
+  if(selected===selection)importStatus.textContent=error.message+' The editor fields were not changed.';
+ }
+});
+document.querySelector('#import-apply').addEventListener('click',()=>{
+ if(!pending)return;
+ for(const [key] of entries)controls.get(key).value=pending[key];
+ clearPreview();refresh();controls.get('title').focus();
+ importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
+});
+document.querySelector('#import-cancel').addEventListener('click',()=>{
+ picker.focus();clearPreview();importStatus.textContent='Preview discarded. The editor fields were not changed.';
+});
 form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
  if([...controls.values()].some(el=>el.value)&&!confirm('Replace the current fields with the example?'))return;
