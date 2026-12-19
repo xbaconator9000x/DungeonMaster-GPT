@@ -27,13 +27,14 @@ const max={paths:128,rooms:128,assets:512,points:1024};
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 const lighting=['day','dusk','night','fog'],pathMaterials=['dirt','pave','plank'],rotations=[0,90,180,270],tools=['terrain','path','room','asset','select','erase','pan'];
+function assetFits(a,w,h){return isDoor(a.type)?a.x<=w&&a.y<=h:a.x<w&&a.y<h;}
 function valid(m){
  if(m?.version!==1||typeof m.title!=='string'||!m.title.trim()||m.title.length>70||!integer(m.width,6,80)||!integer(m.height,6,80)||!lighting.includes(m.lighting)||!integer(m.tone,0,100))throw Error('Invalid map settings.');
  const lists=['tiles','paths','rooms','assets'];if(lists.some(k=>!Array.isArray(m[k]))||m.tiles.length!==m.width*m.height||m.tiles.some(k=>!Object.hasOwn(terrain,k))||['paths','rooms','assets'].some(k=>m[k].length>max[k]))throw Error('This file has too many elements or contains invalid terrain.');
  const point=p=>Array.isArray(p)&&p.length===2&&finite(p[0],0,m.width)&&finite(p[1],0,m.height);
  if(m.paths.some(p=>!p||!pathMaterials.includes(p.material)||![.55,1,2,3].includes(p.width)||!Array.isArray(p.points)||!p.points.length||p.points.length>max.points||p.points.some(x=>!point(x))||p.tiled!==undefined&&(typeof p.tiled!=='boolean'||p.tiled&&(p.points.some(([x,y])=>x%1!==.5||y%1!==.5||x>=m.width||y>=m.height)||p.points.some(([x,y],i)=>i&&Math.abs(x-p.points[i-1][0])+Math.abs(y-p.points[i-1][1])!==1)))))throw Error('Invalid path data.');
  if(m.rooms.some(r=>!r||!['rect','oval'].includes(r.shape)||!pathMaterials.includes(r.floor)||!['wood','stone'].includes(r.wall)||typeof r.entrance!=='boolean'||!integer(r.x,0,m.width-1)||!integer(r.y,0,m.height-1)||!integer(r.w,1,m.width-r.x)||!integer(r.h,1,m.height-r.y)))throw Error('Invalid room data.');
- if(m.assets.some(a=>!a||!Object.hasOwn(assets,a.type)||!point([a.x,a.y])||a.x>=m.width||a.y>=m.height||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
+ if(m.assets.some(a=>!a||!Object.hasOwn(assets,a.type)||!point([a.x,a.y])||!assetFits(a,m.width,m.height)||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
  return m;
 }
 let map=fresh(),tool='terrain',terrainType='grass',assetType='oak',past=[],future=[],pending=null,selection=-1,gesture=null,cellPixels=40,cssCell=40,keyboard=[.5,.5],keyboardStart=null,frame=0,customZoom=0,pinch=null;
@@ -171,7 +172,7 @@ function size(){
  canvas.width=Math.ceil(map.width*cellPixels);canvas.height=Math.ceil(map.height*cellPixels);
  canvas.style.width=map.width*cssCell+'px';canvas.style.height=map.height*cssCell+'px';
 }
-const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path. Turn Snap on to lay connected orthogonal tiles.',room:'Drag across squares to build a room. For a round room, drag a square.',asset:'Tap to place. Set the size and rotation beforehand, or adjust them with Select.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
+const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path. Turn Snap on to lay connected orthogonal tiles.',room:'Drag across squares to build a room. For a round room, drag a square.',asset:'Tap to place. With Snap on, props sit in tile centres and doors sit on edges. Use Select to adjust the size or orientation.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
 function refresh(resize=false){
  if(resize)size();$('mapInfo').textContent=map.width+' × '+map.height+' squares';
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('help').textContent=messages[tool];
@@ -196,7 +197,7 @@ function assetButtons(){
   for(const label of new Set(['Nature','Structure','Props',...window.WaymarkSuites.catalogue.map(pack=>pack.name),...Object.values(assets).map(a=>a.category)]))category.append(new Option(label,label));
  }
  const rows=Object.entries(assets).filter(([key,a])=>(category.value==='All'||category.value===a.category)&&
-  (!search||[a.name,a.family,a.category,key].some(value=>value?.toLowerCase().includes(search))));
+  (!search||[a.name,a.family,a.category,a.searchTags,key].some(value=>value?.toLowerCase().includes(search))));
  const size=30,last=Math.max(0,Math.ceil(rows.length/size)-1);assetPage=Math.max(0,Math.min(assetPage,last));el.replaceChildren();
  for(const [key,a] of rows.slice(assetPage*size,(assetPage+1)*size)){
   if(!thumbnailCache.has(key)){
@@ -244,13 +245,25 @@ function mountedDoor(p){
  }
  return best;
 }
-function assetPosition(p,type){
- const door=isDoor(type)&&mountedDoor(p);if(door)return {x:door.x,y:door.y,rotation:door.rotation};
+// Standalone doors use edge midpoints, not the prop centre of a tile.
+function tileDoor(p,rotation=0,lockedAxis=false){
+ const [x,y]=p, cx=clamp(Math.floor(x)+.5,.5,map.width-.5),cy=clamp(Math.floor(y)+.5,.5,map.height-.5),
+  h={x:cx,y:clamp(Math.round(y),0,map.height),axis:0},v={x:clamp(Math.round(x),0,map.width),y:cy,axis:90};
+ const dh=(h.x-x)**2+(h.y-y)**2,dv=(v.x-x)**2+(v.y-y)**2, preferred=rotation%180;
+ const edge=lockedAxis||Math.abs(dh-dv)<.000001?(preferred===0?h:v):dh<dv?h:v;
+ return {x:edge.x,y:edge.y,rotation:preferred===edge.axis?rotation:edge.axis};
+}
+function assetPosition(p,type,rotation=0){
+ if(isDoor(type)){
+  const door=mountedDoor(p);
+  if(door)return {x:door.x,y:door.y,rotation:rotation%180===door.rotation?rotation:door.rotation};
+  if(snapOn())return tileDoor(p,rotation);
+ }
  const q=snapOn()?p.map(x=>Math.floor(x)+.5):p.map(x=>Math.round(x*20)/20);
  return {x:clamp(q[0],.05,map.width-.05),y:clamp(q[1],.05,map.height-.05)};
 }
 function addAsset(p){if(map.assets.length>=max.assets)throw Error('This map is full. Remove an asset before adding more.');
- map.assets.push({type:assetType,scale:+$('assetScale').value,rotation:+$('assetRotate').value,...assetPosition(p,assetType)});
+ map.assets.push({type:assetType,scale:+$('assetScale').value,rotation:+$('assetRotate').value,...assetPosition(p,assetType,+$('assetRotate').value)});
 }
 const centre=p=>p.map(v=>Math.floor(v)+.5);
 function startPath(p){const tiled=snapOn();return {material:$('pathMaterial').value,width:+$('pathWidth').value,tiled,points:[tiled?centre(p):p]};}
@@ -301,7 +314,7 @@ function move(e){
  if(tool==='terrain'){const steps=Math.max(1,Math.ceil(d*3));for(let i=1;i<=steps;i++)paint([last[0]+(p[0]-last[0])*i/steps,last[1]+(p[1]-last[1])*i/steps]);}
  if(tool==='path'&&pending)extendPath(pending.value,p);
  if(tool==='room'&&pending)pending.value=makeRoom(gesture.start,p);
- if(tool==='select'&&gesture.offset&&d>.001){const a=map.assets[selection];Object.assign(a,assetPosition([p[0]+gesture.offset[0],p[1]+gesture.offset[1]],a.type));}
+ if(tool==='select'&&gesture.offset&&d>.001){const a=map.assets[selection];Object.assign(a,assetPosition([p[0]+gesture.offset[0],p[1]+gesture.offset[1]],a.type,a.rotation));}
  queue();
 }
 function touchGeometry(ids=[...touches.keys()]){
@@ -355,9 +368,20 @@ canvas.onkeydown=e=>{
 function changeSelection(fn){const a=map.assets[selection];if(!a)return;const before=JSON.stringify(map);fn(a);remember(before,'Asset updated');}
 $('selectedScale').oninput=()=>{$('selectedScaleValue').textContent=$('selectedScale').value+'×';};
 $('selectedScale').onchange=()=>changeSelection(a=>{a.scale=+$('selectedScale').value;});
-$('selectedRotate').onchange=()=>changeSelection(a=>{a.rotation=+$('selectedRotate').value;});
+$('selectedRotate').onchange=()=>{
+ const a=map.assets[selection];if(!a)return;
+ const rotation=+$('selectedRotate').value,room=isDoor(a.type)&&mountedDoor([a.x,a.y]);
+ if(room&&room.d<.015&&rotation%180!==room.rotation){
+  $('selectedRotate').value=String(a.rotation);say('Drag the door to another wall to change its axis.');return;
+ }
+ changeSelection(a=>{
+  if(isDoor(a.type)&&snapOn()&&!(room&&room.d<.015))Object.assign(a,tileDoor([a.x,a.y],rotation,true));
+  else a.rotation=rotation;
+ });
+};
 $('removeAsset').onclick=()=>changeSelection(()=>{map.assets.splice(selection,1);selection=-1;});
 $('assetScale').oninput=()=>{$('assetScaleValue').textContent=$('assetScale').value+'×';};
+$('findStairs').onclick=()=>{$('category').value='All';$('assetSearch').value='stairs';assetPage=0;assetButtons();};
 $('category').onchange=$('assetSearch').oninput=()=>{assetPage=0;assetButtons();};
 $('assetPrev').onclick=()=>{assetPage--;assetButtons();};$('assetNext').onclick=()=>{assetPage++;assetButtons();};
 $('settings').onsubmit=e=>{
@@ -374,7 +398,7 @@ $('settings').onsubmit=e=>{
    if(run.length)runs.push({...p,points:run});return runs;
   }).slice(0,max.paths),
   rooms:map.rooms.filter(r=>r.x<w&&r.y<h).map(r=>({...r,w:Math.min(r.w,w-r.x),h:Math.min(r.h,h-r.y)})),
-  assets:map.assets.filter(a=>a.x<w&&a.y<h)};
+  assets:map.assets.filter(a=>assetFits(a,w,h))};
  selection=-1;keyboard=[.5,.5];remember(before,'Settings applied');refresh(true);
 };
 function download(blob,filename){

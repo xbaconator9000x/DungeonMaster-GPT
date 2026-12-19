@@ -54,6 +54,22 @@ try{
  assert.notDeepEqual(await roomPixels(),solid);
  await page.locator('#undo').click();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  assert.deepEqual(await roomPixels(),solid);
+ // A freestanding door sits on the nearest edge, not the tile centre.
+ await pick('asset');await page.locator('[data-asset=door]').click();
+ let freeDoor=await locate(2.1,12.46);await page.mouse.click(freeDoor.x,freeDoor.y);
+ const placed=()=>saveState().then(m=>m.assets[0]);
+ assert.deepEqual(await placed(),{type:'door',x:2,y:12.5,scale:1,rotation:90});
+ await pick('select');let sel=await locate(2,12.5);await page.mouse.click(sel.x,sel.y);
+ await page.locator('#selectedRotate').selectOption('0');
+ assert.deepEqual(await placed(),{type:'door',x:2.5,y:13,scale:1,rotation:0});
+ await page.locator('#selectedRotate').selectOption('180');assert.equal((await placed()).rotation,180);
+ await page.locator('#fileTools summary').click();const [,assetJson]=await exported('#save');assert.deepEqual(JSON.parse(assetJson).assets[0],await placed());
+ await page.reload();assert.equal((await placed()).rotation,180);
+ await pick('erase');sel=await locate(2.5,13);await page.mouse.click(sel.x,sel.y);assert.equal((await saveState()).assets.length,0);
+ await pick('asset');await page.locator('#findStairs').click();
+ const staircase=await page.locator('#assets button').allTextContents();
+ assert.ok(staircase.includes('Straight stairs up')&&staircase.includes('Straight stairs down')&&staircase.includes('Turning stairs')&&staircase.includes('Dungeon ladder'));
+ await page.locator('#assetSearch').clear();
  await page.locator('#snapGrid').uncheck();
  await pick('asset');await page.locator('[data-asset=oak]').click();let p=await locate(12.5,11.5);await page.mouse.click(p.x,p.y);
  await pick('select');await drag(p,await locate(11.5,10.5));assert.ok(Math.abs((await saveState()).assets[0].x-11.5)<.1);

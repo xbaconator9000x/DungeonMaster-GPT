@@ -12,8 +12,11 @@
   family.variants.forEach((variant,index)=>{
    const key=packId+'-'+familyId+'-'+(index+1);
    if(Object.hasOwn(art.assets,key))throw new Error('Waymark asset registered twice: '+key);
-   art.assets[key]={name:title(variant),family:family.name,category:pack.name,pack:packId,radius,
-    doorway:familyId==='door', light:familyId==='light'&&index!==2||familyId==='camp'&&index===3};
+   const transition=packId==='dungeon'&&familyId==='stairs';
+   const label=transition?['Straight stairs down','Straight stairs up','Turning stairs','Dungeon ladder'][index]:title(variant);
+   art.assets[key]={name:label,family:family.name,category:pack.name,pack:packId,radius,
+    searchTags:transition||key==='exploration-climb-1'?'stairs ladders transitions':'',
+    doorway:familyId==='door'&&key!=='dungeon-door-1', light:familyId==='light'&&index!==2||familyId==='camp'&&index===3};
    handlers.set(key,{index,draw});
   });
  }
