@@ -11,6 +11,16 @@ A ChatGPT-led, persistent solo D&D campaign: the player talks to the DM in chat,
 
 **Current limit:** the chat-to-engine-to-private-save loop still needs a verified, automatic connection across chats. Today, running this from ChatGPT requires supplying the current private save and executing/verifying engine actions through a trusted tool or local workflow. Simply opening this repository in a ChatGPT conversation does not start an autonomous game. See [DM protocol](docs/DM_PROTOCOL.md), [private persistence](docs/PRIVATE_PERSISTENCE.md), and [roadmap](docs/ROADMAP.md).
 
+## Waymark map maker
+
+[Waymark](map-maker/README.md) is a standalone overhead battle-map editor. Draw walls, enclosed rooms and paths by dragging. Turn on **Snap** for grid-aligned walls, tile-based paths and doors that snap to tile edges. Add doors where you want them, pinch to zoom, and place, rotate or resize props from [13 original asset packs](map-maker/ASSET_CATALOG.md).
+
+- **Web:** Open `map-maker/index.html` from a local checkout, or serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost:8000/map-maker/](http://localhost:8000/map-maker/). The separate web preview is not hosted on GitHub Pages.
+- **Android:** [Build the standalone offline app](map-maker-android/README.md). The signed **Waymark Preview 0.3.0** is a separate app on Android 8 and later; it does not replace the original app. This repository contains the build source, not the APK.
+- **Maps:** Save editable JSON to back up or move a map. Export a PNG with the grid off for D&D Beyond Maps or another VTT. Waymark does not open or change a DungeonMaster GPT campaign.
+
+Desktop and touch-browser checks cover editing, wall and door placement, local saves, and PNG and JSON export. Android device installation and a live D&D Beyond upload have not been verified.
+
 ## Developer quick start
 Requires Node.js 20+; no dependencies.
 
