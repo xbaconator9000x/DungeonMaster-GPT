@@ -191,7 +191,15 @@ async function author(){
    const wayRough=p.getByLabel('Material for difficult ground'),wayWall=p.getByLabel('Material for solid wall');
    await setTool('rough');await square(2,2).tap();
    await waySelect({...waymark,walls:[{a:[1,2],b:[1,3],material:'wood'}]});
-   await wayStatus.filter({hasText:'Waymark walls cannot be imported'}).waitFor();
+   const paintOnly=p.getByRole('checkbox',{name:'Use painted tiles only and leave those layers out'});
+   await p.getByText(/Not imported: 1 drawn wall/).waitFor();
+   await wayRough.selectOption('mud');
+   assert(await wayApply.isDisabled());
+   assert.equal(await square(2,2).innerText(),'✓');
+   await paintOnly.check();assert(await wayApply.isEnabled());
+   await paintOnly.uncheck();assert(await wayApply.isDisabled());
+   await p.getByRole('button',{name:'Discard Waymark preview'}).press('Enter');
+   assert.equal(await square(2,2).innerText(),'✓');
    await waySelect({...waymark,width:11});
    await wayStatus.filter({hasText:'Resize your Waymark map'}).waitFor();
    const occupiedTiles=waymark.tiles.slice();occupiedTiles[53]='rock';
@@ -217,8 +225,11 @@ async function author(){
    assert.equal(await square(9,7).innerText(),'■');
    await p.getByRole('button',{name:'Undo terrain edit'}).press('Enter');
    assert.equal(await square(2,2).innerText(),'✓');
-   await waySelect(waymark);
-   await wayRough.selectOption('mud');await wayWall.selectOption('rock');await wayApply.press('Enter');
+   await waySelect({...waymark,walls:[{a:[1,2],b:[1,3],material:'wood'}],assets:[{id:'tree'}]});
+   await p.getByText(/1 drawn wall, 1 placed prop/).waitFor();
+   assert(!await paintOnly.isChecked(),'New file clears previous consent');
+   await wayRough.selectOption('mud');await wayWall.selectOption('rock');assert(await wayApply.isDisabled());
+   await paintOnly.check();await wayApply.press('Enter');
   }
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);

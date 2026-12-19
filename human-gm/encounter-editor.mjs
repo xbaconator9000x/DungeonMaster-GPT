@@ -1,4 +1,4 @@
-import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,waymarkMaterials,readWaymarkTerrain,mapWaymarkTerrain } from './local-encounter.mjs';
+import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,waymarkMaterials,inspectWaymarkTerrain,mapWaymarkTerrain } from './local-encounter.mjs';
 const form=document.querySelector('#editor');
 const status=document.querySelector('#validation');
 const download=document.querySelector('#download');
@@ -170,8 +170,17 @@ const wayPicker=document.querySelector('#waymark-file');
 const wayStatus=document.querySelector('#waymark-status'),wayPanel=document.querySelector('#waymark-map');
 const wayRough=document.querySelector('#waymark-rough'),wayWall=document.querySelector('#waymark-wall');
 const wayList=document.querySelector('#waymark-preview'),wayApply=document.querySelector('#waymark-apply');
-let wayTiles=null,wayCells=null,wayRequest=0;
+const wayExclusions=document.querySelector('#waymark-exclusions');
+const wayExcludedLayers=document.querySelector('#waymark-excluded-layers');
+const wayPaintOnly=document.querySelector('#waymark-paint-only');
+let wayTiles=null,wayCells=null,wayRequest=0,wayExcluded=[];
+const layerNames={walls:'drawn wall',rooms:'room',paths:'path',assets:'placed prop'};
+function describeExclusions(){
+ const counts=wayExcluded.map(({key,count})=>count+' '+layerNames[key]+(count===1?'':'s')).join(', ');
+ return 'Not imported: '+counts+'. Drawn walls are edges, not blocked squares. The Waymark file will not change.';
+}
 function clearWaymark(){
+ wayExcluded=[];wayExclusions.hidden=true;wayExcludedLayers.textContent='';wayPaintOnly.checked=false;
  ++wayRequest;wayTiles=null;wayCells=null;wayPanel.hidden=true;wayApply.disabled=true;wayList.replaceChildren();
 }
 function reviewWaymark(){
@@ -184,11 +193,15 @@ function reviewWaymark(){
    item.textContent=position(cell.column-1,cell.row-1)+': '+terrainLabel(cell.kind);
    wayList.append(item);
   }
+  if(wayExcluded.length&&!wayPaintOnly.checked){
+   wayStatus.textContent='Confirm painted tiles only before replacing terrain.';
+   return;
+  }
   wayApply.disabled=false;
   wayStatus.textContent='Ready to replace opening terrain with '+wayCells.length+' squares. All other squares will be open.';
  }catch(error){wayStatus.textContent=error.message+' Terrain unchanged.';}
 }
-for(const selector of [wayRough,wayWall])selector.addEventListener('change',reviewWaymark);
+for(const selector of [wayRough,wayWall,wayPaintOnly])selector.addEventListener('change',reviewWaymark);
 wayPicker.addEventListener('change',async()=>{
  const file=wayPicker.files[0];
  if(!file)return;
@@ -199,9 +212,11 @@ wayPicker.addEventListener('change',async()=>{
   let value;
   try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));}
   catch{throw Error('Could not read valid UTF-8 Waymark JSON.');}
-  const tiles=readWaymarkTerrain(value);
+  const {tiles,excluded}=inspectWaymarkTerrain(value);
   if(request!==wayRequest)return;
-  wayTiles=tiles;
+  wayTiles=tiles;wayExcluded=excluded;
+  wayExclusions.hidden=!excluded.length;
+  if(excluded.length)wayExcludedLayers.textContent=describeExclusions();
   const materials=[...new Set(tiles)];
   for(const selector of [wayRough,wayWall])
    selector.replaceChildren(new Option('None',''),...materials.map(key=>new Option(waymarkMaterials[key],key)));
@@ -212,7 +227,7 @@ document.querySelector('#waymark-cancel').addEventListener('click',()=>{
  wayPicker.focus();clearWaymark();wayStatus.textContent='Waymark preview discarded. Terrain unchanged.';
 });
 wayApply.addEventListener('click',()=>{
- if(!wayCells)return;
+ if(!wayCells||wayExcluded.length&&!wayPaintOnly.checked)return;
  lastTerrain=new Map(terrain);undo.disabled=false;clearLine();
  terrain.clear();for(const cell of wayCells)terrain.set(keyAt(cell.column,cell.row),cell);
  actionStatus.textContent='';

@@ -62,7 +62,7 @@ export const waymarkMaterials=Object.freeze({
  grass:'Meadow',forest:'Forest floor',sand:'Sand',dirt:'Dirt',rock:'Rock',
  water:'Water',pave:'Cobblestone',plank:'Timber',snow:'Snow',mud:'Marsh',
 });
-export function readWaymarkTerrain(value){
+export function inspectWaymarkTerrain(value){
  const fields=['version','title','width','height','lighting','tone','tiles','paths','rooms','walls','assets'];
  if(!value||Object.getPrototypeOf(value)!==Object.prototype||value.version!==1||
     Object.keys(value).some(key=>!fields.includes(key))||
@@ -73,16 +73,22 @@ export function readWaymarkTerrain(value){
  const {width,height}=localOpening;
  if(value.width!==width||value.height!==height)
   throw Error('Resize your Waymark map to '+width+' columns by '+height+' rows before exporting.');
+ const excluded=[];
  for(const key of ['paths','rooms','walls','assets']){
   if(key==='walls'&&!Object.hasOwn(value,key))continue; // Older Waymark v1 exports.
   if(!Array.isArray(value[key]))throw Error('Invalid Waymark '+key+' layer.');
-  if(value[key].length)throw Error('Waymark '+key+' cannot be imported. Export a copy with painted tiles only.');
+  if(value[key].length)excluded.push({key,count:value[key].length});
  }
  const tiles=value.tiles;
  if(!Array.isArray(tiles)||tiles.length!==width*height||
     !Array.from(tiles).every(tile=>typeof tile==='string'&&Object.hasOwn(waymarkMaterials,tile)))
   throw Error('The Waymark export has invalid painted tiles.');
- return [...tiles];
+ return {tiles:[...tiles],excluded};
+}
+export function readWaymarkTerrain(value){
+ const {tiles,excluded}=inspectWaymarkTerrain(value);
+ if(excluded.length)throw Error('Waymark geometry is not supported. Choose a painted-terrain-only import explicitly.');
+ return tiles;
 }
 export function mapWaymarkTerrain(tiles,rough,wall){
  if(!rough&&!wall)throw Error('Choose at least one painted material to map.');

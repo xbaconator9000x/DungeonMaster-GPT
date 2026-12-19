@@ -44,6 +44,10 @@
     <label for="waymark-file">Waymark editable JSON file</label>
     <input id="waymark-file" type="file" accept=".json,application/json" aria-describedby="waymark-status">
     <div id="waymark-map" hidden>
+     <div id="waymark-exclusions" hidden>
+      <p id="waymark-excluded-layers"></p>
+      <label><input id="waymark-paint-only" type="checkbox" aria-describedby="waymark-excluded-layers"> Use painted tiles only and leave those layers out</label>
+     </div>
      <label for="waymark-rough">Material for difficult ground</label><select id="waymark-rough"></select>
      <label for="waymark-wall">Material for solid wall</label><select id="waymark-wall"></select>
      <ul id="waymark-preview" aria-label="Terrain preview"></ul>
