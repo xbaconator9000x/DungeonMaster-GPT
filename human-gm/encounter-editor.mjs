@@ -24,7 +24,32 @@ for(const [key,title,example] of entries){
 const terrainKind=document.querySelector('#terrain-kind');
 const column=document.querySelector('#rough-column'),row=document.querySelector('#rough-row');
 const grid=document.querySelector('#rough-grid'),actionStatus=document.querySelector('#rough-action');
+const shape=document.querySelector('#terrain-shape');
+const cancelLine=document.querySelector('#cancel-line');
+const undo=document.querySelector('#undo-terrain');
 const terrain=new Map();
+let lineStart=null,lastTerrain=null;
+function clearLine(){
+ lineStart=null;cancelLine.disabled=true;
+}
+function resetStroke(){
+ clearLine();lastTerrain=null;undo.disabled=true;shape.value='square';
+}
+cancelLine.addEventListener('click',()=>{
+ clearLine();syncSquares();actionStatus.textContent='Line cancelled. Terrain unchanged.';
+ shape.focus();
+});
+for(const control of [shape,terrainKind])control.addEventListener('change',()=>{
+ if(!lineStart)return;
+ clearLine();syncSquares();actionStatus.textContent='Line cancelled after changing tools.';
+});
+undo.addEventListener('click',()=>{
+ if(!lastTerrain)return;
+ clearLine();terrain.clear();
+ for(const [key,value] of lastTerrain)terrain.set(key,value);
+ lastTerrain=null;undo.disabled=true;actionStatus.textContent='Last terrain edit undone.';
+ squares[focusSquare].button.focus();refresh();
+});
 const keyAt=(column,row)=>column+','+row;
 const terrainLabel=kind=>kind==='wall'?'Solid wall':kind==='rough'?'Difficult ground':'Open ground';
 const squareStatus=document.querySelector('#rough-selection'),squares=[];
@@ -68,7 +93,9 @@ function syncSquares(){
   if(s.start)continue;
   const kind=terrain.get(keyAt(s.x+1,s.y+1))?.kind;
   s.button.setAttribute('aria-pressed',String(Boolean(kind)));
-  s.button.setAttribute('aria-label',position(s.x,s.y)+', '+terrainLabel(kind));
+  const first=lineStart?.c===s.x+1&&lineStart?.r===s.y+1;
+  s.button.dataset.lineStart=String(first);
+  s.button.setAttribute('aria-label',position(s.x,s.y)+', '+terrainLabel(kind)+(first?', line start':''));
   s.button.textContent=kind==='wall'?'■':kind==='rough'?'✓':'·';
  }
  squareStatus.textContent=terrain.size?terrain.size+' of '+maxLocalTerrain+' terrain squares placed.':'No terrain placed.';
@@ -80,15 +107,41 @@ function applyTerrain(){
   for(const el of [column,row])el.setAttribute('aria-invalid','true');
   actionStatus.textContent='Enter a column from 1 to '+width+' and a row from 1 to '+height+'.';return;
  }
- const square=squares[(r-1)*width+c-1],key=keyAt(c,r);
- if(square.start){actionStatus.textContent='That square must be unoccupied at the start.';return;}
- if(kind!=='erase'&&terrain.size>=maxLocalTerrain&&!terrain.has(key)){
-  actionStatus.textContent='The grid has '+maxLocalTerrain+' terrain squares. Erase one before adding more.';return;
+ const index=(r-1)*width+c-1;
+ if(squares[index].start){actionStatus.textContent='That square must be unoccupied at the start.';return;}
+ setGridFocus(index);
+ const isLine=shape.value==='line';
+ if(isLine&&!lineStart){
+  lineStart={c,r};cancelLine.disabled=false;syncSquares();
+  actionStatus.textContent=position(c-1,r-1)+' selected. Choose the other end on the same row or column.';
+  return;
  }
- if(kind==='erase')terrain.delete(key);
- else terrain.set(key,{column:c,row:r,kind});
- setGridFocus((r-1)*width+c-1);
- actionStatus.textContent=position(c-1,r-1)+': '+terrainLabel(terrain.get(key)?.kind)+'.';
+ const from=isLine?lineStart:{c,r};
+ if(from.c!==c&&from.r!==r){
+  actionStatus.textContent='Choose an end on the same row or column. Terrain unchanged.';return;
+ }
+ const cells=[];
+ for(let y=Math.min(from.r,r);y<=Math.max(from.r,r);y++){
+  for(let x=Math.min(from.c,c);x<=Math.max(from.c,c);x++)cells.push({column:x,row:y,kind});
+ }
+ if(cells.some(cell=>squares[(cell.row-1)*width+cell.column-1].start)){
+  actionStatus.textContent='The line crosses a starting square. Terrain unchanged.';return;
+ }
+ const next=new Map(terrain);
+ for(const cell of cells){
+  const key=keyAt(cell.column,cell.row);
+  if(kind==='erase')next.delete(key);
+  else if(next.get(key)?.kind!==kind)next.set(key,cell);
+ }
+ if(next.size>maxLocalTerrain){
+  actionStatus.textContent='That edit would exceed '+maxLocalTerrain+' terrain squares. Terrain unchanged.';return;
+ }
+ if(next.size!==terrain.size||[...next].some(([key,value])=>terrain.get(key)!==value)){
+  lastTerrain=new Map(terrain);undo.disabled=false;
+  terrain.clear();for(const [key,value] of next)terrain.set(key,value);
+ }
+ clearLine();
+ actionStatus.textContent=isLine?'Applied to '+cells.length+' squares: '+terrainLabel(kind)+'.':position(c-1,r-1)+': '+terrainLabel(terrain.get(keyAt(c,r))?.kind)+'.';
  refresh();
 }
 document.querySelector('#rough-apply').addEventListener('click',applyTerrain);
@@ -154,7 +207,7 @@ document.querySelector('#import-apply').addEventListener('click',()=>{
  for(const [key] of entries)controls.get(key).value=pending[key];
  terrain.clear();
  for(const cell of localTerrainSquares(pending))terrain.set(keyAt(cell.column,cell.row),cell);
- terrainKind.value='rough';column.value='';row.value='';actionStatus.textContent='';
+ resetStroke();terrainKind.value='rough';column.value='';row.value='';actionStatus.textContent='';
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -165,7 +218,7 @@ form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
  if((terrain.size||[...controls.values(),column,row].some(el=>el.value||el.validity.badInput))&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
- terrainKind.value='rough';terrain.clear();column.value='';row.value='';actionStatus.textContent='';
+ resetStroke();terrainKind.value='rough';terrain.clear();column.value='';row.value='';actionStatus.textContent='';
  refresh();controls.get('title').focus();
 });
 form.addEventListener('submit',event=>{

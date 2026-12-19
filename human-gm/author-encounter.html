@@ -12,6 +12,7 @@
  .square-grid>div{display:contents}
  .square-grid button{box-sizing:border-box;width:100%;height:2rem;margin:0;padding:0;border:1px solid #87908f;border-radius:3px;background:#fffdf7;color:#202332}
  .square-grid button[aria-disabled=true]{background:#dedfd9}
+ .square-grid button[data-line-start=true]{box-shadow:inset 0 0 0 2px #b55f15}
  .square-grid button[aria-pressed=true]{background:#173e55;color:#fff}
  #rough-field{min-inline-size:0} #rough-selection{margin:.35rem 0}
  button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
@@ -39,6 +40,11 @@
    <p id="rough-help">Choose a tool, then activate a square to paint or erase it. You can also enter coordinates and select Apply terrain tool. Up to 16 squares. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to apply.</p>
    <label for="terrain-kind">Terrain type</label>
    <select id="terrain-kind"><option value="rough">Difficult ground</option><option value="wall">Solid wall</option><option value="erase">Erase terrain</option></select>
+   <label for="terrain-shape">Apply to</label>
+   <select id="terrain-shape"><option value="square">One square</option><option value="line">Straight row or column</option></select>
+   <p id="line-help">For a row or column, choose its first and last squares. The whole line is applied at once.</p>
+   <button id="cancel-line" type="button" disabled>Cancel line</button>
+   <button id="undo-terrain" type="button" disabled>Undo terrain edit</button>
    <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
    <p id="rough-selection" role="status">No terrain placed.</p>
 
