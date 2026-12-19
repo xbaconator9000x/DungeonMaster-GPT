@@ -48,6 +48,10 @@ Choose an encounter JSON file in the authoring page. A valid file shows a previe
 
 On the GM computer, run `node human-gm/author-encounter.mjs` and open the printed local address. Start from the example or fill in the fields yourself. Invalid entries block **Download encounter JSON**. The editor does not read character saves, start a table or collect seat credentials. Stop it with Ctrl+C after downloading the file.
 
+**Bring in painted terrain from Waymark:** In Waymark, set the map to 10 columns by 8 rows, paint tiles, then choose **Import & export → Save editable JSON**. In the encounter editor, open **Import painted terrain from Waymark** and select that file. Choose one painted material for difficult ground or solid wall, or one different material for each. Check the coordinates before selecting **Replace opening terrain**. All other tiles become open ground, and the encounter's words and stats stay as they were. **Undo terrain edit** restores the previous terrain.
+
+Use a tile-only map or export a copy without paths, rooms, drawn walls or props; those elements are rejected rather than turned into collision by guesswork. The import does not transfer visuals or lighting. The same 16-square cap, protected starting locations and connected route check apply. The JSON is read in the browser, not uploaded.
+
 If you prefer to edit JSON directly, copy `human-gm/examples/glasshouse.json` to a private file and edit its eleven text fields and two numbers, then run:
 
 ```sh

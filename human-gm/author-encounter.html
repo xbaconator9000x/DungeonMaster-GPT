@@ -38,6 +38,20 @@
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
   <fieldset id="rough-field" aria-describedby="rough-help"><legend>Opening terrain (optional)</legend>
    <p id="rough-help">Choose a tool, then activate a square to paint or erase it. You can also enter coordinates and select Apply terrain tool. Up to 16 squares. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to apply.</p>
+   <details>
+    <summary>Import painted terrain from Waymark</summary>
+    <p>In Waymark, save editable JSON for a 10-column, 8-row map containing only painted tiles. Paths, rooms, drawn walls and props are not supported. This imports movement rules, not map art. Choose which materials count as difficult or solid wall; all other tiles stay open.</p>
+    <label for="waymark-file">Waymark editable JSON file</label>
+    <input id="waymark-file" type="file" accept=".json,application/json" aria-describedby="waymark-status">
+    <div id="waymark-map" hidden>
+     <label for="waymark-rough">Material for difficult ground</label><select id="waymark-rough"></select>
+     <label for="waymark-wall">Material for solid wall</label><select id="waymark-wall"></select>
+     <ul id="waymark-preview" aria-label="Terrain preview"></ul>
+     <button id="waymark-apply" type="button" disabled>Replace opening terrain</button>
+     <button id="waymark-cancel" type="button">Discard Waymark preview</button>
+    </div>
+    <p id="waymark-status" role="status"></p>
+   </details>
    <label for="terrain-kind">Terrain type</label>
    <select id="terrain-kind"><option value="rough">Difficult ground</option><option value="wall">Solid wall</option><option value="erase">Erase terrain</option></select>
    <label for="terrain-shape">Apply to</label>

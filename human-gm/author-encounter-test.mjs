@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readWaymarkTerrain, mapWaymarkTerrain } from '../web/local-encounter.mjs';
 import { createEncounterEditor } from './author-encounter.mjs';
 const {server,listen}=createEncounterEditor();
 listen();await once(server,'listening');
@@ -17,3 +18,13 @@ try{
  assert.equal((await fetch(url+'/',{headers:{Origin:'https://example.test'}})).status,403);
  console.log('Only fixed encounter editor assets are exposed on the exact local origin.');
 }finally{server.close();await once(server,'close');}
+
+const makeTiles=(kind,indices)=>Array.from({length:80},(_,i)=>indices.includes(i)?kind:'grass');
+const painted={version:1,title:'Test bank',width:10,height:8,lighting:'day',tone:50,
+ tiles:makeTiles('water',[0,79]),paths:[],rooms:[],assets:[]}; // Older v1, without walls.
+assert.deepEqual(mapWaymarkTerrain(readWaymarkTerrain(painted),'','water'),[
+ {row:1,column:1,kind:'wall'},{row:8,column:10,kind:'wall'},
+]);
+assert.throws(()=>readWaymarkTerrain({...painted,tiles:makeTiles('__proto__',[1])}),/invalid painted tiles/);
+assert.throws(()=>mapWaymarkTerrain(readWaymarkTerrain(painted),'grass',''),/at most 16/);
+assert.throws(()=>mapWaymarkTerrain(readWaymarkTerrain({...painted,tiles:makeTiles('water',[1,10])}),'','water'),/open squares connected/);

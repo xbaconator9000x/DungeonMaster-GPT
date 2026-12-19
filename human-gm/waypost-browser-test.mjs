@@ -177,6 +177,48 @@ async function author(){
    assert.match(await p.locator('#validation').innerText(),/open squares connected/);
    await setTool('erase');await square(1,2).press('Enter');await square(2,1).press('Enter');
    assert(await button.isEnabled());
+   // A Waymark v1 editable painted map, not an encounter or a PNG.
+   const waymark=process.env.DMGPT_WAYMARK_EXPORT?JSON.parse(readFileSync(process.env.DMGPT_WAYMARK_EXPORT,'utf8')):{
+    version:1,title:'Orchard',width:10,height:8,lighting:'day',tone:50,
+    tiles:Array.from({length:80},(_,index)=>index===44?'mud':[55,68].includes(index)?'rock':'grass'),
+    paths:[],rooms:[],walls:[],assets:[],
+   };
+   await p.getByText('Import painted terrain from Waymark',{exact:true}).click();
+   const wayPick=p.getByLabel('Waymark editable JSON file');
+   const waySelect=value=>wayPick.setInputFiles({name:'orchard.waymark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
+   const wayApply=p.getByRole('button',{name:'Replace opening terrain'});
+   const wayStatus=p.locator('#waymark-status');
+   const wayRough=p.getByLabel('Material for difficult ground'),wayWall=p.getByLabel('Material for solid wall');
+   await setTool('rough');await square(2,2).tap();
+   await waySelect({...waymark,walls:[{a:[1,2],b:[1,3],material:'wood'}]});
+   await wayStatus.filter({hasText:'Waymark walls cannot be imported'}).waitFor();
+   await waySelect({...waymark,width:11});
+   await wayStatus.filter({hasText:'Resize your Waymark map'}).waitFor();
+   const occupiedTiles=waymark.tiles.slice();occupiedTiles[53]='rock';
+   await waySelect({...waymark,tiles:occupiedTiles});
+   await wayWall.selectOption('rock');
+   await wayStatus.filter({hasText:'must be unoccupied'}).waitFor();
+   assert(await wayApply.isDisabled());
+   await waySelect(waymark);
+   await wayRough.selectOption('mud');await wayWall.selectOption('mud');
+   await wayStatus.filter({hasText:'Choose different materials'}).waitFor();
+   assert(await wayApply.isDisabled());
+   await p.getByRole('button',{name:'Discard Waymark preview'}).press('Enter');
+   assert.equal(await square(2,2).innerText(),'✓');
+   await waySelect(waymark);
+   await wayRough.selectOption('mud');await wayWall.selectOption('rock');
+   await p.getByRole('list',{name:'Terrain preview'}).getByText('Column 9, row 7: Solid wall').waitFor();
+   assert.equal(await square(2,2).innerText(),'✓','Waymark preview has not replaced the current terrain');
+   await wayApply.press('Enter');
+   assert.equal(await title.inputValue(),'The Orchard Lantern');
+   assert.equal(await hp.inputValue(),'6');
+   assert.equal(await square(2,2).innerText(),'·');
+   assert.equal(await square(5,5).innerText(),'✓');
+   assert.equal(await square(9,7).innerText(),'■');
+   await p.getByRole('button',{name:'Undo terrain edit'}).press('Enter');
+   assert.equal(await square(2,2).innerText(),'✓');
+   await waySelect(waymark);
+   await wayRough.selectOption('mud');await wayWall.selectOption('rock');await wayApply.press('Enter');
   }
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);

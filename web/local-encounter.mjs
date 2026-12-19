@@ -44,6 +44,56 @@ function checkRoutes(cells){
  if(!reachesOpponent||seen.size!==width*height-closed.size)
   throw Error('Walls must leave all open squares connected and a way to reach the opponent.');
 }
+function localTerrainList(cells){
+ if(!Array.isArray(cells)||cells.length>maxLocalTerrain)
+  throw Error('Use a terrain list of at most '+maxLocalTerrain+' squares.');
+ const seen=new Set();
+ const result=Array.from(cells,p=>{
+  const kind=p?.kind;
+  if(!terrainTypes.includes(kind))throw Error('Each terrain square must be rough or wall.');
+  const cell=localCell(p,'Terrain square',kind),key=pointKey(cell.column,cell.row);
+  if(seen.has(key))throw Error('Duplicate terrain square at column '+cell.column+', row '+cell.row+'.');
+  seen.add(key);return cell;
+ }).sort((a,b)=>pointKey(a.column,a.row)-pointKey(b.column,b.row));
+ checkRoutes(result);return result;
+}
+// Waymark v1 paints art; it does not assign movement rules. These are its exported tile keys.
+export const waymarkMaterials=Object.freeze({
+ grass:'Meadow',forest:'Forest floor',sand:'Sand',dirt:'Dirt',rock:'Rock',
+ water:'Water',pave:'Cobblestone',plank:'Timber',snow:'Snow',mud:'Marsh',
+});
+export function readWaymarkTerrain(value){
+ const fields=['version','title','width','height','lighting','tone','tiles','paths','rooms','walls','assets'];
+ if(!value||Object.getPrototypeOf(value)!==Object.prototype||value.version!==1||
+    Object.keys(value).some(key=>!fields.includes(key))||
+    typeof value.title!=='string'||!value.title.trim()||value.title.length>70||
+    !['day','dusk','night','fog'].includes(value.lighting)||
+    !Number.isInteger(value.tone)||value.tone<0||value.tone>100)
+  throw Error('Choose a version 1 Waymark editable JSON export.');
+ const {width,height}=localOpening;
+ if(value.width!==width||value.height!==height)
+  throw Error('Resize your Waymark map to '+width+' columns by '+height+' rows before exporting.');
+ for(const key of ['paths','rooms','walls','assets']){
+  if(key==='walls'&&!Object.hasOwn(value,key))continue; // Older Waymark v1 exports.
+  if(!Array.isArray(value[key]))throw Error('Invalid Waymark '+key+' layer.');
+  if(value[key].length)throw Error('Waymark '+key+' cannot be imported. Export a copy with painted tiles only.');
+ }
+ const tiles=value.tiles;
+ if(!Array.isArray(tiles)||tiles.length!==width*height||
+    !Array.from(tiles).every(tile=>typeof tile==='string'&&Object.hasOwn(waymarkMaterials,tile)))
+  throw Error('The Waymark export has invalid painted tiles.');
+ return [...tiles];
+}
+export function mapWaymarkTerrain(tiles,rough,wall){
+ if(!rough&&!wall)throw Error('Choose at least one painted material to map.');
+ for(const key of [rough,wall].filter(Boolean))
+  if(!Object.hasOwn(waymarkMaterials,key)||!tiles.includes(key))throw Error('Choose a material present on this map.');
+ if(rough&&rough===wall)throw Error('Choose different materials for difficult and blocked squares.');
+ return localTerrainList(tiles.flatMap((tile,i)=>{
+  const kind=tile===rough?'rough':tile===wall?'wall':null;
+  return kind?[{column:i%localOpening.width+1,row:Math.floor(i/localOpening.width)+1,kind}]:[];
+ }));
+}
 export function localEncounter(value) {
  if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(k=>!labels.includes(k)&&!['hp','ac','terrainSquares',...squareFields].includes(k)))
   throw Error('Expected exactly the fields in the local encounter example, including HP and AC.');
@@ -63,16 +113,7 @@ export function localEncounter(value) {
  if(Object.hasOwn(value,'terrainSquares')){
   if(placed.length)throw Error('Use the terrain list or legacy terrain fields, not both.');
   const cells=value.terrainSquares;
-  if(!Array.isArray(cells)||cells.length>maxLocalTerrain)
-   throw Error('Use a terrain list of at most '+maxLocalTerrain+' squares.');
-  const seen=new Set();
-  result.terrainSquares=Array.from(cells,p=>{
-   const kind=p?.kind;
-   if(!terrainTypes.includes(kind))throw Error('Each terrain square must be rough or wall.');
-   const cell=localCell(p,'Terrain square',kind),key=pointKey(cell.column,cell.row);
-   if(seen.has(key))throw Error('Duplicate terrain square at column '+cell.column+', row '+cell.row+'.');
-   seen.add(key);return cell;
-  }).sort((a,b)=>pointKey(a.column,a.row)-pointKey(b.column,b.row));
+  result.terrainSquares=localTerrainList(cells);
  }else{
   if(placed.length>1)throw Error('Choose one legacy terrain square: difficult or blocked, not both.');
   if(placed.length){
@@ -80,6 +121,6 @@ export function localEncounter(value) {
    result[key]=localCell(value[key],key==='roughSquare'?'Difficult square':'Blocked square');
   }
  }
- checkRoutes(localTerrainSquares(result));
+ if(!Object.hasOwn(result,'terrainSquares'))checkRoutes(localTerrainSquares(result));
  return result;
 }
