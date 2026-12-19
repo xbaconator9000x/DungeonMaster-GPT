@@ -21,6 +21,7 @@ for(const [key,title,example] of entries){
  document.querySelector(['title','site','premise','opponent','hp','ac'].includes(key)?'#opening':'#closing').append(label,el);
  controls.set(key,el);
 }
+const terrainKind=document.querySelector('#terrain-kind');
 const column=document.querySelector('#rough-column'),row=document.querySelector('#rough-row');
 const grid=document.querySelector('#rough-grid'),clearSquare=document.querySelector('#rough-clear');
 const squareStatus=document.querySelector('#rough-selection'),squares=[];
@@ -65,10 +66,10 @@ function syncSquares(){
  for(const s of squares){
   if(s.start)continue;
   s.button.setAttribute('aria-pressed',String(s===chosen));
-  s.button.textContent=s===chosen?'✓':'·';
+  s.button.textContent=s===chosen?(terrainKind.value==='wallSquare'?'■':'✓'):'·';
  }
  if(chosen&&!grid.contains(document.activeElement))setGridFocus(chosen.y*width+chosen.x);
- squareStatus.textContent=chosen?position(chosen.x,chosen.y)+' is difficult terrain.':hasCoordinates?'No valid difficult square selected.':'No difficult square selected.';
+ squareStatus.textContent=chosen?position(chosen.x,chosen.y)+(terrainKind.value==='wallSquare'?' is blocked by a solid wall.':' is difficult terrain.'):hasCoordinates?'No valid terrain square selected.':'No terrain square selected.';
  clearSquare.disabled=!hasCoordinates;
 }
 clearSquare.addEventListener('click',()=>{
@@ -79,14 +80,14 @@ function refresh(){
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
  for(const el of [...controls.values(),column,row])el.removeAttribute('aria-invalid');
  if(column.value||row.value||column.validity.badInput||row.validity.badInput)
-  values.roughSquare={column:column.valueAsNumber,row:row.valueAsNumber};
+  values[terrainKind.value]={column:column.valueAsNumber,row:row.valueAsNumber};
  const missing=entries.find(([key])=>!controls.get(key).value);
  if(missing){status.textContent='Enter '+missing[1].toLowerCase()+'.';download.disabled=true;return null;}
  try{
   const {id,...result}=localEncounter(values);
   status.textContent='Ready to download. No table has been created.';download.disabled=false;return result;
  }catch(error){
-  if(error.message.startsWith('Difficult square')||error.message.startsWith('The difficult square'))
+  if(/^(Difficult|Blocked) square/.test(error.message))
    for(const el of [column,row])el.setAttribute('aria-invalid','true');
   const key=error.message.match(/: (\w+)\.$/)?.[1];
   controls.get(key)?.setAttribute('aria-invalid','true');
@@ -119,8 +120,9 @@ picker.addEventListener('change',async()=>{
    dt.textContent=label;dd.textContent=values[key];preview.append(dt,dd);
   }
   const dt=document.createElement('dt'),dd=document.createElement('dd');
-  dt.textContent='Difficult square';
-  dd.textContent=values.roughSquare?'Column '+values.roughSquare.column+', row '+values.roughSquare.row:'None';
+  const cell=values.wallSquare??values.roughSquare;
+  dt.textContent=values.wallSquare?'Solid wall':'Difficult square';
+  dd.textContent=cell?'Column '+cell.column+', row '+cell.row:'None';
   preview.append(dt,dd);
   pending=values;review.hidden=false;
   importStatus.textContent='Valid encounter. Review the preview before replacing any fields.';
@@ -131,7 +133,9 @@ picker.addEventListener('change',async()=>{
 document.querySelector('#import-apply').addEventListener('click',()=>{
  if(!pending)return;
  for(const [key] of entries)controls.get(key).value=pending[key];
- column.value=pending.roughSquare?.column??'';row.value=pending.roughSquare?.row??'';
+ terrainKind.value=pending.wallSquare?'wallSquare':'roughSquare';
+ const cell=pending.wallSquare??pending.roughSquare;
+ column.value=cell?.column??'';row.value=cell?.row??'';
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -142,7 +146,7 @@ form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
  if([...controls.values(),column,row].some(el=>el.value||el.validity.badInput)&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
- column.value='';row.value='';
+ terrainKind.value='roughSquare';column.value='';row.value='';
  refresh();controls.get('title').focus();
 });
 form.addEventListener('submit',event=>{

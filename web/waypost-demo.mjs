@@ -8,8 +8,8 @@ export const quarryScenario={
  end:'The quarry adventure is complete.'
 };
 export function waypostDemo(engine, scenario=null) {
- const rough=scenario?.roughSquare;
- const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:[],difficult:id==='waypost'&&rough?[{x:rough.column-1,y:rough.row-1}]:[],features:[],discovered:[]});
+ const rough=scenario?.roughSquare,wall=scenario?.wallSquare;
+ const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:id==='waypost'&&wall?[{x:wall.column-1,y:wall.row-1}]:[],difficult:id==='waypost'&&rough?[{x:rough.column-1,y:rough.row-1}]:[],features:[],discovered:[]});
  const state=engine.newCampaign({
   id:scenario?.id??'waypost-mini',title:scenario?.title??'A Light at the Waypost',premise:scenario?.premise??'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
   startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{...localOpening.first}},companions:[],

@@ -48,6 +48,14 @@ try{
  assert.deepEqual(authoredState.map.difficult,[{x:9,y:7}]);
  assert.deepEqual(authoredState.maps.waypost.difficult,authoredState.map.difficult);
  assert.deepEqual(authoredState.maps.warden.difficult,[]);
+ for(const wallSquare of [{column:4,row:6},{column:5,row:6},{column:4,row:5},{column:2,row:9},{column:2,row:3,hidden:true},null]){
+  writeFileSync(invalid,JSON.stringify({...sample,wallSquare}));
+  assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/blocked square/i);
+  assert.equal(existsSync(path),false);
+ }
+ writeFileSync(invalid,JSON.stringify({...sample,roughSquare:{column:2,row:1},wallSquare:{column:2,row:2}}));
+ assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/not both/i);
+ assert.equal(existsSync(path),false);
  const fresh=prepareParty(path,first,second);
  assert.deepEqual(fresh.map.difficult,[]);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);

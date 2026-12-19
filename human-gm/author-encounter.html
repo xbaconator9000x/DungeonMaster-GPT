@@ -5,7 +5,7 @@
 <title>Draft a local encounter</title>
 <style>
  body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#202332;background:#faf9f4}
- label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,button{font:inherit;padding:.4rem}
+ label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,select,button{font:inherit;padding:.4rem}
  input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
  dd{margin-bottom:.4rem;overflow-wrap:anywhere} code{overflow-wrap:anywhere}
  .square-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-width:29rem}
@@ -18,7 +18,7 @@
 </style>
 <main>
  <h1>Draft a local encounter</h1>
- <p>Write one fight, then a return scene. The map layout is fixed, but you can mark one difficult square in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <p>Write one fight, then a return scene. The map layout is fixed, but you can mark one difficult or blocked square in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
  <button id="example" type="button">Fill with an example</button>
  <section aria-labelledby="import-heading">
   <h2 id="import-heading">Open an existing encounter</h2>
@@ -35,14 +35,16 @@
  </section>
  <form id="editor" novalidate>
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
-  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Difficult square (optional)</legend>
-   <p id="rough-help">Choose an open square below or enter its coordinates. It costs 10 ft to enter instead of 5 ft during a normal walk. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to choose.</p>
+  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Terrain square (optional)</legend>
+   <p id="rough-help">Choose an open square below or enter its coordinates. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to choose.</p>
+   <label for="terrain-kind">Terrain type</label>
+   <select id="terrain-kind"><option value="roughSquare">Difficult ground</option><option value="wallSquare">Solid wall</option></select>
    <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
-   <p id="rough-selection" role="status">No difficult square selected.</p>
-   <button id="rough-clear" type="button" disabled>Clear difficult square</button>
-   <label for="rough-column">Difficult square column (1–10)</label>
+   <p id="rough-selection" role="status">No terrain square selected.</p>
+   <button id="rough-clear" type="button" disabled>Clear terrain square</button>
+   <label for="rough-column">Terrain square column (1–10)</label>
    <input id="rough-column" type="number" min="1" max="10" step="1">
-   <label for="rough-row">Difficult square row (1–8)</label>
+   <label for="rough-row">Terrain square row (1–8)</label>
    <input id="rough-row" type="number" min="1" max="8" step="1">
   </fieldset>
   <fieldset id="closing"><legend>Return and ending</legend></fieldset>

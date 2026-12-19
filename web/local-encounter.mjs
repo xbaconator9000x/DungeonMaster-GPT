@@ -5,8 +5,9 @@ export const localOpening=Object.freeze({
 });
 const occupied=[localOpening.first,localOpening.second,localOpening.opponent];
 const labels = 'title site returnSite premise opponent goal travel report outcome summary end'.split(' ');
+const squareFields=['roughSquare','wallSquare'];
 export function localEncounter(value) {
- if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==labels.length+2+Number(Object.hasOwn(value,'roughSquare')))
+ if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(k=>!labels.includes(k)&&!['hp','ac',...squareFields].includes(k)))
   throw Error('Expected exactly the fields in the local encounter example, including HP and AC.');
  const result={id:'local-encounter-v1'};
  for(const key of labels){
@@ -20,16 +21,18 @@ export function localEncounter(value) {
   if(!Object.hasOwn(value,key)||!Number.isInteger(value[key])||value[key]<min||value[key]>max)throw Error('Invalid local encounter stat: '+key+'.');
   result[key]=value[key];
  }
- if(Object.hasOwn(value,'roughSquare')){
-  const p=value.roughSquare;
+ const placed=squareFields.filter(key=>Object.hasOwn(value,key));
+ if(placed.length>1)throw Error('Choose one terrain square: difficult or blocked, not both.');
+ if(placed.length){
+  const key=placed[0], p=value[key], label=key==='roughSquare'?'Difficult square':'Blocked square';
   if(!p||Object.getPrototypeOf(p)!==Object.prototype||Object.keys(p).length!==2||
      !Object.hasOwn(p,'column')||!Object.hasOwn(p,'row')||
      !Number.isInteger(p.column)||p.column<1||p.column>localOpening.width||
      !Number.isInteger(p.row)||p.row<1||p.row>localOpening.height)
-   throw Error('Difficult square needs a column from 1 to '+localOpening.width+' and a row from 1 to '+localOpening.height+'.');
+   throw Error(label+' needs a column from 1 to '+localOpening.width+' and a row from 1 to '+localOpening.height+'.');
   if(occupied.some(({x,y})=>p.column===x+1&&p.row===y+1))
-   throw Error('The difficult square must be unoccupied at the start.');
-  result.roughSquare={column:p.column,row:p.row};
+   throw Error(label+' must be unoccupied at the start.');
+  result[key]={column:p.column,row:p.row};
  }
  return result;
 }
