@@ -8,6 +8,12 @@
  label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,button{font:inherit;padding:.4rem}
  input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
  dd{margin-bottom:.4rem;overflow-wrap:anywhere} code{overflow-wrap:anywhere}
+ .square-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-width:29rem}
+ .square-grid>div{display:contents}
+ .square-grid button{box-sizing:border-box;width:100%;height:2rem;margin:0;padding:0;border:1px solid #87908f;border-radius:3px;background:#fffdf7;color:#202332}
+ .square-grid button[aria-disabled=true]{background:#dedfd9}
+ .square-grid button[aria-pressed=true]{background:#173e55;color:#fff}
+ #rough-field{min-inline-size:0} #rough-selection{margin:.35rem 0}
  button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
 </style>
 <main>
@@ -29,8 +35,11 @@
  </section>
  <form id="editor" novalidate>
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
-  <fieldset aria-describedby="rough-help"><legend>Difficult square (optional)</legend>
-   <p id="rough-help">Leave both fields empty for normal movement. One unoccupied opening square can cost 10 ft to enter instead of 5 ft during a normal walk. Columns count from the left and rows from the top.</p>
+  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Difficult square (optional)</legend>
+   <p id="rough-help">Choose an open square below or enter its coordinates. It costs 10 ft to enter instead of 5 ft during a normal walk. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to choose.</p>
+   <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
+   <p id="rough-selection" role="status">No difficult square selected.</p>
+   <button id="rough-clear" type="button" disabled>Clear difficult square</button>
    <label for="rough-column">Difficult square column (1–10)</label>
    <input id="rough-column" type="number" min="1" max="10" step="1">
    <label for="rough-row">Difficult square row (1–8)</label>

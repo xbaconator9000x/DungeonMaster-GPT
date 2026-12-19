@@ -1,4 +1,4 @@
-import { localEncounter } from './local-encounter.mjs';
+import { localEncounter,localOpening } from './local-encounter.mjs';
 const form=document.querySelector('#editor');
 const status=document.querySelector('#validation');
 const download=document.querySelector('#download');
@@ -22,7 +22,60 @@ for(const [key,title,example] of entries){
  controls.set(key,el);
 }
 const column=document.querySelector('#rough-column'),row=document.querySelector('#rough-row');
+const grid=document.querySelector('#rough-grid'),clearSquare=document.querySelector('#rough-clear');
+const squareStatus=document.querySelector('#rough-selection'),squares=[];
+const {width,height,first,second,opponent}=localOpening;
+const starts=[['Player one start',first],['Player two start',second],['Opponent start',opponent]];
+const position=(x,y)=>'Column '+(x+1)+', row '+(y+1);
+let focusSquare=0;
+function setGridFocus(index){
+ squares[focusSquare].button.tabIndex=-1;focusSquare=index;
+ squares[index].button.tabIndex=0;
+}
+for(let y=0;y<height;y++){
+ const line=document.createElement('div');
+ for(let x=0;x<width;x++){
+  const start=starts.find(([,p])=>p.x===x&&p.y===y)?.[0];
+  const button=document.createElement('button'),index=squares.length;
+  button.type='button';button.tabIndex=index===0?0:-1;
+  button.setAttribute('aria-label',position(x,y)+(start?', '+start:''));
+  if(start)button.setAttribute('aria-disabled','true');
+  else button.setAttribute('aria-pressed','false');
+  button.textContent=start?(start==='Opponent start'?'F':'P'):'·';
+  button.addEventListener('focus',()=>setGridFocus(index));
+  button.addEventListener('click',()=>{
+   if(start)return;
+   column.value=x+1;row.value=y+1;refresh();
+  });
+  button.addEventListener('keydown',event=>{
+   const shift={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+   if(!shift)return;
+   event.preventDefault();
+   const nextX=Math.max(0,Math.min(width-1,x+shift[0])),nextY=Math.max(0,Math.min(height-1,y+shift[1]));
+   squares[nextY*width+nextX].button.focus();
+  });
+  squares.push({x,y,start,button});
+  line.append(button);
+ }
+ grid.append(line);
+}
+function syncSquares(){
+ const c=column.valueAsNumber,r=row.valueAsNumber,hasCoordinates=Boolean(column.value||row.value||column.validity.badInput||row.validity.badInput);
+ const chosen=squares.find(s=>!s.start&&s.x+1===c&&s.y+1===r);
+ for(const s of squares){
+  if(s.start)continue;
+  s.button.setAttribute('aria-pressed',String(s===chosen));
+  s.button.textContent=s===chosen?'✓':'·';
+ }
+ if(chosen&&!grid.contains(document.activeElement))setGridFocus(chosen.y*width+chosen.x);
+ squareStatus.textContent=chosen?position(chosen.x,chosen.y)+' is difficult terrain.':hasCoordinates?'No valid difficult square selected.':'No difficult square selected.';
+ clearSquare.disabled=!hasCoordinates;
+}
+clearSquare.addEventListener('click',()=>{
+ column.value='';row.value='';refresh();squares[focusSquare].button.focus();
+});
 function refresh(){
+ syncSquares();
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
  for(const el of [...controls.values(),column,row])el.removeAttribute('aria-invalid');
  if(column.value||row.value||column.validity.badInput||row.validity.badInput)
