@@ -24,10 +24,23 @@ function localCell(p,label,kind=null){
   throw Error(label+' must be unoccupied at the start.');
  return {column:p.column,row:p.row,...(kind?{kind}:{})};
 }
-function checkRoutes(cells){
+export const maxLocalEdges=16;
+export function edgeBlocksStep(edges,x,y,nx,ny){
+ return (edges??[]).some(e=>e.axis==='east'?
+  y===ny&&y===e.y&&Math.min(x,nx)===e.x&&Math.abs(x-nx)===1:
+  x===nx&&x===e.x&&Math.min(y,ny)===e.y&&Math.abs(y-ny)===1);
+}
+export function validGridEdges(edges,width,height){
+ return Array.isArray(edges)&&edges.length<=maxLocalEdges&&Array.from(edges).every(e=>
+  e&&Object.getPrototypeOf(e)===Object.prototype&&Object.keys(e).length===3&&
+  ['east','south'].includes(e.axis)&&Number.isInteger(e.x)&&Number.isInteger(e.y)&&
+  e.x>=0&&e.y>=0&&e.x<width-(e.axis==='east'?1:0)&&e.y<height-(e.axis==='south'?1:0))&&
+  new Set(edges.map(e=>e.x+','+e.y+','+e.axis)).size===edges.length;
+}
+function checkRoutes(cells,edges=[]){
  const {width,height,first,opponent}=localOpening;
  const walls=new Set(cells.filter(p=>p.kind==='wall').map(p=>pointKey(p.column,p.row)));
- if(!walls.size)return;
+ if(!walls.size&&!edges.length)return;
  const foe=pointKey(opponent.x+1,opponent.y+1);
  // The stationary foe must not act as the only bridge between open squares.
  const closed=new Set([...walls,foe]);
@@ -36,7 +49,7 @@ function checkRoutes(cells){
  let reachesOpponent=false;
  for(const [column,row] of queue)for(const [dc,dr] of [[-1,0],[1,0],[0,-1],[0,1]]){
   const c=column+dc,r=row+dr,key=pointKey(c,r);
-  if(c<1||c>width||r<1||r>height)continue;
+  if(c<1||c>width||r<1||r>height||edgeBlocksStep(edges,column-1,row-1,c-1,r-1))continue;
   if(key===foe)reachesOpponent=true;
   if(closed.has(key)||seen.has(key))continue;
   seen.add(key);queue.push([c,r]);
@@ -55,7 +68,7 @@ function localTerrainList(cells){
   if(seen.has(key))throw Error('Duplicate terrain square at column '+cell.column+', row '+cell.row+'.');
   seen.add(key);return cell;
  }).sort((a,b)=>pointKey(a.column,a.row)-pointKey(b.column,b.row));
- checkRoutes(result);return result;
+ return result;
 }
 // Waymark v1 paints art; it does not assign movement rules. These are its exported tile keys.
 export const waymarkMaterials=Object.freeze({
@@ -95,13 +108,14 @@ export function mapWaymarkTerrain(tiles,rough,wall){
  for(const key of [rough,wall].filter(Boolean))
   if(!Object.hasOwn(waymarkMaterials,key)||!tiles.includes(key))throw Error('Choose a material present on this map.');
  if(rough&&rough===wall)throw Error('Choose different materials for difficult and blocked squares.');
- return localTerrainList(tiles.flatMap((tile,i)=>{
+ const cells=localTerrainList(tiles.flatMap((tile,i)=>{
   const kind=tile===rough?'rough':tile===wall?'wall':null;
   return kind?[{column:i%localOpening.width+1,row:Math.floor(i/localOpening.width)+1,kind}]:[];
  }));
+ checkRoutes(cells);return cells;
 }
 export function localEncounter(value) {
- if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(k=>!labels.includes(k)&&!['hp','ac','terrainSquares',...squareFields].includes(k)))
+ if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(k=>!labels.includes(k)&&!['hp','ac','terrainSquares','movementEdges',...squareFields].includes(k)))
   throw Error('Expected exactly the fields in the local encounter example, including HP and AC.');
  const result={id:'local-encounter-v1'};
  for(const key of labels){
@@ -127,6 +141,12 @@ export function localEncounter(value) {
    result[key]=localCell(value[key],key==='roughSquare'?'Difficult square':'Blocked square');
   }
  }
- if(!Object.hasOwn(result,'terrainSquares'))checkRoutes(localTerrainSquares(result));
+ if(Object.hasOwn(value,'movementEdges')){
+  if(!validGridEdges(value.movementEdges,localOpening.width,localOpening.height))
+   throw Error('Movement edges require at most 16 unique internal boundaries: zero-based x, y and east or south axis.');
+  result.movementEdges=value.movementEdges.map(({x,y,axis})=>({x,y,axis})).sort((a,b)=>a.y-b.y||a.x-b.x||a.axis.localeCompare(b.axis));
+ }
+ checkRoutes(localTerrainSquares(result),result.movementEdges);
+
  return result;
 }

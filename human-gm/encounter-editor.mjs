@@ -252,6 +252,7 @@ picker.addEventListener('change',async()=>{
   try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));}
   catch{throw Error('Could not read valid UTF-8 encounter JSON.');}
   const {id,...values}=localEncounter(parsed);
+  if(values.movementEdges?.length)throw Error("This editor does not edit movement boundaries. Keep the original JSON and use --encounter FILE.");
   if(selected!==selection)return;
   for(const [key,label] of entries){
    const dt=document.createElement('dt'),dd=document.createElement('dd');

@@ -82,6 +82,13 @@ try{
  assert.deepEqual(mixedState.map.difficult,[{x:0,y:0},{x:4,y:4}]);
  assert.deepEqual(mixedState.map.walls,[{x:5,y:5}]);
  assert.deepEqual(mixedState.maps.warden.walls,[]);
+ for(const movementEdges of [null,[{x:9,y:0,axis:'east'}],[{x:2,y:7,axis:'south'}],
+  [{x:0,y:0,axis:'south'},{x:0,y:0,axis:'east'}],
+  [{x:4,y:5,axis:'east'},{x:4,y:5,axis:'east'}],[{x:4,y:5,axis:'north'}]]){
+  writeFileSync(invalid,JSON.stringify({...sample,movementEdges}));
+  assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/boundaries|connected/);
+  assert.equal(existsSync(path),false);
+ }
  const fresh=prepareParty(path,first,second);
  assert.deepEqual(fresh.map.difficult,[]);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);

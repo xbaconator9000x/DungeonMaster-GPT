@@ -10,7 +10,7 @@ export const quarryScenario={
 export function waypostDemo(engine, scenario=null) {
  const cells=localTerrainSquares(scenario);
  const points=kind=>cells.filter(p=>p.kind===kind).map(p=>({x:p.column-1,y:p.row-1}));
- const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:id==='waypost'?points('wall'):[],difficult:id==='waypost'?points('rough'):[],features:[],discovered:[]});
+ const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,...(id==='waypost'&&scenario?.movementEdges?{movementEdges:scenario.movementEdges}:{}),walls:id==='waypost'?points('wall'):[],difficult:id==='waypost'?points('rough'):[],features:[],discovered:[]});
  const state=engine.newCampaign({
   id:scenario?.id??'waypost-mini',title:scenario?.title??'A Light at the Waypost',premise:scenario?.premise??'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
   startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{...localOpening.first}},companions:[],

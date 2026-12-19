@@ -245,6 +245,11 @@ async function author(){
 }
 try{
  if(authored)await author();
+ const edges=custom&&!authored?[{x:4,y:5,axis:'east'}]:undefined;
+ if(edges){
+  const source=JSON.parse(readFileSync(form,'utf8'));
+  form=join(dir,'movement-boundary.json');writeFileSync(form,JSON.stringify({...source,movementEdges:edges}));
+ }
  labels=custom?JSON.parse(readFileSync(form,'utf8')):null;
  opponent=labels?.opponent??(quarry?'Slate Construct':'Scrap Sentinel');
  destination=labels?.returnSite??(quarry?'Quarry Office':'Warden’s Shelter');
@@ -304,10 +309,11 @@ try{
  assert.equal((await act(two,request)).status,409);
  assert.equal((await act(one,{...request,actor:'pc',direction:'south'})).status,409);
  assert.equal(read().revision,current.revision);
- if(mixed){
-  assert(await p2.getByRole('button',{name:'Move east',exact:true}).isHidden(),'solid wall blocks east');
+ if(mixed||edges){
+  assert(await p2.getByRole('button',{name:'Move east',exact:true}).isHidden(),'authored obstacle blocks east');
   assert.equal((await act(two,{...request,direction:'east'})).status,409);
   assert.equal(read().revision,current.revision);
+  assert.equal(read().combat.economy.move,current.combat.economy.move);
  }
  await p2.getByRole('button',{name:'Move north',exact:true}).press('Enter');
  await p2.getByText('Action saved.',{exact:true}).waitFor();
@@ -326,6 +332,8 @@ try{
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
  assert.deepEqual(read().maps.waypost.difficult,expectedRough);
  assert.deepEqual(read().maps.waypost.walls,expectedWalls);
+ assert.deepEqual(read().maps.waypost.movementEdges,edges);
+ if(edges)assert(await p2.getByRole('button',{name:'Move east',exact:true}).isVisible(),'east is open from the square north of the boundary');
  await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
@@ -364,7 +372,7 @@ try{
  }
  assert(received.length>=12);
  for(const value of received){
-  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|discovered/i);
+  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|movementEdges|discovered/i);
   for(const marker of value.board?.tokens??[]){
    assert.deepEqual(Object.keys(marker).sort(),['kind','name','x','y']);
    assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name===opponent);

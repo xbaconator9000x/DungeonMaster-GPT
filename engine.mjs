@@ -1,3 +1,4 @@
+import { edgeBlocksStep, validGridEdges } from './web/local-encounter.mjs';
 import { srdStep, buildSRDCharacter } from './srd-character.mjs';
 import { nextCharacterStep } from './chat-character.mjs';
 // Pure engine: inject RNG for tests; default Math.random for gameplay.
@@ -343,6 +344,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const at=p=>p&&int(p.x,0,m.width-1)&&int(p.y,0,m.height-1);
   for(const k of ["walls","difficult","terrain","features","discovered"]){check(Array.isArray(m[k])&&m[k].length<=14400&&m[k].every(at),"invalid map layer "+k)}
   for(const k of ["walls","difficult","terrain","discovered"])check(new Set(m[k].map(cellKey)).size===m[k].length,"duplicate map cell: "+k);
+  if(m.movementEdges!==undefined)check(localPlayerSeats&&m.kind==="battlefield"&&validGridEdges(m.movementEdges,m.width,m.height),"invalid local movement edges");
   check(m.terrain.every(t=>terrainTypes.includes(t.type)),"invalid terrain type");
   check(m.features.every(f=>key(f.id)&&words(f.label,100)&&["door","stairs","tree","pillar","water","furniture","landmark","trap","chest","light","cover","bridge","exit"].includes(f.kind)&&typeof f.hidden==="boolean"),"invalid map feature");
   check(new Set(m.features.map(f=>f.id)).size===m.features.length,"duplicate map feature");
@@ -569,7 +571,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(hit){dice=attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
   return {...r,attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
  }
- function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
+ function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");const edges=geometry(s).movementEdges,between=(a,b)=>edgeBlocksStep(edges,a.x,a.y,b.x,b.y);if(p.x!==from.x&&p.y!==from.y){const h={x:p.x,y:from.y},v={x:from.x,y:p.y};check(!blocked(s,h)&&!blocked(s,v),"blocked corner");check(!between(from,h)&&!between(from,v)&&!between(h,p)&&!between(v,p),"movement boundary blocks step");}else check(!between(from,p),"movement boundary blocks step");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
   validate(s);const a=entity(s,id);check(onMap(s,a)&&capable(a)&&point(s,destination),"invalid path actor/destination");const budget=s.combat?(s.combat.order[s.combat.index]===id&&!s.combat.pending?s.combat.economy.move:0):speed(a);const max=Math.min(budget,options.budget??budget);check(int(max,0,1000),"invalid path budget");
   const known=s.maps&&settings(s).fogOfWar&&options.knownOnly!==false?new Set(currentMap(s).discovered.map(cellKey)):null;
