@@ -11,6 +11,10 @@ A ChatGPT-led, persistent solo D&D campaign: the player talks to the DM in chat,
 
 **Current limit:** the chat-to-engine-to-private-save loop still needs a verified, automatic connection across chats. Today, running this from ChatGPT requires supplying the current private save and executing/verifying engine actions through a trusted tool or local workflow. Simply opening this repository in a ChatGPT conversation does not start an autonomous game. See [DM protocol](docs/DM_PROTOCOL.md), [private persistence](docs/PRIVATE_PERSISTENCE.md), and [roadmap](docs/ROADMAP.md).
 
+## Waymark map maker
+
+[Waymark](map-maker/README.md) is a standalone overhead battle-map editor with textured terrain, draggable paths and rooms, and scalable props. It saves editable maps locally and exports PNGs for VTTs, including D&D Beyond Maps. It does not launch or alter a campaign. Open `map-maker/index.html` or build the [offline Android app](map-maker-android/README.md).
+
 ## Developer quick start
 Requires Node.js 20+; no dependencies.
 

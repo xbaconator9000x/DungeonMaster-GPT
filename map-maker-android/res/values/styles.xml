@@ -1,0 +1,9 @@
+<resources>
+  <style name="MapMakerTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#24291F</item>
+    <item name="android:statusBarColor">#24291F</item>
+    <item name="android:navigationBarColor">#24291F</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorAccent">#D6AD72</item>
+  </style>
+</resources>
