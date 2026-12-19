@@ -42,7 +42,9 @@ Append `quarry` to the preparation command to open **The Bell at Slate Quarry** 
 
 ### Use your own scenario labels
 
-Copy `human-gm/examples/glasshouse.json` to a private file and edit its eleven text fields and two numbers, then run:
+On the GM computer, run `node human-gm/author-encounter.mjs` and open the printed local address. Start from the example or fill in the fields yourself. Invalid entries block **Download encounter JSON**. The editor does not read character saves, start a table or collect seat credentials. Stop it with Ctrl+C after downloading the file.
+
+If you prefer to edit JSON directly, copy `human-gm/examples/glasshouse.json` to a private file and edit its eleven text fields and two numbers, then run:
 
 ```sh
 node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE --encounter MY_ENCOUNTER.json

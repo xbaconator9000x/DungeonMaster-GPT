@@ -9,14 +9,13 @@ import { engine } from '../engine.mjs';
 import { createLocalHumanTable } from './local-table.mjs';
 import { prepareParty } from './prepare-party.mjs';
 import { create } from './reviewed-pc-test-fixture.mjs';
+import { createEncounterEditor } from './author-encounter.mjs';
 
 const quarry=process.argv.includes('--quarry');
 const custom=process.argv.includes("--custom");
-const form=new URL("./examples/glasshouse.json",import.meta.url);
-const labels=custom?JSON.parse(readFileSync(form,"utf8")):null;
-const opponent=labels?.opponent??(quarry?"Slate Construct":"Scrap Sentinel");
-const destination=labels?.returnSite??(quarry?"Quarry Office":"Warden’s Shelter");
-const returned=labels?.outcome??(quarry?"Bell returned":"Lantern returned");
+const authored=process.argv.includes('--author');
+assert(!authored||custom,'Use --author with --custom');
+let form=new URL('./examples/glasshouse.json',import.meta.url),labels,opponent,destination,returned;
 
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
 const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
@@ -45,7 +44,37 @@ async function joinSeat(token,player,name){
 }
 const read=()=>JSON.parse(readFileSync(path,'utf8'));
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
+async function author(){
+ const editor=createEncounterEditor();editor.listen();await once(editor.server,'listening');
+ let b;
+ try{
+  b=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM||undefined});
+  const p=await b.newPage({acceptDownloads:true,viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.goto('http://127.0.0.1:'+editor.server.address().port+'/');
+  const button=p.getByRole('button',{name:'Download encounter JSON'});
+  assert(await button.isDisabled());
+  await p.getByRole('button',{name:'Fill with an example'}).press('Enter');
+  await p.getByRole('textbox',{name:'Adventure title'}).fill('The Orchard Lantern');
+  await p.getByRole('textbox',{name:'Opponent name'}).fill('Orchard Bronze Watcher');
+  const hp=p.getByRole('spinbutton',{name:'Opponent HP (1–30)'});
+  await hp.fill('31');assert(await button.isDisabled());
+  assert.match(await p.getByRole('status').innerText(),/check opponent hp/i);
+  await hp.fill('6');assert(await button.isEnabled());
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
+  form=join(dir,'from-editor.json');await file.saveAs(form);
+  const saved=JSON.parse(readFileSync(form,'utf8'));
+  assert.equal(saved.title,'The Orchard Lantern');assert.equal(saved.opponent,'Orchard Bronze Watcher');
+  assert.equal(saved.hp,6);assert.equal(Object.hasOwn(saved,'id'),false);
+ }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
+}
 try{
+ if(authored)await author();
+ labels=custom?JSON.parse(readFileSync(form,'utf8')):null;
+ opponent=labels?.opponent??(quarry?'Slate Construct':'Scrap Sentinel');
+ destination=labels?.returnSite??(quarry?'Quarry Office':'Warden’s Shelter');
+ returned=labels?.outcome??(quarry?'Bell returned':'Lantern returned');
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
  const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft a local encounter</title>
+<style>
+ body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#202332;background:#faf9f4}
+ label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,button{font:inherit;padding:.4rem}
+ input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
+ button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
+</style>
+<main>
+ <h1>Draft a local encounter</h1>
+ <p>Write one fight, then a return scene. The map, opponent actions and number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <button id="example" type="button">Fill with an example</button>
+ <form id="editor" novalidate>
+  <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
+  <fieldset id="closing"><legend>Return and ending</legend></fieldset>
+  <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>
+  <button id="download" type="submit" disabled>Download encounter JSON</button>
+ </form>
+ <h2>Start the table</h2>
+ <p>Stop this editor after downloading. With two separately reviewed character saves, run <code>node human-gm/prepare-party.mjs NEW_TABLE FIRST_SAVE SECOND_SAVE --encounter FILE</code>, replacing the placeholders with your private file paths. Use the documented local table launch steps and give each player only their own seat credential.</p>
+</main>
+<script type="module" src="/editor.mjs"></script>
+</html>
