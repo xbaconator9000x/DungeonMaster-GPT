@@ -22,7 +22,7 @@ jobs:
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom
           node human-gm/waypost-browser-test.mjs --custom --author
-          node human-gm/waypost-browser-test.mjs --custom --author --wall
+          node human-gm/waypost-browser-test.mjs --custom --author --mixed
       - uses: actions/upload-artifact@v4
         if: always()
         with:

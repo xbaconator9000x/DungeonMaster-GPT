@@ -18,7 +18,7 @@
 </style>
 <main>
  <h1>Draft a local encounter</h1>
- <p>Write one fight, then a return scene. The map layout is fixed, but you can mark one difficult or blocked square in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <p>Write one fight, then a return scene. The map layout is fixed, but you can mark difficult and blocked squares in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
  <button id="example" type="button">Fill with an example</button>
  <section aria-labelledby="import-heading">
   <h2 id="import-heading">Open an existing encounter</h2>
@@ -35,17 +35,19 @@
  </section>
  <form id="editor" novalidate>
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
-  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Terrain square (optional)</legend>
-   <p id="rough-help">Choose an open square below or enter its coordinates. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to choose.</p>
+  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Opening terrain (optional)</legend>
+   <p id="rough-help">Choose a tool, then activate a square to paint or erase it. You can also enter coordinates and select Apply terrain tool. Up to 16 squares. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to apply.</p>
    <label for="terrain-kind">Terrain type</label>
-   <select id="terrain-kind"><option value="roughSquare">Difficult ground</option><option value="wallSquare">Solid wall</option></select>
+   <select id="terrain-kind"><option value="rough">Difficult ground</option><option value="wall">Solid wall</option><option value="erase">Erase terrain</option></select>
    <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
-   <p id="rough-selection" role="status">No terrain square selected.</p>
-   <button id="rough-clear" type="button" disabled>Clear terrain square</button>
+   <p id="rough-selection" role="status">No terrain placed.</p>
+
    <label for="rough-column">Terrain square column (1–10)</label>
    <input id="rough-column" type="number" min="1" max="10" step="1">
    <label for="rough-row">Terrain square row (1–8)</label>
    <input id="rough-row" type="number" min="1" max="8" step="1">
+   <button id="rough-apply" type="button">Apply terrain tool</button>
+   <p id="rough-action" role="status"></p>
   </fieldset>
   <fieldset id="closing"><legend>Return and ending</legend></fieldset>
   <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>

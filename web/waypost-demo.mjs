@@ -1,4 +1,4 @@
-import {localOpening} from './local-encounter.mjs';
+import {localOpening,localTerrainSquares} from './local-encounter.mjs';
 // An original, self-contained two-scene campaign, with no private saves or sourcebook prose.
 export const quarryScenario={
  id:'quarry-mini',title:'The Bell at Slate Quarry',site:'Slate Quarry',returnSite:'Quarry Office',
@@ -8,8 +8,9 @@ export const quarryScenario={
  end:'The quarry adventure is complete.'
 };
 export function waypostDemo(engine, scenario=null) {
- const rough=scenario?.roughSquare,wall=scenario?.wallSquare;
- const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:id==='waypost'&&wall?[{x:wall.column-1,y:wall.row-1}]:[],difficult:id==='waypost'&&rough?[{x:rough.column-1,y:rough.row-1}]:[],features:[],discovered:[]});
+ const cells=localTerrainSquares(scenario);
+ const points=kind=>cells.filter(p=>p.kind===kind).map(p=>({x:p.column-1,y:p.row-1}));
+ const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:id==='waypost'?points('wall'):[],difficult:id==='waypost'?points('rough'):[],features:[],discovered:[]});
  const state=engine.newCampaign({
   id:scenario?.id??'waypost-mini',title:scenario?.title??'A Light at the Waypost',premise:scenario?.premise??'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
   startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{...localOpening.first}},companions:[],

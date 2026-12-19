@@ -1,4 +1,4 @@
-import { localEncounter,localOpening } from './local-encounter.mjs';
+import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain } from './local-encounter.mjs';
 const form=document.querySelector('#editor');
 const status=document.querySelector('#validation');
 const download=document.querySelector('#download');
@@ -23,7 +23,10 @@ for(const [key,title,example] of entries){
 }
 const terrainKind=document.querySelector('#terrain-kind');
 const column=document.querySelector('#rough-column'),row=document.querySelector('#rough-row');
-const grid=document.querySelector('#rough-grid'),clearSquare=document.querySelector('#rough-clear');
+const grid=document.querySelector('#rough-grid'),actionStatus=document.querySelector('#rough-action');
+const terrain=new Map();
+const keyAt=(column,row)=>column+','+row;
+const terrainLabel=kind=>kind==='wall'?'Solid wall':kind==='rough'?'Difficult ground':'Open ground';
 const squareStatus=document.querySelector('#rough-selection'),squares=[];
 const {width,height,first,second,opponent}=localOpening;
 const starts=[['Player one start',first],['Player two start',second],['Opponent start',opponent]];
@@ -46,7 +49,7 @@ for(let y=0;y<height;y++){
   button.addEventListener('focus',()=>setGridFocus(index));
   button.addEventListener('click',()=>{
    if(start)return;
-   column.value=x+1;row.value=y+1;refresh();
+   column.value=x+1;row.value=y+1;applyTerrain();
   });
   button.addEventListener('keydown',event=>{
    const shift={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -61,34 +64,48 @@ for(let y=0;y<height;y++){
  grid.append(line);
 }
 function syncSquares(){
- const c=column.valueAsNumber,r=row.valueAsNumber,hasCoordinates=Boolean(column.value||row.value||column.validity.badInput||row.validity.badInput);
- const chosen=squares.find(s=>!s.start&&s.x+1===c&&s.y+1===r);
  for(const s of squares){
   if(s.start)continue;
-  s.button.setAttribute('aria-pressed',String(s===chosen));
-  s.button.textContent=s===chosen?(terrainKind.value==='wallSquare'?'■':'✓'):'·';
+  const kind=terrain.get(keyAt(s.x+1,s.y+1))?.kind;
+  s.button.setAttribute('aria-pressed',String(Boolean(kind)));
+  s.button.setAttribute('aria-label',position(s.x,s.y)+', '+terrainLabel(kind));
+  s.button.textContent=kind==='wall'?'■':kind==='rough'?'✓':'·';
  }
- if(chosen&&!grid.contains(document.activeElement))setGridFocus(chosen.y*width+chosen.x);
- squareStatus.textContent=chosen?position(chosen.x,chosen.y)+(terrainKind.value==='wallSquare'?' is blocked by a solid wall.':' is difficult terrain.'):hasCoordinates?'No valid terrain square selected.':'No terrain square selected.';
- clearSquare.disabled=!hasCoordinates;
+ squareStatus.textContent=terrain.size?terrain.size+' of '+maxLocalTerrain+' terrain squares placed.':'No terrain placed.';
 }
-clearSquare.addEventListener('click',()=>{
- column.value='';row.value='';refresh();squares[focusSquare].button.focus();
+function applyTerrain(){
+ const c=column.valueAsNumber,r=row.valueAsNumber,kind=terrainKind.value;
+ for(const el of [column,row])el.removeAttribute('aria-invalid');
+ if(!Number.isInteger(c)||!Number.isInteger(r)||c<1||c>width||r<1||r>height){
+  for(const el of [column,row])el.setAttribute('aria-invalid','true');
+  actionStatus.textContent='Enter a column from 1 to '+width+' and a row from 1 to '+height+'.';return;
+ }
+ const square=squares[(r-1)*width+c-1],key=keyAt(c,r);
+ if(square.start){actionStatus.textContent='That square must be unoccupied at the start.';return;}
+ if(kind!=='erase'&&terrain.size>=maxLocalTerrain&&!terrain.has(key)){
+  actionStatus.textContent='The grid has '+maxLocalTerrain+' terrain squares. Erase one before adding more.';return;
+ }
+ if(kind==='erase')terrain.delete(key);
+ else terrain.set(key,{column:c,row:r,kind});
+ setGridFocus((r-1)*width+c-1);
+ actionStatus.textContent=position(c-1,r-1)+': '+terrainLabel(terrain.get(key)?.kind)+'.';
+ refresh();
+}
+document.querySelector('#rough-apply').addEventListener('click',applyTerrain);
+for(const el of [column,row])el.addEventListener('keydown',event=>{
+ if(event.key==='Enter'){event.preventDefault();applyTerrain();}
 });
 function refresh(){
  syncSquares();
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
- for(const el of [...controls.values(),column,row])el.removeAttribute('aria-invalid');
- if(column.value||row.value||column.validity.badInput||row.validity.badInput)
-  values[terrainKind.value]={column:column.valueAsNumber,row:row.valueAsNumber};
+ for(const el of controls.values())el.removeAttribute('aria-invalid');
+ if(terrain.size)values.terrainSquares=[...terrain.values()];
  const missing=entries.find(([key])=>!controls.get(key).value);
  if(missing){status.textContent='Enter '+missing[1].toLowerCase()+'.';download.disabled=true;return null;}
  try{
   const {id,...result}=localEncounter(values);
   status.textContent='Ready to download. No table has been created.';download.disabled=false;return result;
  }catch(error){
-  if(/^(Difficult|Blocked) square/.test(error.message))
-   for(const el of [column,row])el.setAttribute('aria-invalid','true');
   const key=error.message.match(/: (\w+)\.$/)?.[1];
   controls.get(key)?.setAttribute('aria-invalid','true');
   const title=entries.find(([name])=>name===key)?.[1];
@@ -119,11 +136,13 @@ picker.addEventListener('change',async()=>{
    const dt=document.createElement('dt'),dd=document.createElement('dd');
    dt.textContent=label;dd.textContent=values[key];preview.append(dt,dd);
   }
-  const dt=document.createElement('dt'),dd=document.createElement('dd');
-  const cell=values.wallSquare??values.roughSquare;
-  dt.textContent=values.wallSquare?'Solid wall':'Difficult square';
-  dd.textContent=cell?'Column '+cell.column+', row '+cell.row:'None';
-  preview.append(dt,dd);
+  const cells=localTerrainSquares(values);
+  for(const cell of cells.length?cells:[null]){
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=cell?terrainLabel(cell.kind):'Terrain';
+   dd.textContent=cell?position(cell.column-1,cell.row-1):'None';
+   preview.append(dt,dd);
+  }
   pending=values;review.hidden=false;
   importStatus.textContent='Valid encounter. Review the preview before replacing any fields.';
  }catch(error){
@@ -133,9 +152,9 @@ picker.addEventListener('change',async()=>{
 document.querySelector('#import-apply').addEventListener('click',()=>{
  if(!pending)return;
  for(const [key] of entries)controls.get(key).value=pending[key];
- terrainKind.value=pending.wallSquare?'wallSquare':'roughSquare';
- const cell=pending.wallSquare??pending.roughSquare;
- column.value=cell?.column??'';row.value=cell?.row??'';
+ terrain.clear();
+ for(const cell of localTerrainSquares(pending))terrain.set(keyAt(cell.column,cell.row),cell);
+ terrainKind.value='rough';column.value='';row.value='';actionStatus.textContent='';
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -144,9 +163,9 @@ document.querySelector('#import-cancel').addEventListener('click',()=>{
 });
 form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
- if([...controls.values(),column,row].some(el=>el.value||el.validity.badInput)&&!confirm('Replace the current fields with the example?'))return;
+ if((terrain.size||[...controls.values(),column,row].some(el=>el.value||el.validity.badInput))&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
- terrainKind.value='roughSquare';column.value='';row.value='';
+ terrainKind.value='rough';terrain.clear();column.value='';row.value='';actionStatus.textContent='';
  refresh();controls.get('title').focus();
 });
 form.addEventListener('submit',event=>{

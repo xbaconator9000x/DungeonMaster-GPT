@@ -56,6 +56,32 @@ try{
  writeFileSync(invalid,JSON.stringify({...sample,roughSquare:{column:2,row:1},wallSquare:{column:2,row:2}}));
  assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/not both/i);
  assert.equal(existsSync(path),false);
+ const cell=(column,row,kind='wall')=>({column,row,kind});
+ for(const [terrainSquares,message] of [
+  [null,/terrain list/],
+  [Array.from({length:17},(_,i)=>cell(i%10+1,Math.floor(i/10)+1)),/at most 16/],
+  [[cell(2,1),cell(2,1,'rough')],/Duplicate/],
+  [[cell(2,1,'secret')],/rough or wall/],
+  [[cell(11,1)],/column from 1 to 10/],
+  [[{...cell(1,1),secret:true}],/Terrain square/],
+  [[cell(4,6,'rough')],/unoccupied/],
+  [[cell(1,2),cell(2,1)],/open squares connected/],
+  [[cell(4,4),cell(3,5),cell(5,5),cell(3,6),cell(4,7),cell(5,7),cell(6,6)],/connected/],
+ ]){
+  writeFileSync(invalid,JSON.stringify({...sample,terrainSquares}));
+  assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),message);
+  assert.equal(existsSync(path),false);
+ }
+ writeFileSync(invalid,JSON.stringify({...sample,terrainSquares:[],roughSquare:{column:1,row:1}}));
+ assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/not both/);
+ assert.equal(existsSync(path),false);
+ const mixed=join(dir,'mixed-encounter.json');
+ writeFileSync(mixed,JSON.stringify({...sample,terrainSquares:[cell(6,6),cell(5,5,'rough'),cell(1,1,'rough')]}));
+ const mixedState=prepareParty(join(dir,'mixed-table.json'),first,second,'--encounter',mixed);
+ assert.deepEqual(mixedState.localEncounter.terrainSquares,[cell(1,1,'rough'),cell(5,5,'rough'),cell(6,6)]);
+ assert.deepEqual(mixedState.map.difficult,[{x:0,y:0},{x:4,y:4}]);
+ assert.deepEqual(mixedState.map.walls,[{x:5,y:5}]);
+ assert.deepEqual(mixedState.maps.warden.walls,[]);
  const fresh=prepareParty(path,first,second);
  assert.deepEqual(fresh.map.difficult,[]);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);

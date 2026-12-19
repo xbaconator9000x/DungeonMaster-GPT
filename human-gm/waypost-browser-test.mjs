@@ -14,8 +14,10 @@ import { createEncounterEditor } from './author-encounter.mjs';
 const quarry=process.argv.includes('--quarry');
 const custom=process.argv.includes("--custom");
 const authored=process.argv.includes('--author');
-const wall=process.argv.includes('--wall');
-assert(!wall||authored,'Use --wall with --author');
+const mixed=process.argv.includes('--mixed');
+assert(!mixed||authored,'Use --mixed with --author');
+const expectedRough=authored?[{x:4,y:4}]:[];
+const expectedWalls=mixed?[{x:5,y:5},{x:8,y:6}]:[];
 assert(!authored||custom,'Use --author with --custom');
 let form=new URL('./examples/glasshouse.json',import.meta.url),labels,opponent,destination,returned;
 
@@ -61,7 +63,8 @@ async function author(){
   const picker=p.getByLabel('Encounter JSON file');
   const column=p.getByLabel('Terrain square column (1–10)'),row=p.getByLabel('Terrain square row (1–8)');
   const grid=p.getByRole('group',{name:'Opening map squares'});
-  const square=(c,r)=>grid.getByRole('button',{name:'Column '+c+', row '+r,exact:true});
+  const square=(c,r)=>grid.getByRole('button',{name:new RegExp('^Column '+c+', row '+r+', ')});
+  const kind=p.getByLabel('Terrain type'),setTool=type=>kind.selectOption(type);
   assert.equal(await grid.getByRole('button',{includeHidden:true}).count(),80);
   const input=Buffer.from(readFileSync(form));
   const original=JSON.parse(input.toString('utf8'));
@@ -98,18 +101,23 @@ async function author(){
   await apply.press('Enter');
   assert(await title.evaluate(el=>document.activeElement===el));
   assert.equal(await title.inputValue(),original.title);
-  assert.equal(await column.inputValue(),'6');assert.equal(await row.inputValue(),'4');
+  assert.equal(await column.inputValue(),'');assert.equal(await row.inputValue(),'');
   assert(await preview.isHidden());
   assert.equal(await square(6,4).getAttribute('aria-pressed'),'true');
-  await p.getByRole('button',{name:'Clear terrain square'}).press('Enter');
-  assert.equal(await column.inputValue(),'');assert.equal(await row.inputValue(),'');
+  await setTool('erase');
+  await square(6,4).press('Enter');
   assert.equal(await square(6,4).getAttribute('aria-pressed'),'false');
-  await square(5,4).tap();
-  assert.equal(await column.inputValue(),'5');assert.equal(await row.inputValue(),'4');
-  await square(5,4).press('ArrowDown');
-  assert(await square(5,5).evaluate(el=>el===document.activeElement));
-  await square(5,5).press('Space');
+  assert.equal(await square(6,4).getAttribute('aria-label'),'Column 6, row 4, Open ground');
+  await setTool('rough');
+  await square(5,5).tap();
+  assert.equal(await column.inputValue(),'5');assert.equal(await row.inputValue(),'5');
+  await square(5,5).press('ArrowRight');
+  assert(await square(6,5).evaluate(el=>el===document.activeElement));
+  await square(6,5).press('Space');
   assert.equal(await square(5,5).getAttribute('aria-pressed'),'true');
+  assert.equal(await square(6,5).getAttribute('aria-pressed'),'true');
+  await setTool('erase');
+  await square(6,5).press('Enter');
   const blocked=grid.getByRole('button',{name:'Column 5, row 6, Player two start',exact:true});
   assert.equal(await blocked.getAttribute('aria-disabled'),'true');
   await square(5,5).press('ArrowDown');assert(await blocked.evaluate(el=>el===document.activeElement));
@@ -121,36 +129,46 @@ async function author(){
   await hp.fill('31');assert(await button.isDisabled());
   assert.match(await p.locator('#validation').innerText(),/check opponent hp/i);
   await hp.fill('6');assert(await button.isEnabled());
-  await row.fill('');assert(await button.isDisabled());
-  await column.fill('5');await row.fill('6');
-  assert(await button.isDisabled());
-  assert.match(await p.locator('#validation').innerText(),/must be unoccupied/);
-  assert.equal(await square(5,5).getAttribute('aria-pressed'),'false');
-  await square(5,5).tap();assert(await button.isEnabled());
-  const kind=p.getByLabel('Terrain type');
-  if(wall){
-   const invalidMixed=Buffer.from(JSON.stringify({...original,roughSquare:{column:1,row:1},wallSquare:{column:5,row:5}}));
-   await select(invalidMixed);
-   await p.locator('#import-status').filter({hasText:'not both'}).waitFor();
-   assert(await preview.isHidden());
-   assert.equal(await kind.inputValue(),'roughSquare');
-   const wallDraft=Buffer.from(JSON.stringify({...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,wallSquare:{column:6,row:4}}));
-   await select(wallDraft);
-   await preview.getByText('Solid wall',{exact:true}).waitFor();
-   assert.equal(await kind.inputValue(),'roughSquare');
+  const applyTerrain=p.getByRole('button',{name:'Apply terrain tool'});
+  await row.fill('');await applyTerrain.press('Enter');
+  assert.match(await p.locator('#rough-action').innerText(),/Enter a column/);
+  assert(await button.isEnabled(),'incomplete coordinate draft does not corrupt placed terrain');
+  await column.fill('5');await row.fill('6');await applyTerrain.press('Enter');
+  assert.match(await p.locator('#rough-action').innerText(),/must be unoccupied/);
+  assert.equal(await square(5,5).getAttribute('aria-pressed'),'true');
+  if(mixed){
+   // Legacy walls can be reopened, then the editor writes the new mixed list.
+   const wallDraft=Buffer.from(JSON.stringify({...original,title:'Legacy wall',wallSquare:{column:6,row:4}}));
+   await select(wallDraft);await preview.getByText('Solid wall',{exact:true}).waitFor();
+   await apply.press('Enter');assert.equal(await square(6,4).innerText(),'■');
+   const draft=Buffer.from(JSON.stringify({...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,terrainSquares:[
+    {column:5,row:5,kind:'rough'},{column:6,row:6,kind:'wall'},{column:9,row:7,kind:'rough'},
+   ]}));
+   await select(draft);
+   await preview.getByText('Column 6, row 6',{exact:true}).waitFor();
+   assert.equal(await preview.getByText('Difficult ground',{exact:true}).count(),2);
+   assert.equal(await square(6,4).innerText(),'■','file preview does not change placed terrain');
    await apply.press('Enter');
-   assert.equal(await kind.inputValue(),'wallSquare');
-   assert.equal(await square(6,4).innerText(),'■');
-   await square(6,6).tap();
-   assert.match(await p.locator('#rough-selection').innerText(),/blocked by a solid wall/);
+   assert.equal(await square(6,4).innerText(),'·');
    assert.equal(await square(6,6).innerText(),'■');
+   assert.equal(await square(9,7).innerText(),'✓');
+   await setTool('wall');
+   await column.fill('9');await row.fill('7');await applyTerrain.press('Enter');
+   assert.equal(await square(9,7).innerText(),'■','changing a square replaces its type');
+   await square(1,2).tap();await square(2,1).tap();
+   assert(await button.isDisabled());
+   assert.match(await p.locator('#validation').innerText(),/open squares connected/);
+   await setTool('erase');await square(1,2).press('Enter');await square(2,1).press('Enter');
+   assert(await button.isEnabled());
   }
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
   const saved=JSON.parse(readFileSync(form,'utf8'));
   assert.equal(saved.title,'The Orchard Lantern');assert.equal(saved.opponent,'Orchard Bronze Watcher');
-  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,[wall?'wallSquare':'roughSquare']:wall?{column:6,row:6}:{column:5,row:5}});
+  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,terrainSquares:[
+   {column:5,row:5,kind:'rough'},...(mixed?[{column:6,row:6,kind:'wall'},{column:9,row:7,kind:'wall'}]:[]),
+  ]});
   assert.deepEqual(JSON.parse(readFileSync(new URL('./examples/glasshouse.json',import.meta.url),'utf8')),original);
   assert.deepEqual(requests,[],'choosing, previewing and exporting a file makes no HTTP requests');
  }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
@@ -164,10 +182,10 @@ try{
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
  const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
- assert.deepEqual(state.map.difficult,authored&&!wall?[{x:4,y:4}]:[]);
+ assert.deepEqual(state.map.difficult,expectedRough);
  assert.deepEqual(state.maps.waypost.difficult,state.map.difficult);
  assert.deepEqual(state.maps.warden.difficult,[]);
- assert.deepEqual(state.maps.waypost.walls,wall?[{x:5,y:5}]:[]);
+ assert.deepEqual(state.maps.waypost.walls,expectedWalls);
  assert.deepEqual(state.maps.warden.walls,[]);
  if(custom){assert.equal(state.actors.sentinel.hp,labels.hp);assert.equal(state.actors.sentinel.ac,labels.ac);}
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
@@ -216,7 +234,7 @@ try{
  assert.equal((await act(two,request)).status,409);
  assert.equal((await act(one,{...request,actor:'pc',direction:'south'})).status,409);
  assert.equal(read().revision,current.revision);
- if(wall){
+ if(mixed){
   assert(await p2.getByRole('button',{name:'Move east',exact:true}).isHidden(),'solid wall blocks east');
   assert.equal((await act(two,{...request,direction:'east'})).status,409);
   assert.equal(read().revision,current.revision);
@@ -225,7 +243,7 @@ try{
  await p2.getByText('Action saved.',{exact:true}).waitFor();
  const moved=read(),movedPos={x:startPos.x,y:startPos.y-1};
  assert.deepEqual(moved.actors['pc-two'].pos,movedPos);
- assert.equal(moved.combat.economy.move,current.combat.economy.move-(authored&&!wall?10:5));
+ assert.equal(moved.combat.economy.move,current.combat.economy.move-(authored?10:5));
  assert.equal(moved.combat.economy.action,current.combat.economy.action);
  const stale=await act(two,{...request,direction:'south'});
  assert.equal(stale.status,409);
@@ -236,8 +254,8 @@ try{
  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
  await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
- assert.deepEqual(read().maps.waypost.difficult,authored&&!wall?[{x:4,y:4}]:[]);
- if(wall)assert.deepEqual(read().maps.waypost.walls,[{x:5,y:5}]);
+ assert.deepEqual(read().maps.waypost.difficult,expectedRough);
+ assert.deepEqual(read().maps.waypost.walls,expectedWalls);
  await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});
