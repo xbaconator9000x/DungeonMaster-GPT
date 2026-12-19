@@ -2,16 +2,25 @@
 set -euo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 unsigned=false
-if [[ "${1:-}" == "--unsigned" ]]; then unsigned=true; shift; fi
+preview=false
+case "${1:-}" in
+  --unsigned) unsigned=true; shift ;;
+  --preview) preview=true; shift ;;
+esac
 web_root="${1:-$here/../map-maker}"
 suffix=""
 if "$unsigned"; then suffix="-unsigned"; fi
-apk_output="${2:-$here/build/Waymark-Map-Maker-v0.2.0${suffix}.apk}"
+if "$preview"; then suffix="-preview"; fi
+apk_output="${2:-$here/build/Waymark-Map-Maker-v0.3.0${suffix}.apk}"
 if "$unsigned" && [[ "$apk_output" != *-unsigned.apk ]]; then
   echo 'An unsigned build must end in -unsigned.apk.' >&2; exit 2
 fi
 if ! "$unsigned"; then
-  : "${APK_SIGN_KEYSTORE:?the original Waymark signing key is required; use --unsigned for testing packaging only}"
+  if "$preview"; then
+    : "${APK_SIGN_KEYSTORE:?the Waymark side-by-side preview key is required for --preview}"
+  else
+    : "${APK_SIGN_KEYSTORE:?the original Waymark signing key is required; use --unsigned for testing packaging only}"
+  fi
   : "${APK_SIGN_STORE_PASS:?set APK_SIGN_STORE_PASS by a secure method}"
 fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
@@ -68,7 +77,16 @@ LocalAssets().feed((dst / 'index.html').read_text(encoding='utf-8'))
 PY
 mkdir "$work/classes" "$work/dex"
 "$tools/aapt2" compile --dir "$here/res" -o "$work/res.zip"
-"$tools/aapt2" link --manifest "$here/AndroidManifest.xml" -I "$android" -A "$work/assets" -o "$work/base.apk" "$work/res.zip"
+manifest="$here/AndroidManifest.xml"
+package_args=()
+if "$preview"; then
+  # Keep source and Java identity shared, but give the preview a distinct Android
+  # application ID and display label. The original app's sandbox stays untouched.
+  sed 's/android:label="DungeonMaster Map Maker"/android:label="Waymark Preview"/' "$manifest" > "$work/PreviewManifest.xml"
+  manifest="$work/PreviewManifest.xml"
+  package_args=(--rename-manifest-package com.dungeonmastergpt.mapmaker.preview)
+fi
+"$tools/aapt2" link --manifest "$manifest" "${package_args[@]}" -I "$android" -A "$work/assets" -o "$work/base.apk" "$work/res.zip"
 if [[ -n "$compiler" ]]; then compile=("$compiler"); else compile=(java -m jdk.compiler/com.sun.tools.javac.Main); fi
 "${compile[@]}" -source 8 -target 8 -Xlint:-options -classpath "$android" -d "$work/classes" "$here/src/com/dungeonmastergpt/mapmaker/MainActivity.java"
 mapfile -t classes < <(find "$work/classes" -name '*.class' -print)
@@ -83,9 +101,14 @@ if "$unsigned"; then
   exit 0
 fi
 alias="${APK_SIGN_ALIAS:-mapmaker-preview}"
+verify_args=()
+if "$preview"; then
+  alias="${APK_SIGN_ALIAS:-waymark-side-by-side-preview}"
+  verify_args=(--preview)
+fi
 export APK_SIGN_KEY_PASS="${APK_SIGN_KEY_PASS:-$APK_SIGN_STORE_PASS}"
 "$tools/apksigner" sign --ks "$APK_SIGN_KEYSTORE" --ks-key-alias "$alias" --ks-pass env:APK_SIGN_STORE_PASS \
   --key-pass env:APK_SIGN_KEY_PASS --v4-signing-enabled false --out "$work/signed.apk" "$work/aligned.apk"
-"$here/verify-apk.sh" "$work/signed.apk" "$web_root"
+"$here/verify-apk.sh" "${verify_args[@]}" "$work/signed.apk" "$web_root"
 cp -- "$work/signed.apk" "$apk_output"
 echo "Wrote $apk_output"

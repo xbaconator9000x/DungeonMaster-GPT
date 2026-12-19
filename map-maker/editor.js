@@ -3,7 +3,7 @@
 const {terrain,assets,texture,asset}=window.WaymarkArt,$=id=>document.getElementById(id),
  canvas=$('map'),ctx=canvas.getContext('2d'),scroll=$('scroll'),storageKey='waymark-map-v1';
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v)),copy=v=>JSON.parse(JSON.stringify(v));
-const fresh=()=>({version:1,title:'Woodland crossing',width:24,height:16,lighting:'day',tone:50,tiles:Array(384).fill('grass'),paths:[],rooms:[],assets:[]});
+const fresh=()=>({version:1,title:'Woodland crossing',width:24,height:16,lighting:'day',tone:50,tiles:Array(384).fill('grass'),paths:[],rooms:[],walls:[],assets:[]});
 function sample(){
  const m={...fresh(),title:'The Willow Ford',width:22,height:15,tiles:[],lighting:'dusk',tone:63};
  const bank=[9,9,10,10,11,11,11,12,12,11,10,10,9,9,8];
@@ -23,17 +23,19 @@ function sample(){
  ];
  m.assets=entries.map(([type,x,y,scale,rotation=0])=>({type,x,y,scale,rotation}));return m;
 }
-const max={paths:128,rooms:128,assets:512,points:1024};
+const max={paths:128,rooms:128,walls:512,assets:512,points:1024};
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
-const lighting=['day','dusk','night','fog'],pathMaterials=['dirt','pave','plank'],rotations=[0,90,180,270],tools=['terrain','path','room','asset','select','erase','pan'];
+const lighting=['day','dusk','night','fog'],pathMaterials=['dirt','pave','plank'],rotations=[0,90,180,270],tools=['terrain','path','room','walls','asset','select','erase','pan'];
 function assetFits(a,w,h){return isDoor(a.type)?a.x<=w&&a.y<=h:a.x<w&&a.y<h;}
 function valid(m){
  if(m?.version!==1||typeof m.title!=='string'||!m.title.trim()||m.title.length>70||!integer(m.width,6,80)||!integer(m.height,6,80)||!lighting.includes(m.lighting)||!integer(m.tone,0,100))throw Error('Invalid map settings.');
- const lists=['tiles','paths','rooms','assets'];if(lists.some(k=>!Array.isArray(m[k]))||m.tiles.length!==m.width*m.height||m.tiles.some(k=>!Object.hasOwn(terrain,k))||['paths','rooms','assets'].some(k=>m[k].length>max[k]))throw Error('This file has too many elements or contains invalid terrain.');
+ if(m.walls===undefined)m.walls=[]; // Older version-one maps have no standalone walls.
+ const lists=['tiles','paths','rooms','walls','assets'];if(lists.some(k=>!Array.isArray(m[k]))||m.tiles.length!==m.width*m.height||m.tiles.some(k=>!Object.hasOwn(terrain,k))||['paths','rooms','walls','assets'].some(k=>m[k].length>max[k]))throw Error('This file has too many elements or contains invalid terrain.');
  const point=p=>Array.isArray(p)&&p.length===2&&finite(p[0],0,m.width)&&finite(p[1],0,m.height);
  if(m.paths.some(p=>!p||!pathMaterials.includes(p.material)||![.55,1,2,3].includes(p.width)||!Array.isArray(p.points)||!p.points.length||p.points.length>max.points||p.points.some(x=>!point(x))||p.tiled!==undefined&&(typeof p.tiled!=='boolean'||p.tiled&&(p.points.some(([x,y])=>x%1!==.5||y%1!==.5||x>=m.width||y>=m.height)||p.points.some(([x,y],i)=>i&&Math.abs(x-p.points[i-1][0])+Math.abs(y-p.points[i-1][1])!==1)))))throw Error('Invalid path data.');
  if(m.rooms.some(r=>!r||!['rect','oval'].includes(r.shape)||!pathMaterials.includes(r.floor)||!['wood','stone'].includes(r.wall)||typeof r.entrance!=='boolean'||!integer(r.x,0,m.width-1)||!integer(r.y,0,m.height-1)||!integer(r.w,1,m.width-r.x)||!integer(r.h,1,m.height-r.y)))throw Error('Invalid room data.');
+ if(m.walls.some(w=>!w||!['stone','wood'].includes(w.material)||!point(w.a)||!point(w.b)||((w.a[0]===w.b[0])===(w.a[1]===w.b[1]))))throw Error('Invalid wall data.');
  if(m.assets.some(a=>!a||!Object.hasOwn(assets,a.type)||!point([a.x,a.y])||!assetFits(a,m.width,m.height)||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
  return m;
 }
@@ -93,12 +95,12 @@ function draw(c,s,opt={}){
   if(p.material==='plank'){for(const a of [first,last]){c.fillStyle='#60462e';c.fillRect(a[0]-.09,a[1]-.10,.18,.20);}}
  }
  map.paths.forEach(path);if(opt.pending?.type==='path')path(opt.pending.value);
+ const doors=map.assets.filter(a=>isDoor(a.type));
  function room(r){
   const {x,y,w,h}=r,a=x+w/2,b=y+h/2,rx=w/2-.12,ry=h/2-.12;
   c.save();c.shadowColor='#211c18bb';c.shadowBlur=4;c.shadowOffsetX=3;c.shadowOffsetY=5;
   c.beginPath();if(r.shape==='rect')c.rect(x+.12,y+.12,w-.24,h-.24);else c.ellipse(a,b,rx,ry,0,0,Math.PI*2);
   c.fillStyle=pattern(r.floor);c.fill();c.restore();
-  const doors=map.assets.filter(a=>isDoor(a.type));
   function boundary(){
    c.beginPath();
    function segments(start,end,gaps,draw){
@@ -139,6 +141,33 @@ function draw(c,s,opt={}){
   boundary();c.lineWidth=.045;c.strokeStyle=r.wall==='stone'?'#b0ab91':'#c38e66';c.stroke();
  }
  map.rooms.forEach(room);if(opt.pending?.type==='room')room(opt.pending.value);
+ function wallSpans(w,add){
+  const horizontal=w.a[1]===w.b[1],perp=horizontal?1:0,axis=1-perp,fixed=w.a[perp],
+   lo=Math.min(w.a[axis],w.b[axis]),hi=Math.max(w.a[axis],w.b[axis]);
+  const gaps=doors.filter(d=>horizontal===!(d.rotation%180)).map(d=>{
+   const [v,f]=horizontal?[d.x,d.y]:[d.y,d.x],half=Math.min(1.1,.42*d.scale);
+   return Math.abs(f-fixed)<=.10&&v>=lo&&v<=hi?[Math.max(lo,v-half),Math.min(hi,v+half)]:null;
+  }).filter(Boolean).sort((a,b)=>a[0]-b[0]);
+  let from=lo;
+  for(const [g0,g1] of gaps){if(g0>from)add(horizontal,fixed,from,g0);from=Math.max(from,g1);}
+  if(hi>from)add(horizontal,fixed,from,hi);
+ }
+ function drawWalls(){
+  const visible=opt.pending?.type==='walls'&&opt.pending.value?[...map.walls,opt.pending.value]:map.walls;
+  for(const material of ['stone','wood']){
+   const segments=[];for(const w of visible)if(w.material===material)wallSpans(w,(...p)=>segments.push(p));
+   if(!segments.length)continue;c.save();c.lineCap='butt';
+   for(const [width,colour] of [[.30,'#312b23'],[.22,pattern(material==='stone'?'pave':'plank')],[.034,material==='stone'?'#b0ab91':'#c38e66']]){
+    c.beginPath();for(const [horizontal,fixed,lo,hi] of segments){
+     // Extend ends by half the stroke so touching runs meet cleanly, but
+     // keep the doorway centre cut out underneath the separate door art.
+     const l=lo-width/2,h=hi+width/2;
+     c.moveTo(horizontal?l:fixed,horizontal?fixed:l);c.lineTo(horizontal?h:fixed,horizontal?fixed:h);
+    }c.lineWidth=width;c.strokeStyle=colour;c.stroke();
+   }c.restore();
+  }
+ }
+ drawWalls();
  function drawAsset(a){
   c.save();c.translate(a.x,a.y);c.rotate(a.rotation*Math.PI/180);c.scale(a.scale,a.scale);asset(c,a.type);c.restore();
  }
@@ -172,7 +201,7 @@ function size(){
  canvas.width=Math.ceil(map.width*cellPixels);canvas.height=Math.ceil(map.height*cellPixels);
  canvas.style.width=map.width*cssCell+'px';canvas.style.height=map.height*cssCell+'px';
 }
-const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path. Turn Snap on to lay connected orthogonal tiles.',room:'Drag across squares to build a room. For a round room, drag a square.',asset:'Tap to place. With Snap on, props sit in tile centres and doors sit on edges. Use Select to adjust the size or orientation.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
+const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for bigger areas.',path:'Drag to draw a continuous path. Turn Snap on to lay connected orthogonal tiles.',room:'Drag across squares to build a room. For a round room, drag a square.',walls:'Drag to draw a horizontal or vertical wall. Snap aligns it with square edges.',asset:'Tap to place. With Snap on, props sit in tile centres and doors sit on edges. Use Select to adjust the size or orientation.',select:'Tap an asset to select it, or drag to move it.',erase:'Tap to erase the top object, wall, room or path.',pan:'Drag to pan. Select a drawing tool to edit again.'};
 function refresh(resize=false){
  if(resize)size();$('mapInfo').textContent=map.width+' × '+map.height+' squares';
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('help').textContent=messages[tool];
@@ -229,8 +258,8 @@ function assetAt(p){
 function roomAt(p){return map.rooms.findLastIndex(r=>r.shape==='oval'?((p[0]-r.x-r.w/2)/(r.w/2))**2+((p[1]-r.y-r.h/2)/(r.h/2))**2<=1:p[0]>=r.x&&p[0]<r.x+r.w&&p[1]>=r.y&&p[1]<r.y+r.h);}
 function nearSegment(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y,t=l?clamp(((p[0]-a[0])*x+(p[1]-a[1])*y)/l,0,1):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);}
 function erase(p){
- const a=assetAt(p),r=roomAt(p),i=map.paths.findLastIndex(x=>x.tiled?pathTiles(x).has(Math.floor(p[1])*map.width+Math.floor(p[0])):x.points.some((h,i)=>nearSegment(p,h,x.points[i+1]||h)<x.width/2));
- if(a>=0)map.assets.splice(a,1);else if(r>=0)map.rooms.splice(r,1);else if(i>=0)map.paths.splice(i,1);else map.tiles[Math.floor(p[1])*map.width+Math.floor(p[0])]='grass';
+ const a=assetAt(p),w=map.walls.findLastIndex(s=>nearSegment(p,s.a,s.b)<.25),r=roomAt(p),i=map.paths.findLastIndex(x=>x.tiled?pathTiles(x).has(Math.floor(p[1])*map.width+Math.floor(p[0])):x.points.some((h,i)=>nearSegment(p,h,x.points[i+1]||h)<x.width/2));
+ if(a>=0)map.assets.splice(a,1);else if(w>=0)map.walls.splice(w,1);else if(r>=0)map.rooms.splice(r,1);else if(i>=0)map.paths.splice(i,1);else map.tiles[Math.floor(p[1])*map.width+Math.floor(p[0])]='grass';
 }
 function mountedDoor(p){
  let best=null;
@@ -242,6 +271,14 @@ function mountedDoor(p){
    const x=clamp(snapOn()?Math.floor(p[0])+.5:p[0],l+.20,rr-.20),y=clamp(snapOn()?Math.floor(p[1])+.5:p[1],t+.20,b-.20);
    pick(x,t,0);pick(x,b,0);pick(l,y,90);pick(rr,y,90);
   }
+ }
+ for(const {a,b} of map.walls){
+  const horizontal=a[1]===b[1],f=horizontal?1:0,v=1-f,lo=Math.min(a[v],b[v]),hi=Math.max(a[v],b[v]);
+  const raw=p[v],mid=(lo+hi)/2,min=Math.min(lo+.40,mid),max=Math.max(hi-.40,mid);
+  let along=clamp(raw,min,max);
+  if(snapOn()&&Math.ceil(min-.5)<=Math.floor(max-.5))along=clamp(Math.floor(raw)+.5,Math.ceil(min-.5)+.5,Math.floor(max-.5)+.5);
+  const x=horizontal?along:a[f],y=horizontal?a[f]:along,d=Math.hypot(p[0]-x,p[1]-y);
+  if(d<.55&&(!best||d<best.d))best={x,y,rotation:horizontal?0:90,d};
  }
  return best;
 }
@@ -282,7 +319,14 @@ function makeRoom(a,b){
  const [ax,ay]=a.map(Math.floor),[bx,by]=b.map(Math.floor);
  return {x:Math.min(ax,bx),y:Math.min(ay,by),w:Math.abs(ax-bx)+1,h:Math.abs(ay-by)+1,shape:$('roomShape').value,floor:$('floor').value,wall:$('wall').value,entrance:false};
 }
-function requireSpace(key){if(map[key].length>=max[key])throw Error('Remove a '+(key==='paths'?'path':'room')+' before adding another.');}
+function makeWall(a,b){
+ const ax=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1])?0:1,other=1-ax;
+ const snap=snapOn()?Math.round:x=>Math.round(x*20)/20;
+ const from=a.map(snap),to=[...from];to[ax]=snap(b[ax]);to[other]=from[other];
+ if(from[ax]===to[ax])return null;
+ return {a:from,b:to,material:$('wallMaterial').value};
+}
+function requireSpace(key){if(map[key].length>=max[key])throw Error('Remove a '+({paths:'path',rooms:'room',walls:'wall'}[key])+' before adding another.');}
 canvas.onpointerdown=e=>{
  if(e.button!==0)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);
  if(e.pointerType==='touch'){
@@ -301,6 +345,7 @@ canvas.onpointerdown=e=>{
   if(tool==='terrain')paint(p);
   if(tool==='path'){requireSpace('paths');pending={type:'path',value:startPath(p)};}
   if(tool==='room'){requireSpace('rooms');pending={type:'room',value:makeRoom(p,p)};}
+  if(tool==='walls'){requireSpace('walls');pending={type:'walls',value:null};}
   if(tool==='asset')addAsset(p);
   if(tool==='erase')erase(p);
   if(tool==='select'){selection=assetAt(p);const a=map.assets[selection];if(a)gesture.offset=[a.x-p[0],a.y-p[1]];refresh();}
@@ -314,6 +359,7 @@ function move(e){
  if(tool==='terrain'){const steps=Math.max(1,Math.ceil(d*3));for(let i=1;i<=steps;i++)paint([last[0]+(p[0]-last[0])*i/steps,last[1]+(p[1]-last[1])*i/steps]);}
  if(tool==='path'&&pending)extendPath(pending.value,p);
  if(tool==='room'&&pending)pending.value=makeRoom(gesture.start,p);
+ if(tool==='walls'&&pending)pending.value=makeWall(gesture.start,p);
  if(tool==='select'&&gesture.offset&&d>.001){const a=map.assets[selection];Object.assign(a,assetPosition([p[0]+gesture.offset[0],p[1]+gesture.offset[1]],a.type,a.rotation));}
  queue();
 }
@@ -343,8 +389,9 @@ canvas.onpointerup=e=>{
  if(!gesture||gesture.id!==e.pointerId)return;move(e);const before=gesture.before;gesture=null;
  if(pending?.type==='room')map.rooms.push(pending.value);
  if(pending?.type==='path')map.paths.push(pending.value);
+ if(pending?.type==='walls'&&pending.value)map.walls.push(pending.value);
  pending=null;
- if(before)remember(before,tool==='room'?'Room built':tool==='path'?'Path drawn':'Map updated');
+ if(before)remember(before,tool==='room'?'Room built':tool==='path'?'Path drawn':tool==='walls'?'Wall drawn':'Map updated');
 };
 canvas.onpointercancel=e=>{if(!releaseTouch(e)&&gesture?.id===e.pointerId)cancelGesture();};
 canvas.onlostpointercapture=e=>{if(touches.has(e.pointerId)||gesture?.id===e.pointerId)canvas.onpointercancel(e);};
@@ -357,9 +404,10 @@ canvas.onkeydown=e=>{
  const before=JSON.stringify(map);
  try{
   if(tool==='terrain')paint(keyboard);if(tool==='asset')addAsset(keyboard);if(tool==='erase')erase(keyboard);if(tool==='select')selection=assetAt(keyboard);
-  if(tool==='room'||tool==='path'){
+  if(tool==='room'||tool==='path'||tool==='walls'){
    if(!keyboardStart){keyboardStart=keyboard;say('Move the cursor to the endpoint, then press Enter. Escape cancels.');return;}
    if(tool==='room'){requireSpace('rooms');map.rooms.push(makeRoom(keyboardStart,keyboard));}
+   else if(tool==='walls'){requireSpace('walls');const wall=makeWall(keyboardStart,keyboard);if(wall)map.walls.push(wall);}
    else{requireSpace('paths');const p=startPath(keyboardStart);extendPath(p,keyboard);map.paths.push(p);}keyboardStart=null;
   }
   remember(before,'Map updated');refresh();
@@ -398,6 +446,11 @@ $('settings').onsubmit=e=>{
    if(run.length)runs.push({...p,points:run});return runs;
   }).slice(0,max.paths),
   rooms:map.rooms.filter(r=>r.x<w&&r.y<h).map(r=>({...r,w:Math.min(r.w,w-r.x),h:Math.min(r.h,h-r.y)})),
+  walls:map.walls.flatMap(s=>{
+   if((s.a[0]===s.b[0]&&s.a[0]>w)||(s.a[1]===s.b[1]&&s.a[1]>h))return [];
+   const cut=([x,y])=>[Math.min(x,w),Math.min(y,h)],a=cut(s.a),b=cut(s.b);
+   return a[0]===b[0]&&a[1]===b[1]?[]:[{...s,a,b}];
+  }),
   assets:map.assets.filter(a=>assetFits(a,w,h))};
  selection=-1;keyboard=[.5,.5];remember(before,'Settings applied');refresh(true);
 };

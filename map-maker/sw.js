@@ -1,5 +1,5 @@
 'use strict';
-const cacheName='waymark-map-maker-v4-door-edges';
+const cacheName='waymark-map-maker-v5-door-edges';
 self.addEventListener('install',event=>{event.waitUntil(caches.open(cacheName).then(c=>c.addAll(['./','./index.html','./style.css','./art.js','./asset-catalog.js','./asset-suites.js','./packs-homes.js','./packs-town.js','./packs-wild.js','./packs-dungeon.js','./packs-misc.js','./editor.js'])).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('waymark-map-maker-')&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{

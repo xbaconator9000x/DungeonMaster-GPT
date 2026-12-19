@@ -66,6 +66,39 @@ try{
  await page.locator('#fileTools summary').click();const [,assetJson]=await exported('#save');assert.deepEqual(JSON.parse(assetJson).assets[0],await placed());
  await page.reload();assert.equal((await placed()).rotation,180);
  await pick('erase');sel=await locate(2.5,13);await page.mouse.click(sel.x,sel.y);assert.equal((await saveState()).assets.length,0);
+ // Draw two independent edge-aligned runs, and cut one with an explicit door.
+ await pick('walls');await drag(await locate(13.1,12.1),await locate(20.1,12.03));
+ const wallSolid=(await saveState()).walls[0];
+ assert.deepEqual(wallSolid,{a:[13,12],b:[20,12],material:'stone'});
+ await page.locator('#wallMaterial').selectOption('wood');
+ await drag(await locate(20.1,12.1),await locate(20.13,15.0));
+ assert.deepEqual((await saveState()).walls[1],{a:[20,12],b:[20,15],material:'wood'});
+ assert.equal((await saveState()).assets.length,0,'wall must not auto-place a door');
+ const [,beforeDoor]=await exported('#png');
+ await pick('asset');await page.locator('[data-asset=door]').click();
+ const opening=await locate(16.45,12.08);await page.mouse.click(opening.x,opening.y);
+ const wallDoor=(await saveState()).assets[0];
+ assert.deepEqual(wallDoor,{type:'door',x:16.5,y:12,scale:1,rotation:0});
+ const [wallMap,afterDoor]=await exported('#png');assert.notDeepEqual(afterDoor,beforeDoor);
+ if(process.env.QA_ARTIFACTS){await mkdir(process.env.QA_ARTIFACTS,{recursive:true});await wallMap.saveAs(join(process.env.QA_ARTIFACTS,'walls-with-door.png'));}
+ await pick('erase');await page.mouse.click(opening.x,opening.y);
+ const [,closedAgain]=await exported('#png');assert.deepEqual(closedAgain,beforeDoor);
+ await page.locator('#undo').click();const [,doorRestored]=await exported('#png');assert.deepEqual(doorRestored,afterDoor);
+ const eraseWall=await locate(20,13.5);await page.mouse.click(eraseWall.x,eraseWall.y);assert.equal((await saveState()).walls.length,1);
+ await page.locator('#undo').click();await page.locator('#redo').click();assert.equal((await saveState()).walls.length,1);await page.locator('#undo').click();
+ // The same exact wall+door survives JSON export, reload and import, then undo
+ // the door and walls before continuing the existing regression sequence.
+ await page.locator('#fileTools summary').click();const [,wallJSON]=await exported('#save');
+ const wallState=JSON.parse(wallJSON);assert.deepEqual(wallState.walls[0],wallSolid);assert.deepEqual(wallState.assets[0],wallDoor);
+ await page.reload();assert.deepEqual((await saveState()).walls,wallState.walls);
+ assert.deepEqual((await saveState()).assets[0],wallDoor);
+ await page.locator('#file').setInputFiles({name:'old-waymark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...JSON.parse(assetJson),walls:undefined}))});
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).walls.length===0);
+ await page.locator('#file').setInputFiles({name:'walls-waymark.json',mimeType:'application/json',buffer:wallJSON});
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).walls.length===2);
+ const [,importedWall]=await exported('#png');assert.deepEqual(importedWall,afterDoor);
+ // Remove the explicit door so the next asset becomes index zero.
+ await pick('erase');await page.mouse.click(opening.x,opening.y);
  await pick('asset');await page.locator('#findStairs').click();
  const staircase=await page.locator('#assets button').allTextContents();
  assert.ok(staircase.includes('Straight stairs up')&&staircase.includes('Straight stairs down')&&staircase.includes('Turning stairs')&&staircase.includes('Dungeon ladder'));
@@ -135,7 +168,14 @@ try{
  assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).tiles.filter(t=>t==='water').length),1);
 
 
+ await phone.locator('#snapGrid').check();await phone.locator('[data-tool=walls]').tap();await phone.evaluate(()=>scrollTo(0,0));
+ const wb=await phone.locator('#map').boundingBox(),wt=(x,y)=>({x:wb.x+wb.width*x/24,y:wb.y+wb.height*y/16});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[wt(10.1,7.05)]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[wt(16.1,7.03)]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ assert.deepEqual(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).walls[0]),{a:[10,7],b:[16,7],material:'stone'});
+ if(process.env.QA_ARTIFACTS)await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'walls-mobile.png')});
  if(process.env.QA_ARTIFACTS){await phone.locator('#fileTools summary').click();await phone.locator('#sample').click();await phone.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('22 × 15'));await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo(0,0);resolve();}))));await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-mobile.png')});}
  assert.deepEqual(errors,[]);
- console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, and touch pinch without ghost edits.');
+ console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, standalone walls with exact PNG/JSON recovery, and touch pinch without ghost edits.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

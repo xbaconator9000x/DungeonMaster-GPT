@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 unsigned=false
-if [[ "${1:-}" == "--unsigned" ]]; then unsigned=true; shift; fi
+preview=false
+case "${1:-}" in
+  --unsigned) unsigned=true; shift ;;
+  --preview) preview=true; shift ;;
+esac
+expected_package=com.dungeonmastergpt.mapmaker
+expected_cert=0d3c8b416456638bb79d3af29ba0991064d3379fb6979c82e25f1384a288effc
+if "$preview"; then
+  expected_package=com.dungeonmastergpt.mapmaker.preview
+  expected_cert=4f5057fc72fecd9ede3fca95132c806dbf56a0c61e41cef74b72f26f65160446
+fi
 apk="${1:?pass the APK path}"
 web_root="${2:-$(dirname "$0")/../map-maker}"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
@@ -12,12 +22,16 @@ if "$unsigned"; then
   fi
 else
   signature="$("$tools/apksigner" verify --min-sdk-version 26 --verbose --print-certs "$apk")"
-  grep -F 'Signer #1 certificate SHA-256 digest: 0d3c8b416456638bb79d3af29ba0991064d3379fb6979c82e25f1384a288effc' <<< "$signature"     || { echo 'Signer does not match the original Waymark preview; refusing to publish an incompatible upgrade.' >&2; exit 1; }
+  grep -Fx "Signer #1 certificate SHA-256 digest: $expected_cert" <<< "$signature" \
+    || { echo 'Signer does not match this Waymark package; refusing to publish an incompatible update.' >&2; exit 1; }
+  grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$signature"
+  grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$signature"
   grep -F 'Number of signers: 1' <<< "$signature"
 fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 badging="$("$tools/aapt" dump badging "$apk")"
-grep -F "package: name='com.dungeonmastergpt.mapmaker' versionCode='2' versionName='0.2.0'" <<< "$badging"
+grep -F "package: name='$expected_package' versionCode='3' versionName='0.3.0'" <<< "$badging"
+if "$preview"; then grep -Fx "application-label:'Waymark Preview'" <<< "$badging"; fi
 grep -F "launchable-activity: name='com.dungeonmastergpt.mapmaker.MainActivity'" <<< "$badging"
 if grep -q 'uses-permission' <<< "$badging"; then echo 'Unexpected permissions in Waymark APK' >&2; exit 1; fi
 python3 - "$apk" "$web_root" <<'PY'
