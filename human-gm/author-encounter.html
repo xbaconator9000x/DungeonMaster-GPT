@@ -12,7 +12,7 @@
 </style>
 <main>
  <h1>Draft a local encounter</h1>
- <p>Write one fight, then a return scene. The map, opponent actions and number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <p>Write one fight, then a return scene. The map layout is fixed, but you can mark one difficult square in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
  <button id="example" type="button">Fill with an example</button>
  <section aria-labelledby="import-heading">
   <h2 id="import-heading">Open an existing encounter</h2>
@@ -29,6 +29,13 @@
  </section>
  <form id="editor" novalidate>
   <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
+  <fieldset aria-describedby="rough-help"><legend>Difficult square (optional)</legend>
+   <p id="rough-help">Leave both fields empty for normal movement. One unoccupied opening square can cost 10 ft to enter instead of 5 ft during a normal walk. Columns count from the left and rows from the top.</p>
+   <label for="rough-column">Difficult square column (1–10)</label>
+   <input id="rough-column" type="number" min="1" max="10" step="1">
+   <label for="rough-row">Difficult square row (1–8)</label>
+   <input id="rough-row" type="number" min="1" max="8" step="1">
+  </fieldset>
   <fieldset id="closing"><legend>Return and ending</legend></fieldset>
   <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>
   <button id="download" type="submit" disabled>Download encounter JSON</button>

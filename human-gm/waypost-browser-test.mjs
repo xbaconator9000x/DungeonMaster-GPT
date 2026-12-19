@@ -57,16 +57,20 @@ async function author(){
   await p.getByRole('button',{name:'Fill with an example'}).press('Enter');
   const title=p.getByRole('textbox',{name:'Adventure title'});
   const picker=p.getByLabel('Encounter JSON file');
+  const column=p.getByLabel('Difficult square column (1–10)'),row=p.getByLabel('Difficult square row (1–8)');
   const input=Buffer.from(readFileSync(form));
   const original=JSON.parse(input.toString('utf8'));
+  const roughDraft=Buffer.from(JSON.stringify({...original,roughSquare:{column:6,row:4}}));
   const requests=[];p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.method()+' '+r.url());});
   await title.fill('Keep this unsaved draft');
   const select=buffer=>picker.setInputFiles({name:'private-encounter-fixture.json',mimeType:'application/json',buffer});
   const apply=p.getByRole('button',{name:'Replace editor fields with this preview'});
   const preview=p.getByRole('region',{name:'Import preview'});
-  await select(input);
+  await select(roughDraft);
   await preview.getByText(original.title,{exact:true}).waitFor();
   await preview.getByText(original.opponent,{exact:true}).waitFor();
+  await preview.getByText('Column 6, row 4',{exact:true}).waitFor();
+  assert.equal(await column.inputValue(),'');
   assert.equal(await title.inputValue(),'Keep this unsaved draft');
   await p.getByRole('button',{name:'Discard preview'}).press('Enter');
   assert(await preview.isHidden());
@@ -75,12 +79,13 @@ async function author(){
     [Buffer.from([0xff]),/valid UTF-8 encounter JSON/],
     [Buffer.from(JSON.stringify({...original,hp:31})),/Invalid local encounter stat: hp/],
     [Buffer.from(JSON.stringify({...original,unexpected:true})),/Expected exactly the fields/],
+    [Buffer.from(JSON.stringify({...original,roughSquare:{column:4,row:6}})),/must be unoccupied/],
     [Buffer.alloc(8193),/no larger than 8 KiB/]]){
    await select(bad);
    await p.locator('#import-status').filter({hasText:message}).waitFor();
    assert(await preview.isHidden());assert.equal(await title.inputValue(),'Keep this unsaved draft');
   }
-  await select(input);
+  await select(roughDraft);
   await apply.waitFor();
   await p.locator('#import-file').dispatchEvent('cancel');
   assert(await apply.isVisible());assert.equal(await title.inputValue(),'Keep this unsaved draft');
@@ -88,6 +93,7 @@ async function author(){
   await apply.press('Enter');
   assert(await title.evaluate(el=>document.activeElement===el));
   assert.equal(await title.inputValue(),original.title);
+  assert.equal(await column.inputValue(),'6');assert.equal(await row.inputValue(),'4');
   assert(await preview.isHidden());
   await title.fill('The Orchard Lantern');
   await p.getByRole('textbox',{name:'Opponent name'}).fill('Orchard Bronze Watcher');
@@ -95,12 +101,17 @@ async function author(){
   await hp.fill('31');assert(await button.isDisabled());
   assert.match(await p.locator('#validation').innerText(),/check opponent hp/i);
   await hp.fill('6');assert(await button.isEnabled());
+  await row.fill('');assert(await button.isDisabled());
+  await column.fill('5');await row.fill('6');
+  assert(await button.isDisabled());
+  assert.match(await p.locator('#validation').innerText(),/must be unoccupied/);
+  await row.fill('5');assert(await button.isEnabled());
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
   const saved=JSON.parse(readFileSync(form,'utf8'));
   assert.equal(saved.title,'The Orchard Lantern');assert.equal(saved.opponent,'Orchard Bronze Watcher');
-  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6});
+  assert.deepEqual(saved,{...original,title:'The Orchard Lantern',opponent:'Orchard Bronze Watcher',hp:6,roughSquare:{column:5,row:5}});
   assert.deepEqual(JSON.parse(readFileSync(new URL('./examples/glasshouse.json',import.meta.url),'utf8')),original);
   assert.deepEqual(requests,[],'choosing, previewing and exporting a file makes no HTTP requests');
  }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
@@ -114,6 +125,9 @@ try{
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
  const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
+ assert.deepEqual(state.map.difficult,authored?[{x:4,y:4}]:[]);
+ assert.deepEqual(state.maps.waypost.difficult,state.map.difficult);
+ assert.deepEqual(state.maps.warden.difficult,[]);
  if(custom){assert.equal(state.actors.sentinel.hp,labels.hp);assert.equal(state.actors.sentinel.ac,labels.ac);}
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
  state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
@@ -165,7 +179,7 @@ try{
  await p2.getByText('Action saved.',{exact:true}).waitFor();
  const moved=read(),movedPos={x:startPos.x,y:startPos.y-1};
  assert.deepEqual(moved.actors['pc-two'].pos,movedPos);
- assert.equal(moved.combat.economy.move,current.combat.economy.move-5);
+ assert.equal(moved.combat.economy.move,current.combat.economy.move-(authored?10:5));
  assert.equal(moved.combat.economy.action,current.combat.economy.action);
  const stale=await act(two,{...request,direction:'south'});
  assert.equal(stale.status,409);
@@ -176,6 +190,7 @@ try{
  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
  await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
+ assert.deepEqual(read().maps.waypost.difficult,authored?[{x:4,y:4}]:[]);
  await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));
  const dodge=p2.getByRole('button',{name:'Dodge',exact:true});

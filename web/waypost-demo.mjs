@@ -1,3 +1,4 @@
+import {localOpening} from './local-encounter.mjs';
 // An original, self-contained two-scene campaign, with no private saves or sourcebook prose.
 export const quarryScenario={
  id:'quarry-mini',title:'The Bell at Slate Quarry',site:'Slate Quarry',returnSite:'Quarry Office',
@@ -7,10 +8,11 @@ export const quarryScenario={
  end:'The quarry adventure is complete.'
 };
 export function waypostDemo(engine, scenario=null) {
- const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?10:9,height:8,scaleFeet:5,walls:[],difficult:[],features:[],discovered:[]});
+ const rough=scenario?.roughSquare;
+ const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,walls:[],difficult:id==='waypost'&&rough?[{x:rough.column-1,y:rough.row-1}]:[],features:[],discovered:[]});
  const state=engine.newCampaign({
   id:scenario?.id??'waypost-mini',title:scenario?.title??'A Light at the Waypost',premise:scenario?.premise??'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
-  startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{x:3,y:5}},companions:[],
+  startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{...localOpening.first}},companions:[],
   maps:[
    map('waypost',scenario?.site??'Old Waypost','battlefield',[{to:'warden',label:scenario?.travel??'Return to the road warden',hidden:false,arrival:[{x:3,y:6},{x:2,y:6},{x:4,y:6}],requiresDefeat:'sentinel',minutes:10}],scenario?[{x:4,y:3,type:'stone'},{x:5,y:3,type:'rubble'}]:[{x:3,y:4,type:'rubble'},{x:2,y:4,type:'stone'}]),
    map('warden',scenario?.returnSite??'Warden’s Shelter','settlement',[],[{x:3,y:4,type:'wood'},{x:3,y:5,type:'road'}])
@@ -19,7 +21,7 @@ export function waypostDemo(engine, scenario=null) {
  // This objective is part of the authored starting scenario, not a player grant.
  state.quests.lantern={title:scenario?.goal??'Return the waypost lantern',status:'active',progress:0,target:1};
  return engine.resolve(state,{type:'spawnEncounter',id:'waypost-setup',expectedRevision:state.revision,dmApproved:true,enemies:[
-  {id:'sentinel',name:scenario?.opponent??'Scrap Sentinel',pos:{x:3,y:4},hp:scenario?.hp??6,ac:scenario?.ac??10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
+  {id:'sentinel',name:scenario?.opponent??'Scrap Sentinel',pos:{...localOpening.opponent},hp:scenario?.hp??6,ac:scenario?.ac??10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
  ]}).state;
 }
 export function waypostCanReport(s) {

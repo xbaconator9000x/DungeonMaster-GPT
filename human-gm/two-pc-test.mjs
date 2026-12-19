@@ -34,7 +34,22 @@ try{
   assert.throws(()=>prepareParty(path,first,second,"--encounter",invalid));
   assert.equal(existsSync(path),false);
  }
+ for(const roughSquare of [{column:0,row:1},{column:11,row:1},{column:5,row:9},{column:5},
+   {column:'5',row:5},{column:5.1,row:5},{column:5,row:5,hidden:true},
+   {column:4,row:5},{column:5,row:6},{column:4,row:6},null]){
+  writeFileSync(invalid,JSON.stringify({...sample,roughSquare}));
+  assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/difficult square/i);
+  assert.equal(existsSync(path),false);
+ }
+ const authored=join(dir,'rough-encounter.json'),authoredSave=join(dir,'rough-table.json');
+ writeFileSync(authored,JSON.stringify({...sample,roughSquare:{column:10,row:8}}));
+ const authoredState=prepareParty(authoredSave,first,second,'--encounter',authored);
+ assert.deepEqual(authoredState.localEncounter.roughSquare,{column:10,row:8});
+ assert.deepEqual(authoredState.map.difficult,[{x:9,y:7}]);
+ assert.deepEqual(authoredState.maps.waypost.difficult,authoredState.map.difficult);
+ assert.deepEqual(authoredState.maps.warden.difficult,[]);
  const fresh=prepareParty(path,first,second);
+ assert.deepEqual(fresh.map.difficult,[]);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);
  assert.throws(()=>e.validate(fresh),/invalid private human-GM player seats/);
  assert.deepEqual([fresh.actors.pc.class,fresh.actors['pc-two'].class],['fighter','rogue']);

@@ -4,7 +4,7 @@ import { engine } from '../engine.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
 import { waypostDemo, quarryScenario } from '../web/waypost-demo.mjs';
 
-import { localEncounter } from '../web/local-encounter.mjs';
+import { localEncounter, localOpening } from '../web/local-encounter.mjs';
 
 function readEncounter(path){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NONBLOCK);
@@ -44,9 +44,9 @@ export function prepareParty(output,first,second,scenario='waypost',encounterPat
  const e=engine(Math.random,{localPlayerSeats:true}),state=waypostDemo(e,encounter??(scenario==='quarry'?quarryScenario:null));
  state.localPlayerSeats='two-reviewed-pcs-v1';
  if(encounter){const {id,...labels}=encounter;state.localEncounter=labels;}
- const place=(self,id,x,y)=>({...self,id,mapId:state.activeMap,pos:{x,y}});
- state.actors.pc=place(a,'pc',3,5);
- state.actors['pc-two']=place(b,'pc-two',4,5);
+ const place=(self,id,pos)=>({...self,id,mapId:state.activeMap,pos:{...pos}});
+ state.actors.pc=place(a,'pc',localOpening.first);
+ state.actors['pc-two']=place(b,'pc-two',localOpening.second);
  state.scene.present.push('pc-two');
  e.validate(state);
  return withSaveLock(output,()=>{

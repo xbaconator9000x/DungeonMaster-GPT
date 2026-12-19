@@ -1,7 +1,12 @@
 // One original, two-scene encounter scaffold. No scripts, URLs, rules or raw saves.
+export const localOpening=Object.freeze({
+ width:10,height:8, first:Object.freeze({x:3,y:5}), second:Object.freeze({x:4,y:5}),
+ opponent:Object.freeze({x:3,y:4}),
+});
+const occupied=[localOpening.first,localOpening.second,localOpening.opponent];
 const labels = 'title site returnSite premise opponent goal travel report outcome summary end'.split(' ');
 export function localEncounter(value) {
- if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==labels.length+2)
+ if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==labels.length+2+Number(Object.hasOwn(value,'roughSquare')))
   throw Error('Expected exactly the fields in the local encounter example, including HP and AC.');
  const result={id:'local-encounter-v1'};
  for(const key of labels){
@@ -14,6 +19,17 @@ export function localEncounter(value) {
  for(const [key,min,max] of [['hp',1,30],['ac',8,18]]){
   if(!Object.hasOwn(value,key)||!Number.isInteger(value[key])||value[key]<min||value[key]>max)throw Error('Invalid local encounter stat: '+key+'.');
   result[key]=value[key];
+ }
+ if(Object.hasOwn(value,'roughSquare')){
+  const p=value.roughSquare;
+  if(!p||Object.getPrototypeOf(p)!==Object.prototype||Object.keys(p).length!==2||
+     !Object.hasOwn(p,'column')||!Object.hasOwn(p,'row')||
+     !Number.isInteger(p.column)||p.column<1||p.column>localOpening.width||
+     !Number.isInteger(p.row)||p.row<1||p.row>localOpening.height)
+   throw Error('Difficult square needs a column from 1 to '+localOpening.width+' and a row from 1 to '+localOpening.height+'.');
+  if(occupied.some(({x,y})=>p.column===x+1&&p.row===y+1))
+   throw Error('The difficult square must be unoccupied at the start.');
+  result.roughSquare={column:p.column,row:p.row};
  }
  return result;
 }

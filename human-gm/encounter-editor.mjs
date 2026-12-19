@@ -21,15 +21,20 @@ for(const [key,title,example] of entries){
  document.querySelector(['title','site','premise','opponent','hp','ac'].includes(key)?'#opening':'#closing').append(label,el);
  controls.set(key,el);
 }
+const column=document.querySelector('#rough-column'),row=document.querySelector('#rough-row');
 function refresh(){
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
- for(const el of controls.values())el.removeAttribute('aria-invalid');
+ for(const el of [...controls.values(),column,row])el.removeAttribute('aria-invalid');
+ if(column.value||row.value||column.validity.badInput||row.validity.badInput)
+  values.roughSquare={column:column.valueAsNumber,row:row.valueAsNumber};
  const missing=entries.find(([key])=>!controls.get(key).value);
  if(missing){status.textContent='Enter '+missing[1].toLowerCase()+'.';download.disabled=true;return null;}
  try{
   const {id,...result}=localEncounter(values);
   status.textContent='Ready to download. No table has been created.';download.disabled=false;return result;
  }catch(error){
+  if(error.message.startsWith('Difficult square')||error.message.startsWith('The difficult square'))
+   for(const el of [column,row])el.setAttribute('aria-invalid','true');
   const key=error.message.match(/: (\w+)\.$/)?.[1];
   controls.get(key)?.setAttribute('aria-invalid','true');
   const title=entries.find(([name])=>name===key)?.[1];
@@ -60,6 +65,10 @@ picker.addEventListener('change',async()=>{
    const dt=document.createElement('dt'),dd=document.createElement('dd');
    dt.textContent=label;dd.textContent=values[key];preview.append(dt,dd);
   }
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent='Difficult square';
+  dd.textContent=values.roughSquare?'Column '+values.roughSquare.column+', row '+values.roughSquare.row:'None';
+  preview.append(dt,dd);
   pending=values;review.hidden=false;
   importStatus.textContent='Valid encounter. Review the preview before replacing any fields.';
  }catch(error){
@@ -69,6 +78,7 @@ picker.addEventListener('change',async()=>{
 document.querySelector('#import-apply').addEventListener('click',()=>{
  if(!pending)return;
  for(const [key] of entries)controls.get(key).value=pending[key];
+ column.value=pending.roughSquare?.column??'';row.value=pending.roughSquare?.row??'';
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -77,8 +87,9 @@ document.querySelector('#import-cancel').addEventListener('click',()=>{
 });
 form.addEventListener('input',refresh);
 document.querySelector('#example').addEventListener('click',()=>{
- if([...controls.values()].some(el=>el.value)&&!confirm('Replace the current fields with the example?'))return;
+ if([...controls.values(),column,row].some(el=>el.value||el.validity.badInput)&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
+ column.value='';row.value='';
  refresh();controls.get('title').focus();
 });
 form.addEventListener('submit',event=>{
