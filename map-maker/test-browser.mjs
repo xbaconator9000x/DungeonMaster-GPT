@@ -125,13 +125,17 @@ try{
  await pick('asset');await page.locator('#maker summary').click();
  await page.locator('#makerName').fill('Brass altar');await page.locator('#makerShape').selectOption('octagon');
  await page.locator('#makerMaterial').selectOption('metal');await page.locator('#makerColour').fill('#b58b4a');
- const surface=await page.locator('#makerPreview').boundingBox(),pt=(u,v)=>({x:surface.x+surface.width*u,y:surface.y+surface.height*v});
+ const paintStroke=async()=>{
+  const preview=page.locator('#makerPreview');await preview.scrollIntoViewIfNeeded();
+  const b=await preview.boundingBox(),pt=(u,v)=>({x:b.x+b.width*u,y:b.y+b.height*v});
+  await drag(pt(.3,.4),pt(.7,.6),1);
+ };
  const [,plainProp]=await exported('#makerPng');
  await page.locator('#makerInk').fill('#cc1743');
- await drag(pt(.3,.4),pt(.7,.6),1);
+ await paintStroke();
  const [,colouredProp]=await exported('#makerPng');assert.notDeepEqual(colouredProp,plainProp);
  await page.locator('#makerBrush').selectOption('erase');
- await drag(pt(.3,.4),pt(.7,.6),1);
+ await paintStroke();
  assert.deepEqual((await exported('#makerPng'))[1],plainProp);
  await page.locator('#makerPaintUndo').click();
  assert.deepEqual((await exported('#makerPng'))[1],colouredProp);
