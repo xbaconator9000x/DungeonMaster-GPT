@@ -69,3 +69,5 @@ These boundaries also block sight and targeting when the line between the centre
 In the encounter editor, use **Walls between squares** to tap a short line between squares and place a wall. Tap the thick line again to remove it. For keyboard entry, choose a column, row and side, then select **Add wall between squares**. You can also remove any wall with its labelled button in the list. These edits only change the draft, not an existing table. Reopening encounter JSON previews its edges before replacing the draft, and downloading makes a new copy. The existing 16-wall limit and route validation still apply.
 
 On your turn, arrows on your local player map mark one-square steps the rules allow right now. Tap an arrow or use its keyboard-accessible Move button. The arrows use the same current choices as the buttons and do not reveal why a square is unavailable.
+
+To place several walls at once, enable **Place a straight run of walls** and choose two internal edges on the same grid line. The whole run counts as one edit, and **Undo wall edit** restores the previous walls. Turn the option off to cancel a pending run.

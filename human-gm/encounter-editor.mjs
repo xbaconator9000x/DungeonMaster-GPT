@@ -153,6 +153,17 @@ const edgeAxis=document.querySelector('#edge-axis'),edgeAdd=document.querySelect
 const edgeList=document.querySelector('#edge-list'),edgeStatus=document.querySelector('#edge-status');
 const edgeGrid=document.querySelector('#edge-grid');
 const edges=new Map(),edgeButtons=new Map(),edgeCells=[];
+const edgeLine=document.querySelector('#edge-line'),edgeUndo=document.querySelector('#edge-undo');
+let firstEdge=null,previousEdges=null;
+function resetWallHistory(){firstEdge=null;previousEdges=null;edgeUndo.disabled=true;}
+function rememberWalls(){previousEdges=new Map(edges);edgeUndo.disabled=false;}
+edgeLine.addEventListener('change',()=>{firstEdge=null;syncEdges();});
+edgeUndo.addEventListener('click',()=>{
+ if(!previousEdges)return;
+ edges.clear();for(const [key,edge] of previousEdges)edges.set(key,edge);
+ resetWallHistory();syncEdges();refresh();
+ edgeStatus.textContent='Last wall edit undone.';
+});
 const edgeKey=edge=>[edge.x,edge.y,edge.axis].join(',');
 const edgeLabel=({x,y,axis})=>position(x,y)+', '+(axis==='east'?'right edge':'bottom edge');
 for(const [control,count] of [[edgeColumn,localOpening.width],[edgeRow,localOpening.height]]){
@@ -169,13 +180,13 @@ for(let y=0;y<localOpening.height;y++)for(let x=0;x<localOpening.width;x++){
   button.setAttribute('aria-label',edgeLabel(edge));button.title=edgeLabel(edge);
   button.addEventListener('click',()=>{
    edgeColumn.value=x+1;edgeRow.value=y+1;edgeAxis.value=axis;
-   if(edges.has(key))removeEdge(key);else addEdge(edge);
+   if(!edgeLine.checked&&edges.has(key))removeEdge(key);else addEdge(edge);
   });
   edgeButtons.set(key,button);cell.append(button);
  }
 }
 function removeEdge(key){
- edges.delete(key);syncEdges();refresh();
+ rememberWalls();firstEdge=null;edges.delete(key);syncEdges();refresh();
  edgeStatus.textContent='Wall removed. '+edges.size+' of '+maxLocalEdges+' walls placed.';
 }
 function syncEdges(){
@@ -198,9 +209,24 @@ function addEdge(edge){
   edgeStatus.textContent='Choose an edge between two squares, not the outside of the map.';return;
  }
  const key=edgeKey(edge);
+ if(edgeLine.checked){
+  if(!firstEdge){firstEdge=edge;edgeStatus.textContent=edgeLabel(edge)+' selected. Choose another edge on the same grid line.';return;}
+  const axis=edge.axis, fixed=axis==='east'?'x':'y',vary=axis==='east'?'y':'x';
+  if(firstEdge.axis!==axis||firstEdge[fixed]!==edge[fixed]){
+   edgeStatus.textContent='Choose another edge on the same grid line. Walls unchanged.';return;
+  }
+  const next=new Map(edges);
+  for(let n=Math.min(firstEdge[vary],edge[vary]);n<=Math.max(firstEdge[vary],edge[vary]);n++){
+   const item={...edge,[vary]:n};next.set(edgeKey(item),item);
+  }
+  if(next.size>maxLocalEdges){edgeStatus.textContent='That run would exceed '+maxLocalEdges+' walls. Walls unchanged.';return;}
+  firstEdge=null;
+  if(next.size!==edges.size){rememberWalls();for(const [k,v] of next)edges.set(k,v);}
+  syncEdges();refresh();return;
+ }
  if(edges.has(key)){edgeStatus.textContent='That wall is already placed.';return;}
  if(edges.size>=maxLocalEdges){edgeStatus.textContent='Remove a wall before adding more than '+maxLocalEdges+'.';return;}
- edges.set(key,edge);syncEdges();refresh();
+ rememberWalls();edges.set(key,edge);syncEdges();refresh();
 }
 syncEdges();
 function refresh(){
@@ -257,7 +283,7 @@ wayEdgesApply.addEventListener('click',()=>{
  if(!pendingWayEdges)return;
  try{checkRoutes([...terrain.values()],pendingWayEdges);}
  catch(error){wayEdgesStatus.textContent=error.message+' Movement walls unchanged.';return;}
- edges.clear();for(const edge of pendingWayEdges)edges.set(edgeKey(edge),edge);
+ resetWallHistory();edges.clear();for(const edge of pendingWayEdges)edges.set(edgeKey(edge),edge);
  syncEdges();refresh();
  wayPicker.focus();clearWaymark();
  wayStatus.textContent='Movement walls replaced. Painted terrain and encounter text were not changed.';
@@ -371,7 +397,7 @@ document.querySelector('#import-apply').addEventListener('click',()=>{
  for(const cell of localTerrainSquares(pending))terrain.set(keyAt(cell.column,cell.row),cell);
  clearWaymark();wayStatus.textContent='';
  resetStroke();terrainKind.value='rough';column.value='';row.value='';actionStatus.textContent='';
- edges.clear();for(const edge of pending.movementEdges??[])edges.set(edgeKey(edge),edge);syncEdges();
+ resetWallHistory();edges.clear();for(const edge of pending.movementEdges??[])edges.set(edgeKey(edge),edge);syncEdges();
  clearPreview();refresh();controls.get('title').focus();
  importStatus.textContent='Preview loaded. Edit the fields and download a new copy when ready.';
 });
@@ -383,7 +409,7 @@ document.querySelector('#example').addEventListener('click',()=>{
  if((terrain.size||edges.size||[...controls.values(),column,row].some(el=>el.value||el.validity.badInput))&&!confirm('Replace the current fields with the example?'))return;
  for(const [key,,example] of entries)controls.get(key).value=example;
  clearWaymark();wayStatus.textContent='';
- edges.clear();syncEdges();
+ resetWallHistory();edges.clear();syncEdges();
  resetStroke();terrainKind.value='rough';terrain.clear();column.value='';row.value='';actionStatus.textContent='';
  refresh();controls.get('title').focus();
 });
