@@ -151,28 +151,49 @@ for(const el of [column,row])el.addEventListener('keydown',event=>{
 const edgeColumn=document.querySelector('#edge-column'),edgeRow=document.querySelector('#edge-row');
 const edgeAxis=document.querySelector('#edge-axis'),edgeAdd=document.querySelector('#edge-add');
 const edgeList=document.querySelector('#edge-list'),edgeStatus=document.querySelector('#edge-status');
-const edges=new Map();
+const edgeGrid=document.querySelector('#edge-grid');
+const edges=new Map(),edgeButtons=new Map(),edgeCells=[];
 const edgeKey=edge=>[edge.x,edge.y,edge.axis].join(',');
 const edgeLabel=({x,y,axis})=>position(x,y)+', '+(axis==='east'?'right edge':'bottom edge');
 for(const [control,count] of [[edgeColumn,localOpening.width],[edgeRow,localOpening.height]]){
  for(let n=1;n<=count;n++)control.add(new Option(n,n));
 }
+for(let y=0;y<localOpening.height;y++)for(let x=0;x<localOpening.width;x++){
+ const cell=document.createElement('div'),hint=document.createElement('span');
+ cell.className='edge-cell';hint.setAttribute('aria-hidden','true');cell.append(hint);edgeGrid.append(cell);
+ edgeCells.push({x,y,cell,hint});
+ for(const axis of ['east','south']){
+  if(axis==='east'?x===localOpening.width-1:y===localOpening.height-1)continue;
+  const edge={x,y,axis},key=edgeKey(edge),button=document.createElement('button');
+  button.type='button';button.tabIndex=-1;button.dataset.axis=axis;
+  button.setAttribute('aria-label',edgeLabel(edge));button.title=edgeLabel(edge);
+  button.addEventListener('click',()=>{
+   edgeColumn.value=x+1;edgeRow.value=y+1;edgeAxis.value=axis;
+   if(edges.has(key))removeEdge(key);else addEdge(edge);
+  });
+  edgeButtons.set(key,button);cell.append(button);
+ }
+}
+function removeEdge(key){
+ edges.delete(key);syncEdges();refresh();
+ edgeStatus.textContent='Wall removed. '+edges.size+' of '+maxLocalEdges+' walls placed.';
+}
 function syncEdges(){
+ for(const [key,button] of edgeButtons)button.setAttribute('aria-pressed',String(edges.has(key)));
  edgeList.replaceChildren();
  for(const [key,edge] of edges){
   const item=document.createElement('li'),remove=document.createElement('button');
   item.textContent=edgeLabel(edge)+' ';
   remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove wall at '+edgeLabel(edge));
   remove.addEventListener('click',()=>{
-   edges.delete(key);syncEdges();refresh();edgeAdd.focus();
-   edgeStatus.textContent='Wall removed. '+edges.size+' of '+maxLocalEdges+' walls placed.';
+   removeEdge(key);edgeAdd.focus();
   });
   item.append(remove);edgeList.append(item);
  }
  edgeStatus.textContent=edges.size+' of '+maxLocalEdges+' walls placed.';
 }
-edgeAdd.addEventListener('click',()=>{
- const edge={x:Number(edgeColumn.value)-1,y:Number(edgeRow.value)-1,axis:edgeAxis.value};
+edgeAdd.addEventListener('click',()=>addEdge({x:Number(edgeColumn.value)-1,y:Number(edgeRow.value)-1,axis:edgeAxis.value}));
+function addEdge(edge){
  if((edge.axis==='east'&&edge.x===localOpening.width-1)||(edge.axis==='south'&&edge.y===localOpening.height-1)){
   edgeStatus.textContent='Choose an edge between two squares, not the outside of the map.';return;
  }
@@ -180,10 +201,16 @@ edgeAdd.addEventListener('click',()=>{
  if(edges.has(key)){edgeStatus.textContent='That wall is already placed.';return;}
  if(edges.size>=maxLocalEdges){edgeStatus.textContent='Remove a wall before adding more than '+maxLocalEdges+'.';return;}
  edges.set(key,edge);syncEdges();refresh();
-});
+}
 syncEdges();
 function refresh(){
  syncSquares();
+ for(const {x,y,cell,hint} of edgeCells){
+  const kind=terrain.get(keyAt(x+1,y+1))?.kind;
+  const square=squares[y*width+x];
+  cell.dataset.kind=kind??'';
+  hint.textContent=square.button.textContent==='·'?'':square.button.textContent;
+ }
  const values=Object.fromEntries(entries.map(([key,,example])=>[key,typeof example==='number'?controls.get(key).valueAsNumber:controls.get(key).value]));
  for(const el of controls.values())el.removeAttribute('aria-invalid');
  if(terrain.size)values.terrainSquares=[...terrain.values()];

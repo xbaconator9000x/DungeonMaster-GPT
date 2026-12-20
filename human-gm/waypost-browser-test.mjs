@@ -239,11 +239,23 @@ async function author(){
   const walls=p.getByRole('list',{name:'Walls between squares'});
   await edgeColumn.selectOption('10');await edgeAdd.press('Enter');
   assert.match(await p.locator('#edge-status').innerText(),/outside of the map/);
-  await edgeColumn.selectOption('5');await edgeRow.selectOption('6');await edgeAdd.tap();
-  const remove=walls.getByRole('button',{name:/Remove wall at Column 5, row 6/});
-  await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
-  await edgeAdd.press('Enter');await edgeAdd.press('Enter');
+  const edgeGrid=p.getByRole('group',{name:'Opening map wall edges'});
+  const right=edgeGrid.getByRole('button',{name:'Column 5, row 6, right edge',exact:true});
+  const bottom=edgeGrid.getByRole('button',{name:'Column 5, row 6, bottom edge',exact:true});
+  const remove=walls.getByRole('button',{name:'Remove wall at Column 5, row 6, right edge',exact:true});
+  assert.equal(await edgeGrid.getByRole('button').count(),142,'only internal edges are offered');
+  await right.tap();
+  assert.equal(await right.getAttribute('aria-pressed'),'true');
+  assert.equal(await edgeColumn.inputValue(),'5');assert.equal(await edgeRow.inputValue(),'6');
+  assert.equal(await p.getByLabel('Wall side').inputValue(),'east');
+  await edgeAdd.press('Enter');
   assert.match(await p.locator('#edge-status').innerText(),/already placed/);
+  await bottom.click();assert.equal(await walls.locator('li').count(),2);
+  assert.equal(await p.getByLabel('Wall side').inputValue(),'south');
+  await bottom.tap();assert.equal(await bottom.getAttribute('aria-pressed'),'false');
+  await remove.press('Enter');assert.equal(await right.getAttribute('aria-pressed'),'false');
+  assert.equal(await walls.locator('li').count(),0);
+  await right.tap();assert.equal(await walls.locator('li').count(),1);
   if(mixed){
    let exported=process.env.DMGPT_WAYMARK_WALL_EXPORT;
    if(process.env.DMGPT_WAYMARK_UI){
@@ -287,6 +299,7 @@ async function author(){
    await selectTransfer();await replace.press('Enter');
    await p.locator('#waymark-status').filter({hasText:'Movement walls replaced'}).waitFor();
    assert.equal(await walls.locator('li').count(),1);
+   assert.equal(await right.getAttribute('aria-pressed'),'true');
   }
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
@@ -299,6 +312,7 @@ async function author(){
   await preview.getByText('Movement wall',{exact:true}).waitFor();
   await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
   await apply.press('Enter');assert.equal(await walls.locator('li').count(),1);
+  assert.equal(await right.getAttribute('aria-pressed'),'true');
   assert.deepEqual(JSON.parse(readFileSync(new URL('./examples/glasshouse.json',import.meta.url),'utf8')),original);
   assert.deepEqual(requests,[],'choosing, previewing and exporting a file makes no HTTP requests');
  }finally{await b?.close();editor.server.close();await once(editor.server,'close');}
