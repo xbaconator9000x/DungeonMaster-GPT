@@ -100,10 +100,20 @@ function draw(c,s,opt={}){
   }
   return [];
  };
- const vertices=at=>{
-  const out=new Map();for(let y=0;y<=map.height;y++)for(let x=0;x<=map.width;x++){
-   const k=cornerAt(x,y,at);if(k.length)out.set(y*(map.width+1)+x,k);
-  }return out;
+ const vertexStride=map.width+1;
+ const vertices=(at,occupied)=>{
+  const out=new Map(),add=(x,y)=>{const k=cornerAt(x,y,at);if(k.length)out.set(y*vertexStride+x,k);};
+  if(!occupied){
+   for(let y=0;y<=map.height;y++)for(let x=0;x<=map.width;x++)add(x,y);
+  }else{
+   const ids=new Set();
+   for(const n of occupied){
+    const x=n%map.width,y=Math.floor(n/map.width),id=y*vertexStride+x;
+    ids.add(id);ids.add(id+1);ids.add(id+vertexStride);ids.add(id+vertexStride+1);
+   }
+   for(const id of ids)add(id%vertexStride,Math.floor(id/vertexStride));
+  }
+  return out;
  };
  const getCorner=(corners,x,y)=>corners.get(y*(map.width+1)+x);
  function cornerPatch(k,x,y){
@@ -143,7 +153,7 @@ function draw(c,s,opt={}){
   for(const material of pathMaterials){
    const set=new Set([...cells].filter(([,m])=>m===material).map(([n])=>n));if(!set.size)continue;
    const at=(x,y)=>x>=0&&x<map.width&&y>=0&&y<map.height&&set.has(y*map.width+x);
-   const corners=vertices(at);
+   const corners=vertices(at,set);
    c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
    for(const [id,ks] of corners)for(const k of ks)cornerPatch(k,id%(map.width+1),Math.floor(id/(map.width+1)));
    c.fillStyle=pattern(material);c.fill('evenodd');outline(set,corners,true);

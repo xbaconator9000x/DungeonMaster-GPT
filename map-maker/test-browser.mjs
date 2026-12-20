@@ -191,6 +191,7 @@ try{
  await page.locator('#undo').click();assert.equal((await saveState()).paths.length,2);
  await page.locator('#redo').click();
  const [,redoneBank]=await exported('#png');assert.deepEqual(redoneBank,bankPNG);
+ await page.locator('#exportGrid').check();const [,bankGrid]=await exported('#png');assert.notDeepEqual(bankGrid,bankPNG);await page.locator('#exportGrid').uncheck();
  await page.reload();const [,reopenedBank]=await exported('#png');assert.deepEqual(reopenedBank,bankPNG);
  const strokeData=JSON.parse(bankJSON);
  // Splitting the same material into separate path strokes must not draw a seam.
@@ -255,6 +256,14 @@ try{
  assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).tiles.filter(t=>t==='water').length),1);
 
 
+ // Use actual touch at the bank, and verify undo restores an identical render.
+ const bankBeforeTouch=await phone.evaluate(()=>localStorage.getItem('waymark-map-v1'));
+ await phone.locator('[data-terrain=grass]').tap();await phone.evaluate(()=>scrollTo(0,0));
+ const edgeBox=await phone.locator('#map').boundingBox();
+ await phone.touchscreen.tap(edgeBox.x+200,edgeBox.y+100);
+ assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).tiles.filter(t=>t==='water').length),0);
+ await phone.locator('#undo').tap();
+ assert.equal(await phone.evaluate(()=>localStorage.getItem('waymark-map-v1')),bankBeforeTouch);
  await phone.locator('#snapGrid').check();await phone.locator('[data-tool=walls]').tap();await phone.evaluate(()=>scrollTo(0,0));
  const wb=await phone.locator('#map').boundingBox(),wt=(x,y)=>({x:wb.x+wb.width*x/24,y:wb.y+wb.height*y/16});
  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[wt(10.1,7.05)]});
