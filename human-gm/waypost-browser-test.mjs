@@ -305,7 +305,7 @@ async function author(){
 }
 try{
  if(authored)await author();
- const edges=custom?[...(boundaryCover?[{x:3,y:4,axis:'south'},{x:3,y:4,axis:'east'}]:[]),{x:4,y:5,axis:'east'}]:undefined;
+ const edges=custom?[...(boundaryCover?[{x:3,y:4,axis:'east'},{x:3,y:4,axis:'south'}]:[]),{x:4,y:5,axis:'east'}]:undefined;
  if(edges&&!authored){
   const source=JSON.parse(readFileSync(form,'utf8'));
   form=join(dir,'movement-boundary.json');writeFileSync(form,JSON.stringify({...source,movementEdges:edges}));
