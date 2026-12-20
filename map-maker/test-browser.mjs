@@ -200,6 +200,20 @@ try{
  const [,smoothJSON]=await exported('#save');assert.deepEqual(smoothJSON,bankJSON);
  await page.reload();assert.equal(await page.locator('#smoothEdges').isChecked(),true);
  const [,smoothReload]=await exported('#png');assert.deepEqual(smoothReload,smoothPNG);
+ await page.locator('#waterStyle').selectOption('ink');
+ const [inkBank,inkPNG]=await exported('#png');assert.notDeepEqual(inkPNG,smoothPNG);
+ await page.locator('#exportGrid').check();const [inkGrid,inkGridPNG]=await exported('#png');assert.notDeepEqual(inkGridPNG,inkPNG);
+ await page.locator('#exportGrid').uncheck();
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
+ const [,inkJSON]=await exported('#save');assert.deepEqual(inkJSON,bankJSON);
+ await page.reload();assert.equal(await page.locator('#waterStyle').inputValue(),'ink');
+ const [,inkReload]=await exported('#png');assert.deepEqual(inkReload,inkPNG);
+ await page.locator('#waterStyle').selectOption('classic');
+ const [,classicReload]=await exported('#png');assert.deepEqual(classicReload,smoothPNG);
+ if(process.env.QA_ARTIFACTS){
+   await inkBank.saveAs(join(process.env.QA_ARTIFACTS,'waymark-ink-wash.png'));
+   await inkGrid.saveAs(join(process.env.QA_ARTIFACTS,'waymark-ink-wash-grid.png'));
+ }
  await page.locator('#smoothEdges').uncheck();
  if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
  if(process.env.QA_ARTIFACTS)await smoothBank.saveAs(join(process.env.QA_ARTIFACTS,'waymark-smooth-diagonals.png'));

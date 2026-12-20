@@ -52,6 +52,7 @@ try{const saved=localStorage.getItem(storageKey);if(saved)map=valid(JSON.parse(s
 const selectVal=(id,v)=>{$(id).value=v;};
 try{$('snapGrid').checked=localStorage.getItem(storageKey+'-snap')==='1';}catch{}
 try{$('smoothEdges').checked=localStorage.getItem(storageKey+'-smooth')==='1';}catch{}
+try{$('waterStyle').value=localStorage.getItem(storageKey+'-water-style')==='ink'?'ink':'classic';}catch{}
 function snapOn(){return $('snapGrid').checked;}
 function isDoor(type){return type==='door'||assets[type]?.doorway===true;}
 function pathTiles(p){
@@ -159,8 +160,50 @@ function draw(c,s,opt={}){
   // At a mixed three-material vertex retain the straight bank, matching the
   // original square textures rather than guessing which material goes where.
   const coast=new Map([...terrainCorners].filter(([,ks])=>ks.some(k=>k.isolated==='water'||k.surrounding==='water')));
-  c.save();c.lineCap='round';outline(banks,coast);c.lineWidth=.17;c.strokeStyle='#e0ba7c65';c.stroke();
-  c.lineWidth=.075;c.strokeStyle='#a5d8c8aa';c.stroke();c.restore();
+  if($('waterStyle').value==='ink')paintInkRiver(banks,coast);
+  else{
+   c.save();c.lineCap='round';outline(banks,coast);c.lineWidth=.17;c.strokeStyle='#e0ba7c65';c.stroke();
+   c.lineWidth=.075;c.strokeStyle='#a5d8c8aa';c.stroke();c.restore();
+  }
+ }
+ function paintInkRiver(set,coast){
+  const shape=(outside=false)=>{
+   c.beginPath();if(outside)c.rect(0,0,map.width,map.height);
+   for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
+   for(const [id,ks] of coast)for(const k of ks)cornerPatch(k,id%vertexStride,Math.floor(id/vertexStride),coast);
+  };
+  // Reuse the exact bank path as the clip. Sand cannot spill into the river,
+  // and ripples cannot show through onto the dry side, even at island tips.
+  c.save();shape();c.clip('evenodd');c.fillStyle='#9ed7cf';c.fillRect(0,0,map.width,map.height);
+  const rand=(n,i)=>((Math.imul(n+1,0x45d9f3b)^Math.imul(i+71,0x27d4eb2d))>>>9)%1021/1021;
+  for(const n of set){
+   const x=n%map.width,y=Math.floor(n/map.width);
+   const bx=x+rand(n,0),by=y+rand(n,1);
+   if(rand(n,3)>.54){
+    c.save();c.translate(bx,by);c.rotate((rand(n,2)-.5)*1.15);c.scale(.85+rand(n,5)*.7,.43+rand(n,6)*.35);
+    const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,rand(n,4)<.58?'#e3f5dfbc':'#4c9fac65');g.addColorStop(1,'#9ed7cf00');
+    c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore();
+   }
+  }
+  // Point the current along the local channel; patches do not repeat at a
+  // fixed tile interval. Keep the tide marks thin compared with the shoreline.
+  c.lineCap='round';
+  for(const n of set){
+   if(rand(n,7)<.39)continue;
+   const x=n%map.width,y=Math.floor(n/map.width),h=(x>0&&set.has(n-1)?1:0)+(x+1<map.width&&set.has(n+1)?1:0),v=(set.has(n-map.width)?1:0)+(set.has(n+map.width)?1:0);
+   const dx=rand(n,8)*.56-.28,dy=rand(n,9)*.66-.33,len=.29+rand(n,10)*.6;
+   c.save();c.translate(x+.5+dx,y+.5+dy);c.rotate((v>h?Math.PI/2:0)+(rand(n,11)-.5)*.54);
+   c.beginPath();c.moveTo(-len/2,0);c.quadraticCurveTo(-len*.08,-.09-rand(n,12)*.12,len/2,.014);
+   c.strokeStyle=rand(n,13)<.59?'#347f966d':'#ecfff0b6';c.lineWidth=.015+rand(n,14)*.017;c.stroke();c.restore();
+  }
+  c.restore();
+  c.save();shape(true);c.clip('evenodd');c.lineCap='round';c.lineJoin='round';
+  outline(set,coast);c.strokeStyle='#dfca9f';c.lineWidth=.25;c.stroke();
+  c.setLineDash([.023,.13,.041,.19,.013,.087]);c.strokeStyle='#66534794';c.lineWidth=.17;c.lineCap='butt';c.stroke();
+  // Paint the pale inner sliver over the pattern, leaving tiny ink marks on
+  // the dry side in place of the previous light double border.
+  c.setLineDash([]);c.strokeStyle='#e5d2b1';c.lineWidth=.119;c.stroke();c.restore();
+  c.save();outline(set,coast);c.lineCap='round';c.strokeStyle='#334548';c.lineWidth=.036;c.stroke();c.restore();
  }
  function tiledBatch(batch){
   const cells=new Map();for(const p of batch)for(const n of pathTiles(p))cells.set(n,p.material);
@@ -667,6 +710,7 @@ $('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the 
 $('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'New map');refresh(true);}};
 $('undo').onclick=()=>restore(past,future,'Undid edit');$('redo').onclick=()=>restore(future,past,'Redid edit');
 $('zoom').onchange=()=>refresh(true);$('previewGrid').onchange=queue;
+$('waterStyle').onchange=()=>{try{localStorage.setItem(storageKey+'-water-style',$('waterStyle').value);}catch{}queue();};
 $('smoothEdges').onchange=()=>{try{localStorage.setItem(storageKey+'-smooth',$('smoothEdges').checked?'1':'0');}catch{}queue();};
 $('snapGrid').onchange=()=>{try{localStorage.setItem(storageKey+'-snap',snapOn()?'1':'0');}catch{}say(snapOn()?'Grid snapping on · paths use connected tiles':'Grid snapping off · free placement and freehand paths');};
 for(const b of $('tools').children)b.onclick=()=>chooseTool(b.dataset.tool);
