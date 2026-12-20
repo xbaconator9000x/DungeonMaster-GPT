@@ -31,3 +31,6 @@ Up to 32 designs travel with the editable Waymark map JSON. **Export prop PNG** 
 Use **Import & export → Export GM layout** when moving a design with custom props to the separate GM encounter importer. This omits custom prop art and keeps the compatible layout; keep the regular editable JSON as your full map backup. The GM importer still has its own map size and supported-layer limits.
 
 Paint directly on the prop preview with a mouse or finger. **Brush colour** is independent of the base material colour. Use the eraser to restore the texture or **Undo stroke** to reverse a mark. Paint clips to the shape and travels with editable JSON, placed props, and transparent prop PNGs.
+
+### Connected edges
+Drag the **Terrain** brush to shape a river or a patch of ground. Waymark rounds inside and outside corners where two materials meet, and draws a shoreline along the water. For a tile-based path, turn on **Snap**, then drag as usual. Touching snapped strokes combine so turns and junctions share one edge; switch Snap off for the original freehand path. Your editable map still stores the same tiles and paths, so old maps get the same drawing rules without a file conversion.

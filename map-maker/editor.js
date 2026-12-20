@@ -80,19 +80,77 @@ function draw(c,s,opt={}){
  }
  const patterns={};
  const pattern=k=>patterns[k]??=(tilePattern(c,k));
- function path(p){
-  if(p.tiled){
-   const set=pathTiles(p);
-   c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
-   c.fillStyle=pattern(p.material);c.fill();
-   c.beginPath();for(const n of set){const x=n%map.width,y=Math.floor(n/map.width);
-    if(y===0||!set.has(n-map.width)){c.moveTo(x,y);c.lineTo(x+1,y);}
-    if(y===map.height-1||!set.has(n+map.width)){c.moveTo(x,y+1);c.lineTo(x+1,y+1);}
-    if(x===0||!set.has(n-1)){c.moveTo(x,y);c.lineTo(x,y+1);}
-    if(x===map.width-1||!set.has(n+1)){c.moveTo(x+1,y);c.lineTo(x+1,y+1);}
-   }
-   c.strokeStyle='#2e2a216e';c.lineWidth=.055;c.stroke();c.restore();return;
+ // A vertex sees four cells. Exactly one differing cell is a convex corner
+ // for that cell's material and a concave corner for its neighbours.
+ const cornerCells=[[-1,-1],[0,-1],[0,0],[-1,0]];
+ const radius=.32;
+ const cornerAt=(x,y,at)=>{
+  const values=cornerCells.map(([dx,dy])=>at(x+dx,y+dy));
+  const odd=values.findIndex(value=>values.filter(other=>other===value).length===1);
+  if(new Set(values).size!==2)return [];
+  const piece=i=>{
+   const [dx,dy]=cornerCells[i];
+   return {isolated:values[i],surrounding:values[(i+1)%4],ax:x+(dx===0?radius:-radius),ay:y,bx:x,by:y+(dy===0?radius:-radius)};
+  };
+  if(odd>=0)return [piece(odd)];
+  if(values[0]===values[2]&&values[1]===values[3]){
+   // Never bridge a diagonal-only path/water contact.
+   const a=values[0]===true||values[0]==='water'?0:values[1]===true||values[1]==='water'?1:0;
+   return [piece(a),piece(a+2)];
   }
+  return [];
+ };
+ const vertices=at=>{
+  const out=new Map();for(let y=0;y<=map.height;y++)for(let x=0;x<=map.width;x++){
+   const k=cornerAt(x,y,at);if(k.length)out.set(y*(map.width+1)+x,k);
+  }return out;
+ };
+ const getCorner=(corners,x,y)=>corners.get(y*(map.width+1)+x);
+ function cornerPatch(k,x,y){
+  c.moveTo(k.ax,k.ay);c.quadraticCurveTo(x,y,k.bx,k.by);c.lineTo(x,y);c.closePath();
+ }
+ function outline(set,corners,frame=false){
+  c.beginPath();
+  const line=(x,y,u,v)=>{
+   const dx=u-x,dy=v-y,a=getCorner(corners,x,y)?radius:0,b=getCorner(corners,u,v)?radius:0;
+   c.moveTo(x+dx*a,y+dy*a);c.lineTo(u-dx*b,v-dy*b);
+  };
+  for(const n of set){
+   const x=n%map.width,y=Math.floor(n/map.width);
+   if(y===0?frame:!set.has(n-map.width))line(x,y,x+1,y);
+   if(y===map.height-1?frame:!set.has(n+map.width))line(x,y+1,x+1,y+1);
+   if(x===0?frame:!set.has(n-1))line(x,y,x,y+1);
+   if(x===map.width-1?frame:!set.has(n+1))line(x+1,y,x+1,y+1);
+  }
+  for(const [id,ks] of corners)for(const k of ks){const x=id%(map.width+1),y=Math.floor(id/(map.width+1));c.moveTo(k.ax,k.ay);c.quadraticCurveTo(x,y,k.bx,k.by);}
+ }
+ const terrainAt=(x,y)=>map.tiles[clamp(y,0,map.height-1)*map.width+clamp(x,0,map.width-1)];
+ const terrainCorners=vertices(terrainAt),banks=new Set();
+ for(const [id,ks] of terrainCorners)for(const k of ks){
+  const x=id%(map.width+1),y=Math.floor(id/(map.width+1));
+  c.beginPath();cornerPatch(k,x,y);c.fillStyle=pattern(k.surrounding);c.fill();
+ }
+ for(let n=0;n<map.tiles.length;n++)if(map.tiles[n]==='water')banks.add(n);
+ if(banks.size){
+  // At a mixed three-material vertex retain the straight bank, matching the
+  // original square textures rather than guessing which material goes where.
+  const coast=new Map([...terrainCorners].filter(([,ks])=>ks.some(k=>k.isolated==='water'||k.surrounding==='water')));
+  c.save();c.lineCap='round';outline(banks,coast);c.lineWidth=.17;c.strokeStyle='#e0ba7c65';c.stroke();
+  c.lineWidth=.075;c.strokeStyle='#a5d8c8aa';c.stroke();c.restore();
+ }
+ function tiledBatch(batch){
+  const cells=new Map();for(const p of batch)for(const n of pathTiles(p))cells.set(n,p.material);
+  for(const material of pathMaterials){
+   const set=new Set([...cells].filter(([,m])=>m===material).map(([n])=>n));if(!set.size)continue;
+   const at=(x,y)=>x>=0&&x<map.width&&y>=0&&y<map.height&&set.has(y*map.width+x);
+   const corners=vertices(at);
+   c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
+   for(const [id,ks] of corners)for(const k of ks)cornerPatch(k,id%(map.width+1),Math.floor(id/(map.width+1)));
+   c.fillStyle=pattern(material);c.fill('evenodd');outline(set,corners,true);
+   c.strokeStyle='#2e2a216e';c.lineWidth=.055;c.lineCap='round';c.stroke();c.restore();
+  }
+ }
+ function path(p){
   const [first]=p.points,last=p.points.at(-1);
   c.lineCap='round';c.lineJoin='round';
   const trace=()=>{c.beginPath();c.moveTo(...first);for(const a of p.points.slice(1))c.lineTo(...a);if(p.points.length===1)c.lineTo(first[0]+.001,first[1]);};
@@ -100,7 +158,10 @@ function draw(c,s,opt={}){
   trace();c.strokeStyle=pattern(p.material);c.lineWidth=p.width;c.stroke();
   if(p.material==='plank'){for(const a of [first,last]){c.fillStyle='#60462e';c.fillRect(a[0]-.09,a[1]-.10,.18,.20);}}
  }
- map.paths.forEach(path);if(opt.pending?.type==='path')path(opt.pending.value);
+ const paths=opt.pending?.type==='path'?[...map.paths,opt.pending.value]:map.paths;
+ let batch=[];
+ for(const p of paths){if(p.tiled)batch.push(p);else{if(batch.length)tiledBatch(batch);batch=[];path(p);}}
+ if(batch.length)tiledBatch(batch);
  const doors=map.assets.filter(a=>isDoor(a.type));
  function room(r){
   const {x,y,w,h}=r,a=x+w/2,b=y+h/2,rx=w/2-.12,ry=h/2-.12;

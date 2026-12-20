@@ -172,6 +172,34 @@ try{
  await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Map opened'));
  const [,reopenedCustom]=await exported('#png');assert.deepEqual(reopenedCustom,customMapPng);
 
+ // Paint an S bank and overlapping snapped paths through the editor.
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
+ await page.locator('#reset').click();await page.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('24 × 16'));
+ await page.locator('#previewGrid').uncheck();await page.locator('#snapGrid').check();
+ await pick('terrain');await page.locator('[data-terrain=water]').click();await page.locator('#brush').selectOption('3');
+ const river=[[.5,3.5],[5.5,3.5],[8.5,5.5],[9.5,8.5],[12.5,10.5],[16.5,10.5],[18.5,8.5],[21.5,7.5],[23.5,7.5]];
+ await page.mouse.move(...Object.values(await locate(...river[0])));await page.mouse.down();
+ for(const xy of river.slice(1))await page.mouse.move(...Object.values(await locate(...xy)),{steps:8});await page.mouse.up();
+ const water=(await saveState()).tiles;assert.ok(water.filter(t=>t==='water').length>70);
+ assert.ok(water.some((t,i)=>t==='water'&&i%24===0)&&water.some((t,i)=>t==='water'&&i%24===23));
+ await pick('path');await page.locator('#pathWidth').selectOption('1');
+ await drag(await locate(2.5,12.5),await locate(11.5,12.5));
+ await drag(await locate(6.5,14.5),await locate(6.5,12.5));
+ await drag(await locate(9.5,12.5),await locate(9.5,14.5));
+ const [bankMap,bankPNG]=await exported('#png');const [bankFile,bankJSON]=await exported('#save');
+ assert.equal(JSON.parse(bankJSON).paths.length,3);
+ await page.locator('#undo').click();assert.equal((await saveState()).paths.length,2);
+ await page.locator('#redo').click();
+ const [,redoneBank]=await exported('#png');assert.deepEqual(redoneBank,bankPNG);
+ await page.reload();const [,reopenedBank]=await exported('#png');assert.deepEqual(reopenedBank,bankPNG);
+ const strokeData=JSON.parse(bankJSON);
+ // Splitting the same material into separate path strokes must not draw a seam.
+ const [main,...branches]=strokeData.paths;
+ const split={...strokeData,paths:[{...main,points:main.points.slice(0,5)},{...main,points:main.points.slice(5)},...branches]};
+ await page.locator('#file').setInputFiles({name:'split-path.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(split))});
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).paths.length===4);
+ const [,splitPNG]=await exported('#png');assert.deepEqual(splitPNG,bankPNG);
+ if(process.env.QA_ARTIFACTS){await bankMap.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.png'));await bankFile.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.waymark.json'));}
  await browser.close();browser=await chromium.launch({headless:true,executablePath,args});
  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),phone=await mobile.newPage();
  phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());await phone.goto(url);
