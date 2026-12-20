@@ -8,7 +8,8 @@ function shape(parent,tag,attrs){
  for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
  parent.append(node);return node;
 }
-function drawBoard(board){
+const directions={north:[0,-1,0],east:[1,0,90],south:[0,1,180],west:[-1,0,270]};
+function drawBoard(board,choices=[],actor){
  const map=$('grid'),legend=$('map-tokens');
  map.replaceChildren();legend.replaceChildren();
  map.hidden=!board;
@@ -19,6 +20,15 @@ function drawBoard(board){
  const pattern=shape(defs,'pattern',{id:'square',width:1,height:1,patternUnits:'userSpaceOnUse'});
  shape(pattern,'path',{d:'M 1 0 L 0 0 0 1',class:'grid-line'});
  shape(svg,'rect',{width:w,height:h,fill:'url(#square)'});
+ const self=tokens.find(t=>t.kind==='self');
+ if(self&&actor)for(const direction of choices){
+  if(!Object.hasOwn(directions,direction))continue;
+  const [dx,dy,angle]=directions[direction],x=self.x+dx,y=self.y+dy;
+  const group=shape(svg,'g',{'data-step':direction,class:'map-step'});
+  shape(group,'rect',{x:x+.07,y:y+.07,width:.86,height:.86,rx:.1});
+  shape(group,'path',{d:'M -.21 .05 L 0 -.17 L .21 .05 M 0 -.17 V .24',transform:'translate('+(x+.5)+' '+(y+.5)+') rotate('+angle+')'});
+  group.addEventListener('click',()=>operate({type:'step',actor,direction}));
+ }
  for(const [i,t] of tokens.entries()){
   shape(svg,'circle',{class:'token '+t.kind,cx:t.x+.5,cy:t.y+.5,r:.36});
   shape(svg,'text',{x:t.x+.5,y:t.y+.5,class:'marker'}).textContent=i+1;
@@ -58,7 +68,9 @@ function render(v){
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
  put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
  if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
- drawBoard(v.board);
+ const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
+ drawBoard(v.board,mapSteps,a?.id);
+ if(mapSteps.length)put('map-scope',$('map-scope').textContent+' · Arrows mark available steps. Tap an arrow or use the Move buttons.');
  put('seat',gm?'Game Master':a?.name??'Player');
  const loc=gm?s.location:v.location;
  put('scene',available?(typeof loc==='string'?loc:loc?.name??'Current scene'):'Your actor is not in this scene.');

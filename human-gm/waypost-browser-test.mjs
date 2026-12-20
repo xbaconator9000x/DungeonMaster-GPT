@@ -393,7 +393,15 @@ try{
   assert.equal(read().revision,current.revision);
   assert.equal(read().combat.economy.move,current.combat.economy.move);
  }
- await p2.getByRole('button',{name:'Move north',exact:true}).press('Enter');
+ const mapSteps=p=>p.locator('#grid [data-step]');
+ assert.equal(await mapSteps(p1).count(),0,'waiting player has no map movement marks');
+ assert.equal(await mapSteps(gm).count(),0,'GM has no player movement marks');
+ const steps=await mapSteps(p2).evaluateAll(nodes=>nodes.map(n=>n.dataset.step).sort());
+ const controls=await p2.getByRole('button',{name:/^Move /}).allTextContents();
+ assert.deepEqual(steps,controls.map(s=>s.slice(5)).sort());
+ assert(!steps.includes('west')&&steps.includes('north'));
+ if(mixed||edges)assert(!steps.includes('east'));
+ await p2.locator('#grid [data-step="north"] rect').tap();
  await p2.getByText('Action saved.',{exact:true}).waitFor();
  const moved=read(),movedPos={x:startPos.x,y:startPos.y-1};
  assert.deepEqual(moved.actors['pc-two'].pos,movedPos);
@@ -411,6 +419,7 @@ try{
  assert.deepEqual(read().maps.waypost.difficult,expectedRough);
  assert.deepEqual(read().maps.waypost.walls,expectedWalls);
  assert.deepEqual(read().maps.waypost.movementEdges,edges);
+ assert.equal(await p2.locator('#grid [data-step="north"] rect').getAttribute('y'),String(movedPos.y-1+.07));
  if(edges)assert(await p2.getByRole('button',{name:'Move east',exact:true}).isVisible(),'east is open from the square north of the boundary');
  await p2.locator('#table-notice').getByText('The GM revealed '+opponent+' on the map.').waitFor();
  assert.match(await p2.locator('#economy').innerText(),new RegExp('Move: '+moved.combat.economy.move+' ft'));

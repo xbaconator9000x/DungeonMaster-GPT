@@ -12,6 +12,10 @@ form,section{min-width:0}
 #action-panel{grid-area:actions} #map-panel{grid-area:map}
 #grid{max-width:32rem;margin-top:1rem}
 svg{display:block;width:100%;height:auto;background:#111822}
+.map-step{cursor:pointer}
+.map-step rect{fill:#26485b;stroke:#85ddee;stroke-width:.06}
+.map-step path{fill:none;stroke:#f4f0e8;stroke-width:.09;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.map-step:hover rect{fill:#3a6073}
 .grid-line{fill:none;stroke:#678097;stroke-width:.04}
 .token{stroke:#111822;stroke-width:.07}
 .token.self,.token.party{fill:#85ddee}.token.opponent{fill:#ffd18b}
