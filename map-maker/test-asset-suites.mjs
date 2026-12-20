@@ -79,7 +79,7 @@ try{
  if(!selected){
   await page.locator('[data-tool=asset]').click();
   const packs=await page.locator('#category').evaluate(e=>Array.from(e.options,o=>o.value));
-  assert.equal(packs.length,17);
+  assert.equal(packs.length,18);assert.ok(packs.includes('Custom'));
   assert.match(await page.locator('#assetCount').innerText(),/of 386/);
   await page.locator('#assetNext').click();assert.match(await page.locator('#assetCount').innerText(),/31–60 of 386/);
   await page.locator('#category').selectOption('Forest');
