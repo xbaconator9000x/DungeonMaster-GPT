@@ -202,6 +202,7 @@ try{
  const [,smoothReload]=await exported('#png');assert.deepEqual(smoothReload,smoothPNG);
  await page.locator('#waterStyle').selectOption('ink');
  const [inkBank,inkPNG]=await exported('#png');assert.notDeepEqual(inkPNG,smoothPNG);
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
  await page.locator('#exportGrid').check();const [inkGrid,inkGridPNG]=await exported('#png');assert.notDeepEqual(inkGridPNG,inkPNG);
  await page.locator('#exportGrid').uncheck();
  if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
