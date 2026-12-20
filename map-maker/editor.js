@@ -515,7 +515,7 @@ $('makerForm').onsubmit=e=>{
 $('makerDelete').onclick=()=>{
  const id=$('makerExisting').value;if(!id)return;
  if(map.assets.some(a=>a.type===id)){say('Remove all placements of this prop before removing its design.');return;}
- const before=JSON.stringify(map);map.customProps=map.customProps.filter(p=>p.id!==id);
+ const before=JSON.stringify(map);map.customProps=map.customProps.filter(p=>p.id!==id);if(!map.customProps.length)delete map.customProps;
  syncProps();remember(before,'Custom prop removed');
 };
 $('makerPng').onclick=()=>{
@@ -524,6 +524,12 @@ $('makerPng').onclick=()=>{
  out.toBlob(b=>{if(b)download(b,(p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'waymark-prop')+'.png');},'image/png');
 };
 $('save').onclick=()=>download(new Blob([JSON.stringify(map,null,2)],{type:'application/json'}),filename()+'.waymark.json');
+$('gmLayout').onclick=()=>{
+ const {customProps,...layout}=map;
+ layout.assets=layout.assets.filter(a=>!custom(map,a.type));
+ download(new Blob([JSON.stringify(layout,null,2)],{type:'application/json'}),filename()+'-gm-layout.waymark.json');
+ say('GM layout exported without custom prop art. Use editable JSON to keep everything.');
+};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
  const file=$('file').files[0];$('file').value='';if(!file)return;

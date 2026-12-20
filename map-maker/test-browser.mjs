@@ -132,6 +132,8 @@ try{
  const [,propPng]=await exported('#makerPng');assert.equal(propPng.readUInt32BE(16),256);assert.equal(propPng[25],6);
  await page.locator('#fileTools summary').click();
  const [customMap,customBytes]=await exported('#save');assert.equal(JSON.parse(customBytes).customProps[0].id,custom.id);
+ const [,gmBytes]=await exported('#gmLayout');const gm=JSON.parse(gmBytes);
+ assert.equal(gm.customProps,undefined);assert.ok(gm.assets.every(a=>a.type!==custom.id));assert.deepEqual(gm.walls,JSON.parse(customBytes).walls);
  const [,customMapPng]=await exported('#png');
  if(process.env.QA_ARTIFACTS){
   await page.locator('#maker').screenshot({path:join(process.env.QA_ARTIFACTS,'asset-maker-desktop.png')});
