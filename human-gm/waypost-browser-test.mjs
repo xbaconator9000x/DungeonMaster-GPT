@@ -245,7 +245,7 @@ async function author(){
   if(mixed){
    let exported=process.env.DMGPT_WAYMARK_WALL_EXPORT;
    if(process.env.DMGPT_WAYMARK_UI){
-    const context=await browser.newContext({viewport:{width:1150,height:820},acceptDownloads:true});
+    const context=await b.newContext({viewport:{width:1150,height:820},acceptDownloads:true});
     try{
      const way=await context.newPage();
      await way.goto(process.env.DMGPT_WAYMARK_UI);
