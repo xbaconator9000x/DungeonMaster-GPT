@@ -154,10 +154,12 @@ const edgeList=document.querySelector('#edge-list'),edgeStatus=document.querySel
 const edgeGrid=document.querySelector('#edge-grid');
 const edges=new Map(),edgeButtons=new Map(),edgeCells=[];
 const edgeLine=document.querySelector('#edge-line'),edgeUndo=document.querySelector('#edge-undo');
+const edgeEraseRun=document.querySelector('#edge-erase-run');
 let firstEdge=null,previousEdges=null;
 function resetWallHistory(){firstEdge=null;previousEdges=null;edgeUndo.disabled=true;}
 function rememberWalls(){previousEdges=new Map(edges);edgeUndo.disabled=false;}
-edgeLine.addEventListener('change',()=>{firstEdge=null;syncEdges();});
+edgeLine.addEventListener('change',()=>{firstEdge=null;edgeEraseRun.disabled=!edgeLine.checked;if(!edgeLine.checked)edgeEraseRun.checked=false;syncEdges();});
+edgeEraseRun.addEventListener('change',()=>{firstEdge=null;syncEdges();});
 edgeUndo.addEventListener('click',()=>{
  if(!previousEdges)return;
  edges.clear();for(const [key,edge] of previousEdges)edges.set(key,edge);
@@ -210,18 +212,18 @@ function addEdge(edge){
  }
  const key=edgeKey(edge);
  if(edgeLine.checked){
-  if(!firstEdge){firstEdge=edge;edgeStatus.textContent=edgeLabel(edge)+' selected. Choose another edge on the same grid line.';return;}
+  if(!firstEdge){firstEdge=edge;edgeStatus.textContent=edgeLabel(edge)+' selected. Choose another edge on the same grid line to '+(edgeEraseRun.checked?'erase':'place')+' walls.';return;}
   const axis=edge.axis, fixed=axis==='east'?'x':'y',vary=axis==='east'?'y':'x';
   if(firstEdge.axis!==axis||firstEdge[fixed]!==edge[fixed]){
    edgeStatus.textContent='Choose another edge on the same grid line. Walls unchanged.';return;
   }
   const next=new Map(edges);
   for(let n=Math.min(firstEdge[vary],edge[vary]);n<=Math.max(firstEdge[vary],edge[vary]);n++){
-   const item={...edge,[vary]:n};next.set(edgeKey(item),item);
+   const item={...edge,[vary]:n};if(edgeEraseRun.checked)next.delete(edgeKey(item));else next.set(edgeKey(item),item);
   }
   if(next.size>maxLocalEdges){edgeStatus.textContent='That run would exceed '+maxLocalEdges+' walls. Walls unchanged.';return;}
   firstEdge=null;
-  if(next.size!==edges.size){rememberWalls();for(const [k,v] of next)edges.set(k,v);}
+  if(next.size!==edges.size){rememberWalls();edges.clear();for(const [k,v] of next)edges.set(k,v);}
   syncEdges();refresh();return;
  }
  if(edges.has(key)){edgeStatus.textContent='That wall is already placed.';return;}

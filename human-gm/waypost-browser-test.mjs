@@ -265,10 +265,13 @@ async function author(){
   await p.getByRole('button',{name:'Undo wall edit'}).press('Enter');
   assert.equal(await walls.locator('li').count(),0);
   await right.tap();await other.tap();
-  await run.uncheck();
-  await other.tap();
-  await edgeGrid.getByRole('button',{name:'Column 5, row 5, right edge',exact:true}).tap();
-  assert.equal(await walls.locator('li').count(),1);
+  const erase=p.getByLabel('Erase walls along the run');
+  await erase.check();
+  const row5=edgeGrid.getByRole('button',{name:'Column 5, row 5, right edge',exact:true});
+  await row5.tap();await other.tap();assert.equal(await walls.locator('li').count(),1);
+  await p.getByRole('button',{name:'Undo wall edit'}).press('Enter');assert.equal(await walls.locator('li').count(),3);
+  await other.tap();await row5.tap();assert.equal(await walls.locator('li').count(),1);
+  await run.uncheck();assert(await erase.isDisabled());
   assert.equal(await right.getAttribute('aria-pressed'),'true');
   if(mixed){
    let exported=process.env.DMGPT_WAYMARK_WALL_EXPORT;

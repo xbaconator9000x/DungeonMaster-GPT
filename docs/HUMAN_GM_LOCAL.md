@@ -70,4 +70,4 @@ In the encounter editor, use **Walls between squares** to tap a short line betwe
 
 On your turn, arrows on your local player map mark one-square steps the rules allow right now. Tap an arrow or use its keyboard-accessible Move button. The arrows use the same current choices as the buttons and do not reveal why a square is unavailable.
 
-To place several walls at once, enable **Place a straight run of walls** and choose two internal edges on the same grid line. The whole run counts as one edit, and **Undo wall edit** restores the previous walls. Turn the option off to cancel a pending run.
+To place several walls at once, enable **Place a straight run of walls** and choose two internal edges on the same grid line. The whole run counts as one edit, and **Undo wall edit** restores the previous walls. Turn the option off to cancel a pending run. To cut an opening before the session, enable **Erase walls along the run** and pick two edges on the same line. You can undo the whole cut at once. This edits the map; it does not create a door that can be opened or closed during play.
