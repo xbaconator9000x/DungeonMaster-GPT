@@ -157,6 +157,12 @@ try{
  await browser.close();browser=await chromium.launch({headless:true,executablePath,args});
  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),phone=await mobile.newPage();
  phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());await phone.goto(url);
+ await phone.locator('[data-tool=asset]').tap();await phone.locator('#maker summary').tap();
+ await phone.locator('#makerName').fill('Mossy stone block');await phone.locator('#makerMaterial').selectOption('stone');
+ await phone.locator('#makerSave').tap();assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).customProps[0].name),'Mossy stone block');
+ assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
+ if(process.env.QA_ARTIFACTS)await phone.locator('#maker').screenshot({path:join(process.env.QA_ARTIFACTS,'asset-maker-mobile.png')});
+ await phone.evaluate(()=>scrollTo(0,0));
  await phone.locator('[data-tool=room]').tap();const bbox=await phone.locator('#map').boundingBox();const touch=await mobile.newCDPSession(phone);
  const t=(x,y)=>({x:bbox.x+bbox.width*x/24,y:bbox.y+bbox.height*y/16});
  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[t(2.5,2.5)]});
@@ -208,11 +214,6 @@ try{
  assert.deepEqual(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).walls[0]),{a:[10,7],b:[16,7],material:'stone'});
  if(process.env.QA_ARTIFACTS)await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'walls-mobile.png')});
  if(process.env.QA_ARTIFACTS){await phone.locator('#fileTools summary').click();await phone.locator('#sample').click();await phone.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('22 × 15'));await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo(0,0);resolve();}))));await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-mobile.png')});}
- await phone.locator('[data-tool=asset]').tap();await phone.locator('#maker summary').tap();
- await phone.locator('#makerName').fill('Mossy stone block');await phone.locator('#makerMaterial').selectOption('stone');
- await phone.locator('#makerSave').tap();assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).customProps[0].name),'Mossy stone block');
- assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
- if(process.env.QA_ARTIFACTS)await phone.locator('#maker').screenshot({path:join(process.env.QA_ARTIFACTS,'asset-maker-mobile.png')});
  assert.deepEqual(errors,[]);
- console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, standalone walls with exact PNG/JSON recovery, and touch pinch without ghost edits.');
+ console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, standalone walls with exact PNG/JSON recovery, desktop and touch custom prop maker, GM layout export, and touch pinch without ghost edits.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
