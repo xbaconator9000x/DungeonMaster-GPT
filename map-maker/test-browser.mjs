@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAY
 const root=dirname(fileURLToPath(import.meta.url));const types={html:'text/html',js:'text/javascript',css:'text/css'};
 const server=createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.split('/').at(-1)||'index.html';
- if(!['index.html','style.css','editor.js','art.js','sw.js','prop-maker.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
+ if(!['index.html','style.css','editor.js','art.js','ink-assets.js','sw.js','prop-maker.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',types[name.split('.').at(-1)]);res.end(await readFile(join(root,name)));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -200,16 +200,16 @@ try{
  const [,smoothJSON]=await exported('#save');assert.deepEqual(smoothJSON,bankJSON);
  await page.reload();assert.equal(await page.locator('#smoothEdges').isChecked(),true);
  const [,smoothReload]=await exported('#png');assert.deepEqual(smoothReload,smoothPNG);
- await page.locator('#waterStyle').selectOption('ink');
+ await page.locator('#mapStyle').selectOption('ink');
  const [inkBank,inkPNG]=await exported('#png');assert.notDeepEqual(inkPNG,smoothPNG);
  if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
  await page.locator('#exportGrid').check();const [inkGrid,inkGridPNG]=await exported('#png');assert.notDeepEqual(inkGridPNG,inkPNG);
  await page.locator('#exportGrid').uncheck();
  if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
  const [,inkJSON]=await exported('#save');assert.deepEqual(inkJSON,bankJSON);
- await page.reload();assert.equal(await page.locator('#waterStyle').inputValue(),'ink');
+ await page.reload();assert.equal(await page.locator('#mapStyle').inputValue(),'ink');
  const [,inkReload]=await exported('#png');assert.deepEqual(inkReload,inkPNG);
- await page.locator('#waterStyle').selectOption('classic');
+ await page.locator('#mapStyle').selectOption('classic');
  const [,classicReload]=await exported('#png');assert.deepEqual(classicReload,smoothPNG);
  if(process.env.QA_ARTIFACTS){
    await inkBank.saveAs(join(process.env.QA_ARTIFACTS,'waymark-ink-wash.png'));
@@ -226,9 +226,33 @@ try{
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).paths.length===4);
  const [,splitPNG]=await exported('#png');assert.deepEqual(splitPNG,bankPNG);
  if(process.env.QA_ARTIFACTS){await bankMap.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.png'));await bankFile.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.waymark.json'));}
+ // Compare a populated map through the same switch, thumbnails and export.
+ await page.locator('#sample').click();await page.locator('#lighting').selectOption('day');
+ await pick('asset');await page.locator('#category').selectOption('All');await page.locator('#assetSearch').fill('oak');
+ const oak=page.locator('[data-asset=oak] img');
+ const classicOak=await oak.getAttribute('src'),[,classicScene]=await exported('#png');
+ const scene=await saveState();
+ assert.ok(scene.assets.some(a=>a.type==='oak')&&scene.assets.some(a=>a.type==='table')&&scene.tiles.includes('sand')&&scene.rooms.length>0);
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
+ const [,classicLayout]=await exported('#gmLayout');
+ await page.locator('#mapStyle').selectOption('ink');
+ assert.notEqual(await oak.getAttribute('src'),classicOak);
+ assert.deepEqual(await saveState(),scene);
+ const [,inkLayout]=await exported('#gmLayout');assert.deepEqual(inkLayout,classicLayout);
+ await page.locator('#smoothEdges').check();
+ const [inkGallery,inkScene]=await exported('#png');assert.notDeepEqual(inkScene,classicScene);
+ if(process.env.QA_ARTIFACTS)await inkGallery.saveAs(join(process.env.QA_ARTIFACTS,'waymark-ink-wash-gallery.png'));
+ await page.locator('#smoothEdges').uncheck();await page.locator('#mapStyle').selectOption('classic');
+ const [,restoredScene]=await exported('#png');assert.deepEqual(restoredScene,classicScene);
+ assert.equal(await oak.getAttribute('src'),classicOak);
  await browser.close();browser=await chromium.launch({headless:true,executablePath,args});
  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),phone=await mobile.newPage();
- phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());await phone.goto(url);
+ phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());
+ await phone.addInitScript(()=>{if(!localStorage.getItem('waymark-map-v1-map-style'))localStorage.setItem('waymark-map-v1-water-style','ink');});
+ await phone.goto(url);
+ assert.equal(await phone.locator('#mapStyle').inputValue(),'ink');
+ await phone.locator('#mapStyle').selectOption('classic');
+ await phone.reload();assert.equal(await phone.locator('#mapStyle').inputValue(),'classic');
  await phone.locator('[data-tool=asset]').tap();await phone.locator('#maker summary').tap();
  await phone.locator('#makerName').fill('Mossy stone block');await phone.locator('#makerMaterial').selectOption('stone');
  const pv=await phone.locator('#makerPreview').boundingBox();

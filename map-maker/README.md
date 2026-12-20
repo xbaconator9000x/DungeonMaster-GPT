@@ -37,4 +37,4 @@ Drag the **Terrain** brush to shape a river or a patch of ground. Waymark rounds
 
 Enable **Smooth edges** to blend diagonally stepped terrain banks and snapped paths into continuous slopes and gentler curves. It affects the preview and PNG, not the painted squares or editable JSON. The browser remembers the display preference on this device. For completely freehand path strokes, switch **Snap** off.
 
-Choose **Water → Ink & wash** for pale aqua water, curved current marks and a fine ink shoreline with a sandy fringe. Enable **Smooth edges** as well for long diagonal banks. The water style is remembered on this device and used in PNG exports; it does not alter the map file or its water squares.
+Choose **Map style → Ink & wash** for tinted terrain, pastel paths and floors, inked walls and matching stock props, foliage and buildings. Water has pale aqua washes, current marks and a thin shoreline with a sandy fringe. **Smooth edges** is a separate option for long diagonals. The style is remembered on this device and used in the preview, stock thumbnails and PNG exports. Editable JSON, GM layouts and custom prop art stay the same.

@@ -31,7 +31,7 @@ const propMaker=window.WaymarkPropMaker;
 const custom=(m,id)=>m.customProps?.find(p=>p.id===id);
 const customMeta=p=>({name:p.name,category:'Custom',radius:Math.max(p.w,p.h)/12});
 const metadata=id=>assets[id]??(custom(map,id)?customMeta(custom(map,id)):null);
-function asset(c,id){const p=custom(map,id);if(p)propMaker.draw(c,p);else stockAsset(c,id);}
+function asset(c,id){const p=custom(map,id);if(p)propMaker.draw(c,p);else if(!inkOn()||!window.WaymarkInkAssets?.draw(c,id))stockAsset(c,id);}
 function assetFits(a,w,h){return isDoor(a.type)?a.x<=w&&a.y<=h:a.x<w&&a.y<h;}
 function valid(m){
  if(m?.version!==1||typeof m.title!=='string'||!m.title.trim()||m.title.length>70||!integer(m.width,6,80)||!integer(m.height,6,80)||!lighting.includes(m.lighting)||!integer(m.tone,0,100))throw Error('Invalid map settings.');
@@ -52,7 +52,11 @@ try{const saved=localStorage.getItem(storageKey);if(saved)map=valid(JSON.parse(s
 const selectVal=(id,v)=>{$(id).value=v;};
 try{$('snapGrid').checked=localStorage.getItem(storageKey+'-snap')==='1';}catch{}
 try{$('smoothEdges').checked=localStorage.getItem(storageKey+'-smooth')==='1';}catch{}
-try{$('waterStyle').value=localStorage.getItem(storageKey+'-water-style')==='ink'?'ink':'classic';}catch{}
+try{
+ const choice=localStorage.getItem(storageKey+'-map-style')??localStorage.getItem(storageKey+'-water-style');
+ $('mapStyle').value=choice==='ink'?'ink':'classic';
+}catch{}
+function inkOn(){return $('mapStyle').value==='ink';}
 function snapOn(){return $('snapGrid').checked;}
 function isDoor(type){return type==='door'||assets[type]?.doorway===true;}
 function pathTiles(p){
@@ -74,14 +78,71 @@ function remember(before,msg){
 }
 function restore(src,dst,label){if(!src.length)return;dst.push(JSON.stringify(map));map=JSON.parse(src.pop());selection=-1;readSettings();syncProps();persist(label);refresh(true);}
 const tilePattern=(c,key)=>{const p=c.createPattern(texture(key),'repeat');p.setTransform(new DOMMatrix().scaleSelf(1/96));return p;};
+// Four-square seamless ink textures, drawn from original pigments and marks.
+const inks={
+ grass:['#bed0a6','#edf2d4','#6d865a'],forest:['#99b38c','#c9d9b9','#556b4e'],
+ sand:['#e9d6aa','#f9efcc','#977554'],dirt:['#d5b090','#f8dec3','#906950'],
+ rock:['#b8b2aa','#f0e9de','#736962'],water:['#9ed7cf','#e3f5df','#4c9fac'],
+ pave:['#cbc6ba','#ebe5d7','#7a6f66'],plank:['#d5ab87','#f4d7b1','#8c6650'],
+ snow:['#e0e7df','#fcfff7','#879b9d'],mud:['#b1b092','#d8cfad','#6c775d']
+};
+const inkTextures=new Map();
+function inkTexture(key){
+ if(inkTextures.has(key))return inkTextures.get(key);
+ const out=document.createElement('canvas');out.width=out.height=256;
+ const c=out.getContext('2d'),[base,light,dark]=inks[key];c.setTransform(64,0,0,64,0,0);
+ let seed=Array.from(key).reduce((a,b)=>Math.imul(31,a)+b.charCodeAt(0),493)>>>0;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/0x100000000);
+ c.fillStyle=base;c.fillRect(0,0,4,4);
+ for(let i=0;i<35;i++){
+  const x=random()*4,y=random()*4,r=.21+random()*.85,g=c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,random()<.71?light+'8c':dark+'35');g.addColorStop(1,base+'00');
+  for(const a of [-4,0,4])for(const b of [-4,0,4]){
+   if(x+a+r<=0||x+a-r>=4||y+b+r<=0||y+b-r>=4)continue;
+   c.save();c.translate(a,b);c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);c.restore();
+  }
+ }
+ c.lineCap='round';c.strokeStyle=dark+'75';c.fillStyle=dark+'62';c.lineWidth=.013;
+ const line=(x,y,u,v)=>{c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();};
+ if(key==='pave'){
+  for(let j=0;j<8;j++)for(let i=-1;i<8;i++){
+   const y=j/2,x=i/2+(j%2)*.25;
+   c.beginPath();c.roundRect(x+.023,y+.022,.454,.454,.076);c.stroke();
+  }
+ }else if(key==='plank'){
+  for(let j=0;j<16;j++){
+   const y=j/4;
+   line(0,y,4,y);const x=(j%4)*.5;
+   for(let p=x;p<4;p+=2)line(p,y,p,y+.25);
+  }
+ }
+ for(let i=0;i<(key==='snow'?37:77);i++){
+  const x=.17+random()*3.66,y=.15+random()*3.7,r=.025+random()*.107;
+  if(i%4===0){c.beginPath();c.ellipse(x,y,r*.32,r*.18,-.25,0,Math.PI*2);c.fill();continue;}
+  if(key==='grass'||key==='forest'){
+   c.beginPath();c.moveTo(x-r*.52,y-r*.8);c.quadraticCurveTo(x,y-r*.29,x,y);
+   c.quadraticCurveTo(x+r*.14,y-r*.58,x+r*.51,y-r*.86);c.stroke();
+  }else if(key==='sand'||key==='dirt'||key==='mud'||key==='water'){
+   c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+r*.37,y-r*.45,x+r,y-r*.12);c.stroke();
+  }else if(key==='plank')line(x,y,x+r,y+.004);
+  else line(x,y,x+r*.82,y-r*.53);
+ }
+ inkTextures.set(key,out);return out;
+}
 function draw(c,s,opt={}){
  c.setTransform(s,0,0,s,0,0);
- for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
+ const ink=inkOn(),patterns={};
+ const pattern=k=>patterns[k]??=ink?(()=>{const p=c.createPattern(inkTexture(k),'repeat');p.setTransform(new DOMMatrix().scaleSelf(1/64));return p;})():tilePattern(c,k);
+ if(ink){
+  for(const key of new Set(map.tiles)){
+   c.beginPath();
+   for(let n=0;n<map.tiles.length;n++)if(map.tiles[n]===key)c.rect(n%map.width,Math.floor(n/map.width),1,1);
+   c.fillStyle=pattern(key);c.fill();
+  }
+ }else for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
   const key=map.tiles[y*map.width+x],img=texture(key),shift=((x*13+y*31)%4)*24;
   c.drawImage(img,shift,((y*11+x*17)%4)*24,24,24,x,y,1.003,1.003);
  }
- const patterns={};
- const pattern=k=>patterns[k]??=(tilePattern(c,k));
  // A vertex sees four cells. Exactly one differing cell is a convex corner
  // for that cell's material and a concave corner for its neighbours.
  const cornerCells=[[-1,-1],[0,-1],[0,0],[-1,0]];
@@ -160,7 +221,7 @@ function draw(c,s,opt={}){
   // At a mixed three-material vertex retain the straight bank, matching the
   // original square textures rather than guessing which material goes where.
   const coast=new Map([...terrainCorners].filter(([,ks])=>ks.some(k=>k.isolated==='water'||k.surrounding==='water')));
-  if($('waterStyle').value==='ink')paintInkRiver(banks,coast);
+  if(ink)paintInkRiver(banks,coast);
   else{
    c.save();c.lineCap='round';outline(banks,coast);c.lineWidth=.17;c.strokeStyle='#e0ba7c65';c.stroke();
    c.lineWidth=.075;c.strokeStyle='#a5d8c8aa';c.stroke();c.restore();
@@ -214,14 +275,14 @@ function draw(c,s,opt={}){
    c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
    for(const [id,ks] of corners)for(const k of ks)cornerPatch(k,id%(map.width+1),Math.floor(id/(map.width+1)),corners);
    c.fillStyle=pattern(material);c.fill('evenodd');outline(set,corners,true);
-   c.strokeStyle='#2e2a216e';c.lineWidth=.055;c.lineCap='round';c.stroke();c.restore();
+   c.strokeStyle=ink?'#82604ba8':'#2e2a216e';c.lineWidth=ink?.032:.055;c.lineCap='round';c.stroke();c.restore();
   }
  }
  function path(p){
   const [first]=p.points,last=p.points.at(-1);
   c.lineCap='round';c.lineJoin='round';
   const trace=()=>{c.beginPath();c.moveTo(...first);for(const a of p.points.slice(1))c.lineTo(...a);if(p.points.length===1)c.lineTo(first[0]+.001,first[1]);};
-  trace();c.strokeStyle='#292a2166';c.lineWidth=p.width+.14;c.stroke();
+  trace();c.strokeStyle=ink?'#82604ba8':'#292a2166';c.lineWidth=p.width+(ink?.064:.14);c.stroke();
   trace();c.strokeStyle=pattern(p.material);c.lineWidth=p.width;c.stroke();
   if(p.material==='plank'){for(const a of [first,last]){c.fillStyle='#60462e';c.fillRect(a[0]-.09,a[1]-.10,.18,.20);}}
  }
@@ -232,7 +293,7 @@ function draw(c,s,opt={}){
  const doors=map.assets.filter(a=>isDoor(a.type));
  function room(r){
   const {x,y,w,h}=r,a=x+w/2,b=y+h/2,rx=w/2-.12,ry=h/2-.12;
-  c.save();c.shadowColor='#211c18bb';c.shadowBlur=4;c.shadowOffsetX=3;c.shadowOffsetY=5;
+  c.save();c.shadowColor=ink?'#4f443a55':'#211c18bb';c.shadowBlur=ink?2:4;c.shadowOffsetX=ink?1:3;c.shadowOffsetY=ink?2:5;
   c.beginPath();if(r.shape==='rect')c.rect(x+.12,y+.12,w-.24,h-.24);else c.ellipse(a,b,rx,ry,0,0,Math.PI*2);
   c.fillStyle=pattern(r.floor);c.fill();c.restore();
   function boundary(){
@@ -270,9 +331,9 @@ function draw(c,s,opt={}){
     segments(0,tau,gaps,(l,u)=>{c.moveTo(a+Math.cos(l)*rx,b+Math.sin(l)*ry);c.ellipse(a,b,rx,ry,0,l,u);});
    }
   }
-  c.lineCap='butt';c.lineJoin='round';boundary();c.lineWidth=.26;c.strokeStyle='#332e27';c.stroke();
+  c.lineCap='butt';c.lineJoin='round';boundary();c.lineWidth=.26;c.strokeStyle=ink?'#51463e':'#332e27';c.stroke();
   boundary();c.lineWidth=.18;c.strokeStyle=pattern(r.wall==='stone'?'pave':'plank');c.stroke();
-  boundary();c.lineWidth=.045;c.strokeStyle=r.wall==='stone'?'#b0ab91':'#c38e66';c.stroke();
+  boundary();c.lineWidth=.045;c.strokeStyle=ink?(r.wall==='stone'?'#f3ead8':'#edceac'):(r.wall==='stone'?'#b0ab91':'#c38e66');c.stroke();
  }
  map.rooms.forEach(room);if(opt.pending?.type==='room')room(opt.pending.value);
  function wallSpans(w,add){
@@ -291,7 +352,7 @@ function draw(c,s,opt={}){
   for(const material of ['stone','wood']){
    const segments=[];for(const w of visible)if(w.material===material)wallSpans(w,(...p)=>segments.push(p));
    if(!segments.length)continue;c.save();c.lineCap='butt';
-   for(const [width,colour] of [[.30,'#312b23'],[.22,pattern(material==='stone'?'pave':'plank')],[.034,material==='stone'?'#b0ab91':'#c38e66']]){
+   for(const [width,colour] of [[.30,ink?'#51463e':'#312b23'],[.22,pattern(material==='stone'?'pave':'plank')],[.034,ink?(material==='stone'?'#f3ead8':'#edceac'):(material==='stone'?'#b0ab91':'#c38e66')]]){
     c.beginPath();for(const [horizontal,fixed,lo,hi] of segments){
      // Extend ends by half the stroke so touching runs meet cleanly, but
      // keep the doorway centre cut out underneath the separate door art.
@@ -345,9 +406,10 @@ function refresh(resize=false){
 }
 function chooseTool(kind){tool=kind;pending=null;keyboardStart=null;if(kind!=='select')selection=-1;for(const z of tools){$('tools').querySelector('[data-tool="'+z+'"]').setAttribute('aria-pressed',String(kind===z));$(z+'Pane').hidden=kind!==z;}refresh();}
 function swatches(){
+ $('terrains').replaceChildren();
  for(const [type,data] of Object.entries(terrain)){
   const b=document.createElement('button'),p=document.createElement('canvas');p.width=p.height=50;
-  p.getContext('2d').drawImage(texture(type),0,0,50,50);b.append(p,data[0]);b.dataset.terrain=type;
+  if(inkOn())p.getContext('2d').drawImage(inkTexture(type),0,0,128,128,0,0,50,50);else p.getContext('2d').drawImage(texture(type),0,0,50,50);b.append(p,data[0]);b.dataset.terrain=type;
   b.setAttribute('aria-pressed',String(type===terrainType));b.onclick=()=>{terrainType=type;for(const q of $('terrains').children)q.setAttribute('aria-pressed',String(q===b));};$('terrains').append(b);
  }
 }
@@ -710,7 +772,7 @@ $('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the 
 $('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'New map');refresh(true);}};
 $('undo').onclick=()=>restore(past,future,'Undid edit');$('redo').onclick=()=>restore(future,past,'Redid edit');
 $('zoom').onchange=()=>refresh(true);$('previewGrid').onchange=queue;
-$('waterStyle').onchange=()=>{try{localStorage.setItem(storageKey+'-water-style',$('waterStyle').value);}catch{}queue();};
+$('mapStyle').onchange=()=>{try{localStorage.setItem(storageKey+'-map-style',$('mapStyle').value);}catch{}thumbnailCache.clear();swatches();assetButtons();queue();};
 $('smoothEdges').onchange=()=>{try{localStorage.setItem(storageKey+'-smooth',$('smoothEdges').checked?'1':'0');}catch{}queue();};
 $('snapGrid').onchange=()=>{try{localStorage.setItem(storageKey+'-snap',snapOn()?'1':'0');}catch{}say(snapOn()?'Grid snapping on · paths use connected tiles':'Grid snapping off · free placement and freehand paths');};
 for(const b of $('tools').children)b.onclick=()=>chooseTool(b.dataset.tool);
