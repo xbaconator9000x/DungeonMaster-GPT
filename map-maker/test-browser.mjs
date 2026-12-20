@@ -141,7 +141,8 @@ try{
  assert.deepEqual((await exported('#makerPng'))[1],colouredProp);
  await page.locator('#makerSave').click();
  const custom=(await saveState()).customProps[0];assert.equal(custom.name,'Brass altar');assert.equal(custom.shape,'octagon');assert.ok(custom.paint.length>10);assert.ok(custom.paint.every(c=>c[1]==='#cc1743'));
- const xy=await locate(4.5,13.5,30,20);await page.mouse.click(xy.x,xy.y);
+ const field=page.locator('#map');await field.scrollIntoViewIfNeeded();
+ const xy=await field.boundingBox();await field.click({position:{x:xy.width*4.5/30,y:xy.height*13.5/20}});
  assert.equal((await saveState()).assets.at(-1).type,custom.id);
  const [,propPng]=await exported('#makerPng');assert.equal(propPng.readUInt32BE(16),256);assert.equal(propPng[25],6);
  await page.locator('#fileTools summary').click();
