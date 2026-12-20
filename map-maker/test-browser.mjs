@@ -146,6 +146,8 @@ try{
  await page.locator('#file').setInputFiles({name:'invalid-custom.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...current,customProps:[]}))});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid asset data'));
  assert.deepEqual(await saveState(),current);
+ await page.locator('#file').setInputFiles({name:'baseline.json',mimeType:'application/json',buffer:saved});
+ await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('waymark-map-v1')).customProps);
  await page.locator('#file').setInputFiles({name:'custom-waymark.json',mimeType:'application/json',buffer:customBytes});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Map opened'));
  const [,reopenedCustom]=await exported('#png');assert.deepEqual(reopenedCustom,customMapPng);
