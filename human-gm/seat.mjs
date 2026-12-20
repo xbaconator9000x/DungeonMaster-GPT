@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let token='', view=null, busy=false, generation=0, roster='';
+let token='', view=null, busy=false, polling=false, writeEpoch=0, generation=0, roster='';
 const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
 const message=text=>put('status',text);
 const svgNS='http://www.w3.org/2000/svg';
@@ -36,7 +36,7 @@ function drawBoard(board,choices=[],actor){
  }
 }
 function clear(){
- generation++;token='';view=null;busy=false;roster='';
+ generation++;token='';view=null;busy=false;polling=false;roster='';
  $('table').hidden=true;$('join').hidden=false;
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
@@ -119,25 +119,29 @@ function render(v){
  if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
 }
 async function operate(action){
- if(!token||busy||action&&!view)return;
- const start=generation;busy=true;
+ if(!token||busy||(action?!view:polling))return;
+ // Keep writes single-flight, but do not let a read-only refresh eat a click.
+ // A poll begun before this write cannot repaint or report an error afterward.
+ const start=generation, epoch=action?++writeEpoch:writeEpoch;
+ if(action)busy=true;else polling=true;
+ const current=()=>start===generation&&epoch===writeEpoch;
  const joining=!view;
  try{
   const r=await call(action?'/act':'/view',action&&{...action,expectedRevision:view.revision,id:crypto.randomUUID()});
-  if(start!==generation)return;
+  if(!current())return;
   render(r);
   if(joining)$('seat').focus();
   if(action||joining)message(action?'Action saved.':'Connected to the local table.');
  }catch(e){
-  if(start!==generation)return;
+  if(!current())return;
   if(e.status===401){clear();message('That credential was not accepted.');return;}
   if(action&&e.status===409){
    message('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.');
-   try{const refreshed=await call('/view');if(start===generation)render(refreshed);}catch{/* poll again */}
+   try{const refreshed=await call('/view');if(current())render(refreshed);}catch{/* poll again */}
   } else message(e.status?e.message:'Could not reach the local table.');
- }finally{if(start===generation)busy=false;}
+ }finally{if(start===generation){if(action)busy=false;else polling=false;}}
 }
-$('join').onsubmit=e=>{e.preventDefault();if(busy)return;token=$('credential').value.trim();$('credential').value='';operate();};
+$('join').onsubmit=e=>{e.preventDefault();if(busy||polling)return;token=$('credential').value.trim();$('credential').value='';operate();};
 $('leave').onclick=()=>{clear();message('You left the table.');$('credential').focus();};
 $('encounter').onsubmit=e=>{e.preventDefault();const participants=[...$('participants').querySelectorAll('input:checked')].map(i=>i.value);
  if(participants.length<2){message('Choose at least two participants.');return;}operate({type:'start',participants,revealSentinel:!$('reveal-label').hidden&&$('reveal').checked});};

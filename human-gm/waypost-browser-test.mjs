@@ -524,7 +524,55 @@ try{
   await p1.getByText(/Your turn/).waitFor();
   await assertDenied();
   assert.equal(readFileSync(path,'utf8'),before,'diagonal wall occlusion survives a cold reload');
-  await step('west');
+  // Capture a real poll before the click, but deliver its old snapshot last.
+  let entered, release, delivered, processed, seen=0;
+  const held=new Promise(resolve=>{entered=resolve;});
+  const gate=new Promise(resolve=>{release=resolve;});
+  const responseSent=new Promise(resolve=>{delivered=resolve;});
+  const laterPoll=new Promise(resolve=>{processed=resolve;});
+  const poll=async route=>{
+   const ordinal=++seen;
+   if(ordinal===1){
+    const snapshot=await route.fetch();
+    entered(await snapshot.json());
+    await gate;
+    await route.fulfill({response:snapshot});
+    delivered();
+   }else{
+    await route.continue();
+    if(ordinal===2)processed();
+   }
+  };
+  await p1.route(url+'/view',poll);
+  try{
+   const oldRevision=read().revision;
+   const oldSnapshot=await held;
+   assert.equal(oldSnapshot.revision,oldRevision);
+   await p1.evaluate(()=>{
+    const revision=document.querySelector('#revision');
+    window.observedSeatRevisions=[];
+    new MutationObserver(()=>window.observedSeatRevisions.push(revision.textContent))
+     .observe(revision,{childList:true,characterData:true,subtree:true});
+   });
+   const post=p1.waitForResponse(r=>r.url()===url+'/act'&&r.request().method()==='POST',{timeout:3500});
+   await click(p1,'Move west');
+   assert.equal((await post).status(),200,'movement must not wait for read-only refresh');
+   await p1.getByText('Action saved.',{exact:true}).waitFor();
+   assert.equal(read().revision,oldRevision+1);
+   assert.equal(read().combat.economy.action,true);
+   release();
+   await responseSent;
+   await laterPoll;
+   const observed=await p1.evaluate(()=>window.observedSeatRevisions);
+   assert(observed.length>0 && observed.every(text=>text==='Campaign revision '+(oldRevision+1)),
+    'late poll must not repaint the older revision');
+   assert.equal(read().revision,oldRevision+1,'no duplicate movement');
+  }finally{
+   release();
+   if(seen)await responseSent;
+   await p1.unroute(url+'/view',poll);
+  }
+  console.log('Delayed refresh passed: one move saved, stale view discarded.');
   await step('west'); // A glance past a single endpoint is clear.
  }
  await click(p1,'Attack '+opponent);
