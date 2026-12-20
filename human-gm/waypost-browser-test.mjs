@@ -250,7 +250,9 @@ async function author(){
      const way=await context.newPage();
      await way.goto(process.env.DMGPT_WAYMARK_UI);
      await way.locator('#columns').fill('10');await way.locator('#rows').fill('8');
+     way.once('dialog',dialog=>dialog.accept());
      await way.locator('#settings button').click();
+     await way.locator('#mapInfo').filter({hasText:'10 × 8'}).waitFor();
      await way.locator('#snapGrid').check();await way.locator('[data-tool=walls]').click();
      const canvas=await way.locator('#map').boundingBox();
      const pt=(x,y)=>[canvas.x+canvas.width*x/10,canvas.y+canvas.height*y/8];
