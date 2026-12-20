@@ -27,6 +27,7 @@ jobs:
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom
+          node human-gm/waypost-browser-test.mjs --custom --cover
           node human-gm/waypost-browser-test.mjs --custom --author
           DMGPT_WAYMARK_UI=http://127.0.0.1:8000/stock-waymark/map-maker/ node human-gm/waypost-browser-test.mjs --custom --author --mixed
       - uses: actions/upload-artifact@v4

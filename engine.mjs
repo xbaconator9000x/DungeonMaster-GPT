@@ -535,11 +535,20 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    if((m.obstacles??[]).some(o=>o.x===x&&o.y===y&&o[channel]&&z<ground+o.height-1e-7))return true;
   }return false
  }
+ // Local authored wall edges have no height data. Block only straight row/column
+ // targeting; diagonal rays and partial cover keep their existing rules.
+ function straightBoundary(s,a,b){
+  return (geometry(s).movementEdges??[]).some(e=>e.axis==="east"?
+   a.y===b.y&&a.y===e.y&&Math.min(a.x,b.x)<=e.x&&e.x<Math.max(a.x,b.x):
+   a.x===b.x&&a.x===e.x&&Math.min(a.y,b.y)<=e.y&&e.y<Math.max(a.y,b.y));
+ }
  function sight(s,a,b){
+  if(straightBoundary(s,a,b))return false;
   if(!physical(s)){const dx=b.x-a.x,dy=b.y-a.y,steps=Math.max(Math.abs(dx),Math.abs(dy));for(let i=1;i<steps;i++)if(blocked(s,{x:Math.round(a.x+dx*i/steps),y:Math.round(a.y+dy*i/steps)}))return false;return true}
   return !rayBlocked(s,{x:a.x+.5,y:a.y+.5,z:elevation(s,a)+5},{x:b.x+.5,y:b.y+.5,z:elevation(s,b)+5},"blocksSight")
  }
  function coverBetween(s,a,b){
+  if(straightBoundary(s,a,b))return {cover:0,visible:false,total:true};
   if(!physical(s))return sight(s,a,b)?{cover:0,visible:true,total:false}:{cover:0,visible:false,total:true};
   const from={x:a.x+.5,y:a.y+.5,z:elevation(s,a)+5};let blocked=0,total=0,seen=0;
   for(const x of [.2,.5,.8])for(const y of [.2,.5,.8])for(const h of [1,3,5,6]){const target={x:b.x+x,y:b.y+y,z:elevation(s,b)+h};total++;if(rayBlocked(s,from,target,"blocksEffect"))blocked++;if(!rayBlocked(s,from,target,"blocksSight"))seen++}

@@ -15,6 +15,8 @@ const quarry=process.argv.includes('--quarry');
 const custom=process.argv.includes("--custom");
 const authored=process.argv.includes('--author');
 const mixed=process.argv.includes('--mixed');
+const boundaryCover=process.argv.includes('--cover');
+assert(!boundaryCover||custom&&!authored,'Use --cover with --custom only');
 assert(!mixed||authored,'Use --mixed with --author');
 const expectedRough=authored?[{x:4,y:4}]:[];
 const expectedWalls=mixed?[{x:5,y:5},{x:8,y:6}]:[];
@@ -303,7 +305,7 @@ async function author(){
 }
 try{
  if(authored)await author();
- const edges=custom?[{x:4,y:5,axis:'east'}]:undefined;
+ const edges=custom?[...(boundaryCover?[{x:3,y:4,axis:'south'}]:[]),{x:4,y:5,axis:'east'}]:undefined;
  if(edges&&!authored){
   const source=JSON.parse(readFileSync(form,'utf8'));
   form=join(dir,'movement-boundary.json');writeFileSync(form,JSON.stringify({...source,movementEdges:edges}));
@@ -321,6 +323,14 @@ try{
  assert.deepEqual(state.maps.waypost.walls,expectedWalls);
  assert.deepEqual(state.maps.warden.walls,[]);
  if(custom){assert.equal(state.actors.sentinel.hp,labels.hp);assert.equal(state.actors.sentinel.ac,labels.ac);}
+ if(boundaryCover){
+  const e=engine(()=>{throw Error('Cover queries must not roll');},{localPlayerSeats:true});
+  for(const [a,b] of [[{x:3,y:5},{x:3,y:4}],[{x:2,y:5},{x:6,y:5}]]){
+   assert.equal(e.coverBetween(state,a,b).total,true);
+   assert.equal(e.coverBetween(state,b,a).total,true);
+  }
+  assert.equal(e.coverBetween(state,{x:2,y:6},{x:6,y:6}).total,false,'a parallel ray stays clear');
+ }
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
  state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
  writeFileSync(path,JSON.stringify(state));
@@ -404,7 +414,27 @@ try{
  assert(await p2.locator('#action-title').evaluate(elem=>elem===document.activeElement));
  assert.match(await p2.locator('#economy').innerText(),/Action: spent/);
  await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
+ if(boundaryCover){
+  await p1.getByText(/Your turn/).waitFor();
+  const before=readFileSync(path,'utf8');
+  await click(p1,'Attack '+opponent);
+  await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
+  assert.equal(readFileSync(path,'utf8'),before,'blocked attack spends no action or rolls and does not write the save');
+  await close();await restart();
+  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+  await p1.getByText(/Your turn/).waitFor();
+  await click(p1,'Attack '+opponent);
+  await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
+  assert.equal(readFileSync(path,'utf8'),before,'the same wall still blocks after a cold reload');
+  await click(p1,'Move east');
+  await p1.getByText('Action saved.',{exact:true}).waitFor();
+  assert.equal(read().combat.economy.action,true);
+ }
  await click(p1,'Attack '+opponent);
+ if(boundaryCover){
+  await p1.getByText('Action saved.',{exact:true}).waitFor();
+  assert.equal(read().actors.sentinel.hp,0,'the diagonal attack succeeds from around the edge');
+ }
  await click(gm,'Record victory');
  await click(gm,labels?.travel??(quarry?"Return to the quarry office":"Return to the warden"));
  await p1.locator('#scene').filter({hasText:destination}).waitFor();

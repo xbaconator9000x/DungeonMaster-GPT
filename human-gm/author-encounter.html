@@ -54,7 +54,7 @@
      <button id="waymark-apply" type="button" disabled>Replace opening terrain</button>
      <section id="waymark-edges" hidden>
       <h4>Drawn movement walls</h4>
-      <p>Only exact internal grid edges are supported. This replaces movement walls only, not painted terrain. Walls do not affect sight or cover.</p>
+      <p>Only exact internal grid edges are supported. This replaces movement walls only, not painted terrain. Walls block straight row or column targeting. Diagonal targeting and partial cover are not modelled.</p>
       <ul id="waymark-edge-list" aria-label="Movement wall preview"></ul>
       <p id="waymark-edge-status" role="status"></p>
       <button id="waymark-edge-apply" type="button" disabled>Replace opening movement walls</button>
@@ -81,7 +81,7 @@
    <p id="rough-action" role="status"></p>
   </fieldset>
   <fieldset aria-describedby="edge-help"><legend>Walls between squares (optional)</legend>
-   <p id="edge-help">Choose a square and its right or bottom edge. These walls block movement only, not sight or attacks.</p>
+   <p id="edge-help">Choose a square and its right or bottom edge. These walls block movement and straight row or column targeting. Diagonal targeting and partial cover are not modelled.</p>
    <label for="edge-column">Wall column</label><select id="edge-column"></select>
    <label for="edge-row">Wall row</label><select id="edge-row"></select>
    <label for="edge-axis">Wall side</label><select id="edge-axis"><option value="east">Right (east)</option><option value="south">Bottom (south)</option></select>
