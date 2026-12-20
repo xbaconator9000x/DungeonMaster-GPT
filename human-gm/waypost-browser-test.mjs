@@ -305,7 +305,7 @@ async function author(){
 }
 try{
  if(authored)await author();
- const edges=custom?[...(boundaryCover?[{x:3,y:4,axis:'south'}]:[]),{x:4,y:5,axis:'east'}]:undefined;
+ const edges=custom?[...(boundaryCover?[{x:3,y:4,axis:'south'},{x:3,y:4,axis:'east'}]:[]),{x:4,y:5,axis:'east'}]:undefined;
  if(edges&&!authored){
   const source=JSON.parse(readFileSync(form,'utf8'));
   form=join(dir,'movement-boundary.json');writeFileSync(form,JSON.stringify({...source,movementEdges:edges}));
@@ -329,7 +329,17 @@ try{
    assert.equal(e.coverBetween(state,a,b).total,true);
    assert.equal(e.coverBetween(state,b,a).total,true);
   }
-  assert.equal(e.coverBetween(state,{x:2,y:6},{x:6,y:6}).total,false,'a parallel ray stays clear');
+  for(const [a,b,total] of [
+   [{x:4,y:5},{x:3,y:4},true], // Both sides of a shared corner are walled.
+   [{x:2,y:5},{x:3,y:4},false], // One touching endpoint is not total cover.
+   [{x:5,y:5},{x:3,y:4},true], // The off-axis ray crosses an edge interior.
+   [{x:2,y:6},{x:6,y:6},false], // Parallel to the walls.
+  ]){
+   for(const [from,to] of [[a,b],[b,a]]){
+    assert.equal(e.coverBetween(state,from,to).total,total);
+    assert.equal(e.coverBetween(state,from,to).visible,!total);
+   }
+  }
  }
  state.world.rumours.push({name:'SECRET_TABLE_RUMOUR'});
  state.maps.waypost.features.push({id:'hidden-waypost-chest',kind:'chest',x:0,y:0,label:'SECRET_WAYPOST_CHEST',hidden:true});
@@ -416,19 +426,30 @@ try{
  await p2.getByRole('button',{name:'End turn',exact:true}).press('Enter');
  if(boundaryCover){
   await p1.getByText(/Your turn/).waitFor();
+  async function assertDenied(){
+   const before=readFileSync(path,'utf8');
+   const response=p1.waitForResponse(r=>r.url()===url+'/act'&&r.request().method()==='POST');
+   await click(p1,'Attack '+opponent);
+   assert.equal((await response).status(),409);
+   await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
+   assert.equal(readFileSync(path,'utf8'),before,'blocked attack neither spends an action nor writes the save');
+  }
+  async function step(direction){
+   await click(p1,'Move '+direction);
+   await p1.getByText('Action saved.',{exact:true}).waitFor();
+   assert.equal(read().combat.economy.action,true);
+  }
+  await assertDenied(); // Straight across the wall.
+  await step('east');   // Now diagonal from the revealed opponent.
+  await assertDenied();
   const before=readFileSync(path,'utf8');
-  await click(p1,'Attack '+opponent);
-  await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
-  assert.equal(readFileSync(path,'utf8'),before,'blocked attack spends no action or rolls and does not write the save');
   await close();await restart();
   [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
   await p1.getByText(/Your turn/).waitFor();
-  await click(p1,'Attack '+opponent);
-  await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
-  assert.equal(readFileSync(path,'utf8'),before,'the same wall still blocks after a cold reload');
-  await click(p1,'Move east');
-  await p1.getByText('Action saved.',{exact:true}).waitFor();
-  assert.equal(read().combat.economy.action,true);
+  await assertDenied();
+  assert.equal(readFileSync(path,'utf8'),before,'diagonal wall occlusion survives a cold reload');
+  await step('west');
+  await step('west'); // A glance past a single endpoint is clear.
  }
  await click(p1,'Attack '+opponent);
  if(boundaryCover){
