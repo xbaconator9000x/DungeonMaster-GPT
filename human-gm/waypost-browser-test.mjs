@@ -243,7 +243,25 @@ async function author(){
   await edgeAdd.press('Enter');await edgeAdd.press('Enter');
   assert.match(await p.locator('#edge-status').innerText(),/already placed/);
   if(mixed){
-   const transfer=process.env.DMGPT_WAYMARK_WALL_EXPORT?JSON.parse(readFileSync(process.env.DMGPT_WAYMARK_WALL_EXPORT,'utf8')):{
+   let exported=process.env.DMGPT_WAYMARK_WALL_EXPORT;
+   if(process.env.DMGPT_WAYMARK_UI){
+    const context=await browser.newContext({viewport:{width:1150,height:820},acceptDownloads:true});
+    try{
+     const way=await context.newPage();
+     await way.goto(process.env.DMGPT_WAYMARK_UI);
+     await way.locator('#columns').fill('10');await way.locator('#rows').fill('8');
+     await way.locator('#settings button').click();
+     await way.locator('#snapGrid').check();await way.locator('[data-tool=walls]').click();
+     const canvas=await way.locator('#map').boundingBox();
+     const pt=(x,y)=>[canvas.x+canvas.width*x/10,canvas.y+canvas.height*y/8];
+     await way.mouse.move(...pt(5.05,5.05));await way.mouse.down();
+     await way.mouse.move(...pt(5.05,6.05),{steps:5});await way.mouse.up();
+     await way.locator('#fileTools summary').click();
+     const [download]=await Promise.all([way.waitForEvent('download'),way.locator('#save').click()]);
+     exported=join(dir,'real-waymark-wall.json');await download.saveAs(exported);
+    }finally{await context.close();}
+   }
+   const transfer=exported?JSON.parse(readFileSync(exported,'utf8')):{
     version:1,title:'Orchard wall',width:10,height:8,lighting:'day',tone:50,
     tiles:Array(80).fill('grass'),paths:[],rooms:[],assets:[],
     walls:[{a:[5,5],b:[5,6],material:'stone'}],
@@ -251,16 +269,18 @@ async function author(){
    const selectWalls=value=>p.getByLabel('Waymark editable JSON file').setInputFiles({
     name:'wall.waymark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value)),
    });
+   if(process.env.DMGPT_WAYMARK_UI)assert.deepEqual(transfer.walls,[{a:[5,5],b:[5,6],material:'stone'}]);
+   const selectTransfer=()=>exported?p.getByLabel('Waymark editable JSON file').setInputFiles(exported):selectWalls(transfer);
    const replace=p.getByRole('button',{name:'Replace opening movement walls'});
    await selectWalls({...transfer,walls:[{a:[5.05,5],b:[5.05,6],material:'stone'}]});
    await p.locator('#waymark-edge-status').filter({hasText:'must be grid-snapped'}).waitFor();
    assert(await replace.isDisabled());assert.equal(await walls.locator('li').count(),1);
-   await selectWalls(transfer);
+   await selectTransfer();
    await p.getByRole('list',{name:'Movement wall preview'}).getByText('Column 5, row 6, right edge').waitFor();
    await p.getByRole('button',{name:'Discard Waymark preview'}).press('Enter');
    assert.equal(await walls.locator('li').count(),1);
    await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
-   await selectWalls(transfer);await replace.press('Enter');
+   await selectTransfer();await replace.press('Enter');
    await p.locator('#waymark-status').filter({hasText:'Movement walls replaced'}).waitFor();
    assert.equal(await walls.locator('li').count(),1);
   }
