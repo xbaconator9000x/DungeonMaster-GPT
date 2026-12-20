@@ -193,6 +193,16 @@ try{
  const [,redoneBank]=await exported('#png');assert.deepEqual(redoneBank,bankPNG);
  await page.locator('#exportGrid').check();const [,bankGrid]=await exported('#png');assert.notDeepEqual(bankGrid,bankPNG);await page.locator('#exportGrid').uncheck();
  await page.reload();const [,reopenedBank]=await exported('#png');assert.deepEqual(reopenedBank,bankPNG);
+ await page.locator('#smoothEdges').check();
+ const [smoothBank,smoothPNG]=await exported('#png');
+ assert.notDeepEqual(smoothPNG,bankPNG);
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
+ const [,smoothJSON]=await exported('#save');assert.deepEqual(smoothJSON,bankJSON);
+ await page.reload();assert.equal(await page.locator('#smoothEdges').isChecked(),true);
+ const [,smoothReload]=await exported('#png');assert.deepEqual(smoothReload,smoothPNG);
+ await page.locator('#smoothEdges').uncheck();
+ if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
+ if(process.env.QA_ARTIFACTS)await smoothBank.saveAs(join(process.env.QA_ARTIFACTS,'waymark-smooth-diagonals.png'));
  const strokeData=JSON.parse(bankJSON);
  // Splitting the same material into separate path strokes must not draw a seam.
  const [main,...branches]=strokeData.paths;

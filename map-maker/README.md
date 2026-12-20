@@ -34,3 +34,5 @@ Paint directly on the prop preview with a mouse or finger. **Brush colour** is i
 
 ### Connected edges
 Drag the **Terrain** brush to shape a river or a patch of ground. Waymark rounds inside and outside corners where two materials meet, and draws a shoreline along the water. For a tile-based path, turn on **Snap**, then drag as usual. Touching snapped strokes combine within each consecutive group of snapped paths so turns and junctions share one edge; switch Snap off for the original freehand path. Your editable map still stores the same tiles and paths, so old maps get the same drawing rules without a file conversion.
+
+Enable **Smooth edges** to blend diagonally stepped terrain banks and snapped paths into continuous slopes and gentler curves. It affects the preview and PNG, not the painted squares or editable JSON. The browser remembers the display preference on this device. For completely freehand path strokes, switch **Snap** off.

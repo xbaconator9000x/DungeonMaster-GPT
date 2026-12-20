@@ -51,6 +51,7 @@ function say(message){$('status').textContent=message;}
 try{const saved=localStorage.getItem(storageKey);if(saved)map=valid(JSON.parse(saved));}catch{say('The previous local save could not be opened. Started with a blank map.');}
 const selectVal=(id,v)=>{$(id).value=v;};
 try{$('snapGrid').checked=localStorage.getItem(storageKey+'-snap')==='1';}catch{}
+try{$('smoothEdges').checked=localStorage.getItem(storageKey+'-smooth')==='1';}catch{}
 function snapOn(){return $('snapGrid').checked;}
 function isDoor(type){return type==='door'||assets[type]?.doorway===true;}
 function pathTiles(p){
@@ -83,7 +84,7 @@ function draw(c,s,opt={}){
  // A vertex sees four cells. Exactly one differing cell is a convex corner
  // for that cell's material and a concave corner for its neighbours.
  const cornerCells=[[-1,-1],[0,-1],[0,0],[-1,0]];
- const radius=.32;
+ const smooth=$('smoothEdges').checked,radius=smooth?.5:.32;
  const cornerAt=(x,y,at)=>{
   const values=cornerCells.map(([dx,dy])=>at(x+dx,y+dy));
   const odd=values.findIndex(value=>values.filter(other=>other===value).length===1);
@@ -116,8 +117,21 @@ function draw(c,s,opt={}){
   return out;
  };
  const getCorner=(corners,x,y)=>corners.get(y*(map.width+1)+x);
- function cornerPatch(k,x,y){
-  c.moveTo(k.ax,k.ay);c.quadraticCurveTo(x,y,k.bx,k.by);c.lineTo(x,y);c.closePath();
+ function bend(k,x,y,corners){
+  if(!smooth){c.quadraticCurveTo(x,y,k.bx,k.by);return;}
+  // At successive opposite turns, the two endpoints meet on the shared
+  // tile edge's midpoint. Align the tangents to make an actual diagonal.
+  const opposite=(u,v)=>{
+   const here=getCorner(corners,x,y),there=getCorner(corners,u,v);
+   return here?.length===1&&there?.length===1&&there[0].isolated===k.surrounding&&there[0].surrounding===k.isolated;
+  };
+  const a=opposite(2*k.ax-x,y),b=opposite(x,2*k.by-y);
+  if(a&&b){c.lineTo(k.bx,k.by);return;}
+  const dx=k.bx-k.ax,dy=k.by-k.ay;
+  c.bezierCurveTo(a?k.ax+dx/3:(k.ax+x)/2,a?k.ay+dy/3:y,b?k.bx-dx/3:x,b?k.by-dy/3:(k.by+y)/2,k.bx,k.by);
+ }
+ function cornerPatch(k,x,y,corners){
+  c.moveTo(k.ax,k.ay);bend(k,x,y,corners);c.lineTo(x,y);c.closePath();
  }
  function outline(set,corners,frame=false){
   c.beginPath();
@@ -132,13 +146,13 @@ function draw(c,s,opt={}){
    if(x===0?frame:!set.has(n-1))line(x,y,x,y+1);
    if(x===map.width-1?frame:!set.has(n+1))line(x+1,y,x+1,y+1);
   }
-  for(const [id,ks] of corners)for(const k of ks){const x=id%(map.width+1),y=Math.floor(id/(map.width+1));c.moveTo(k.ax,k.ay);c.quadraticCurveTo(x,y,k.bx,k.by);}
+  for(const [id,ks] of corners)for(const k of ks){const x=id%(map.width+1),y=Math.floor(id/(map.width+1));c.moveTo(k.ax,k.ay);bend(k,x,y,corners);}
  }
  const terrainAt=(x,y)=>map.tiles[clamp(y,0,map.height-1)*map.width+clamp(x,0,map.width-1)];
  const terrainCorners=vertices(terrainAt),banks=new Set();
  for(const [id,ks] of terrainCorners)for(const k of ks){
   const x=id%(map.width+1),y=Math.floor(id/(map.width+1));
-  c.beginPath();cornerPatch(k,x,y);c.fillStyle=pattern(k.surrounding);c.fill();
+  c.beginPath();cornerPatch(k,x,y,terrainCorners);c.fillStyle=pattern(k.surrounding);c.fill();
  }
  for(let n=0;n<map.tiles.length;n++)if(map.tiles[n]==='water')banks.add(n);
  if(banks.size){
@@ -155,7 +169,7 @@ function draw(c,s,opt={}){
    const at=(x,y)=>x>=0&&x<map.width&&y>=0&&y<map.height&&set.has(y*map.width+x);
    const corners=vertices(at,set);
    c.save();c.beginPath();for(const n of set)c.rect(n%map.width,Math.floor(n/map.width),1,1);
-   for(const [id,ks] of corners)for(const k of ks)cornerPatch(k,id%(map.width+1),Math.floor(id/(map.width+1)));
+   for(const [id,ks] of corners)for(const k of ks)cornerPatch(k,id%(map.width+1),Math.floor(id/(map.width+1)),corners);
    c.fillStyle=pattern(material);c.fill('evenodd');outline(set,corners,true);
    c.strokeStyle='#2e2a216e';c.lineWidth=.055;c.lineCap='round';c.stroke();c.restore();
   }
@@ -653,6 +667,7 @@ $('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the 
 $('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'New map');refresh(true);}};
 $('undo').onclick=()=>restore(past,future,'Undid edit');$('redo').onclick=()=>restore(future,past,'Redid edit');
 $('zoom').onchange=()=>refresh(true);$('previewGrid').onchange=queue;
+$('smoothEdges').onchange=()=>{try{localStorage.setItem(storageKey+'-smooth',$('smoothEdges').checked?'1':'0');}catch{}queue();};
 $('snapGrid').onchange=()=>{try{localStorage.setItem(storageKey+'-snap',snapOn()?'1':'0');}catch{}say(snapOn()?'Grid snapping on · paths use connected tiles':'Grid snapping off · free placement and freehand paths');};
 for(const b of $('tools').children)b.onclick=()=>chooseTool(b.dataset.tool);
 readSettings();swatches();syncProps();chooseTool('terrain');refresh(true);
