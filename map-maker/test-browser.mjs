@@ -228,10 +228,12 @@ try{
  if(process.env.QA_ARTIFACTS){await bankMap.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.png'));await bankFile.saveAs(join(process.env.QA_ARTIFACTS,'waymark-connected-edges.waymark.json'));}
  // Compare a populated map through the same switch, thumbnails and export.
  await page.locator('#sample').click();await page.locator('#lighting').selectOption('day');
+ await page.locator('#settings [type=submit]').click();
  await pick('asset');await page.locator('#category').selectOption('All');await page.locator('#assetSearch').fill('oak');
  const oak=page.locator('[data-asset=oak] img');
  const classicOak=await oak.getAttribute('src'),[,classicScene]=await exported('#png');
  const scene=await saveState();
+ assert.equal(scene.lighting,'day');
  assert.ok(scene.assets.some(a=>a.type==='oak')&&scene.assets.some(a=>a.type==='table')&&scene.tiles.includes('sand')&&scene.rooms.length>0);
  if(!await page.locator('#fileTools').evaluate(el=>el.open))await page.locator('#fileTools summary').click();
  const [,classicLayout]=await exported('#gmLayout');

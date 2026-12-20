@@ -80,9 +80,9 @@ function restore(src,dst,label){if(!src.length)return;dst.push(JSON.stringify(ma
 const tilePattern=(c,key)=>{const p=c.createPattern(texture(key),'repeat');p.setTransform(new DOMMatrix().scaleSelf(1/96));return p;};
 // Four-square seamless ink textures, drawn from original pigments and marks.
 const inks={
- grass:['#bed0a6','#edf2d4','#6d865a'],forest:['#99b38c','#c9d9b9','#556b4e'],
- sand:['#e9d6aa','#f9efcc','#977554'],dirt:['#d5b090','#f8dec3','#906950'],
- rock:['#b8b2aa','#f0e9de','#736962'],water:['#9ed7cf','#e3f5df','#4c9fac'],
+ grass:['#bddcc0','#eef4d6','#60836c'],forest:['#9abd9c','#cbe2ba','#52725c'],
+ sand:['#ead9b9','#f9efd5','#977554'],dirt:['#d5b090','#f8dec3','#906950'],
+ rock:['#b8b2aa','#f0e9de','#736962'],water:['#a4dce3','#e3f5df','#4c9fac'],
  pave:['#cbc6ba','#ebe5d7','#7a6f66'],plank:['#d5ab87','#f4d7b1','#8c6650'],
  snow:['#e0e7df','#fcfff7','#879b9d'],mud:['#b1b092','#d8cfad','#6c775d']
 };
@@ -235,14 +235,14 @@ function draw(c,s,opt={}){
   };
   // Reuse the exact bank path as the clip. Sand cannot spill into the river,
   // and ripples cannot show through onto the dry side, even at island tips.
-  c.save();shape();c.clip('evenodd');c.fillStyle='#9ed7cf';c.fillRect(0,0,map.width,map.height);
+  c.save();shape();c.clip('evenodd');c.fillStyle='#a4dce3';c.fillRect(0,0,map.width,map.height);
   const rand=(n,i)=>((Math.imul(n+1,0x45d9f3b)^Math.imul(i+71,0x27d4eb2d))>>>9)%1021/1021;
   for(const n of set){
    const x=n%map.width,y=Math.floor(n/map.width);
    const bx=x+rand(n,0),by=y+rand(n,1);
    if(rand(n,3)>.54){
     c.save();c.translate(bx,by);c.rotate((rand(n,2)-.5)*1.15);c.scale(.85+rand(n,5)*.7,.43+rand(n,6)*.35);
-    const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,rand(n,4)<.58?'#e3f5dfbc':'#4c9fac65');g.addColorStop(1,'#9ed7cf00');
+    const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,rand(n,4)<.58?'#ebf8eece':'#4f9dbf65');g.addColorStop(1,'#a4dce300');
     c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore();
    }
   }
