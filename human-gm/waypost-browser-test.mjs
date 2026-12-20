@@ -411,6 +411,42 @@ try{
  assert.equal((await act(gmToken,{...reveal,expectedRevision:shared.revision})).status,409);
  assert.equal(read().revision,shared.revision);
  await p2.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
+ if(edges&&!mixed){
+  const initial=read(),request={type:'set-movement-opening',id:'wall-open-check',expectedRevision:initial.revision,x:4,y:5,axis:'east',open:true};
+  const label=' wall at column 5, row 6, right edge';
+  const e=engine(()=>{throw Error('A sight check must not roll');},{localPlayerSeats:true});
+  const cover=s=>e.coverBetween(s,{x:4,y:5},{x:5,y:5});
+  assert.equal(cover(initial).total,true);
+  assert.equal(cover(initial).visible,false);
+  assert.equal(await p1.getByRole('button',{name:'Open'+label,exact:true}).count(),0);
+  assert.equal(await p2.getByRole('button',{name:'Open'+label,exact:true}).count(),0);
+  assert.equal((await act(two,request)).status,403);
+  assert.equal((await act(gmToken,{...request,expectedRevision:initial.revision-1})).status,409);
+  assert.equal((await act(gmToken,{...request,x:1,y:1})).status,409);
+  assert.equal(read().revision,initial.revision);
+  await gm.getByRole('button',{name:'Open'+label,exact:true}).press('Enter');
+  await gm.getByRole('button',{name:'Close'+label,exact:true}).waitFor();
+  await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
+  const opened=read();
+  assert.deepEqual(opened.maps.waypost.movementOpening,{x:4,y:5,axis:'east'});
+  assert.deepEqual(opened.combat,initial.combat);
+  assert.equal(cover(opened).total,false);
+  assert.equal(cover(opened).visible,true);
+  const replay=opened.events.at(-1).id.slice('table-gm-'.length);
+  assert.equal((await act(gmToken,{...request,id:replay,expectedRevision:opened.revision})).status,409);
+  assert.equal(read().revision,opened.revision);
+  await close();await restart();
+  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
+  await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
+  await gm.getByRole('button',{name:'Close'+label,exact:true}).press('Enter');
+  await gm.getByRole('button',{name:'Open'+label,exact:true}).waitFor();
+  await p2.getByRole('button',{name:'Move east',exact:true}).waitFor({state:'hidden'});
+  assert.equal(read().maps.waypost.movementOpening,undefined);
+  assert.deepEqual(read().combat,initial.combat);
+  assert.equal(cover(read()).total,true);
+  assert.equal(cover(read()).visible,false);
+  console.log('GM wall opening passed: both roles, stale/replayed actions, sight, movement, and cold restore.');
+ }
  const current=read(),startPos=current.actors['pc-two'].pos;
  const request={id:'browser-move-check',type:'step',actor:'pc-two',direction:'west',expectedRevision:current.revision};
  assert(await p2.getByRole('button',{name:'Move west',exact:true}).isHidden(),'occupied square unavailable');
@@ -521,7 +557,7 @@ try{
  }
  assert(received.length>=12);
  for(const value of received){
-  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|movementEdges|discovered/i);
+  assert.doesNotMatch(JSON.stringify(value),/SECRET_|world|events|maps|inventory|ruleReference|terrain|walls|movementEdges|movementOpening|discovered/i);
   for(const marker of value.board?.tokens??[]){
    assert.deepEqual(Object.keys(marker).sort(),['kind','name','x','y']);
    assert(marker.kind==='self'?marker.name===value.self.name:marker.kind==='opponent'&&marker.name===opponent);

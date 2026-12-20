@@ -338,6 +338,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   s.maps[s.activeMap]=compiled;return {assets:compiled.assets.length,edits:cmd.edits.length}
  }
 
+ const sameMovementEdge=(a,b)=>a.x===b?.x&&a.y===b?.y&&a.axis===b?.axis;
  function mapSpec(m){
   check(m&&key(m.id)&&words(m.name,100)&&["world","region","settlement","interior","dungeon","battlefield"].includes(m.kind)&&int(m.width,1,120)&&int(m.height,1,120),"invalid map identity or dimensions");
   check([5,10,30,100,500,5280].includes(m.scaleFeet)&&(["interior","dungeon","battlefield"].includes(m.kind)?m.scaleFeet===5:true),"invalid map scale");
@@ -345,6 +346,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   for(const k of ["walls","difficult","terrain","features","discovered"]){check(Array.isArray(m[k])&&m[k].length<=14400&&m[k].every(at),"invalid map layer "+k)}
   for(const k of ["walls","difficult","terrain","discovered"])check(new Set(m[k].map(cellKey)).size===m[k].length,"duplicate map cell: "+k);
   if(m.movementEdges!==undefined)check(localPlayerSeats&&m.kind==="battlefield"&&validGridEdges(m.movementEdges,m.width,m.height),"invalid local movement edges");
+  if(m.movementOpening!==undefined)check(localPlayerSeats&&m.kind==="battlefield"&&validGridEdges([m.movementOpening],m.width,m.height)&&m.movementEdges?.some(e=>sameMovementEdge(e,m.movementOpening)),"invalid local movement opening");
   check(m.terrain.every(t=>terrainTypes.includes(t.type)),"invalid terrain type");
   check(m.features.every(f=>key(f.id)&&words(f.label,100)&&["door","stairs","tree","pillar","water","furniture","landmark","trap","chest","light","cover","bridge","exit"].includes(f.kind)&&typeof f.hidden==="boolean"),"invalid map feature");
   check(new Set(m.features.map(f=>f.id)).size===m.features.length,"duplicate map feature");
@@ -356,6 +358,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function currentMap(s){return s.maps?.[s.activeMap]??null}
  function onMap(s,a){return !s.maps||a.mapId===s.activeMap}
  function geometry(s){return currentMap(s)??s.map}
+ function activeMovementEdges(s){const m=geometry(s);return m.movementOpening?m.movementEdges.filter(e=>!sameMovementEdge(e,m.movementOpening)):m.movementEdges}
  function elevation(s,pos){return geometry(s).elevation?.find(p=>p.x===pos.x&&p.y===pos.y)?.z??0}
  function distance3(s,a,b){return Math.max(distance(a,b),Math.abs(elevation(s,a)-elevation(s,b)))}
  function physical(s){const m=geometry(s);return !!(m.elevation||m.obstacles||m.visionRadius)}
@@ -538,7 +541,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  // Trace the centre-to-centre line through grid edges. Compare the next x/y
  // crossing times by integer cross-products so exact corners stay exact.
  function boundaryOccludes(s,a,b){
-  const edges=geometry(s).movementEdges;
+  const edges=activeMovementEdges(s);
   if(!edges?.length)return false;
   const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y),sx=Math.sign(b.x-a.x),sy=Math.sign(b.y-a.y);
   const between=(x,y,nx,ny)=>edgeBlocksStep(edges,x,y,nx,ny);
@@ -600,7 +603,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(hit){dice=attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
   return {...r,attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
  }
- function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");const edges=geometry(s).movementEdges,between=(a,b)=>edgeBlocksStep(edges,a.x,a.y,b.x,b.y);if(p.x!==from.x&&p.y!==from.y){const h={x:p.x,y:from.y},v={x:from.x,y:p.y};check(!blocked(s,h)&&!blocked(s,v),"blocked corner");check(!between(from,h)&&!between(from,v)&&!between(h,p)&&!between(v,p),"movement boundary blocks step");}else check(!between(from,p),"movement boundary blocks step");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
+ function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");const edges=activeMovementEdges(s),between=(a,b)=>edgeBlocksStep(edges,a.x,a.y,b.x,b.y);if(p.x!==from.x&&p.y!==from.y){const h={x:p.x,y:from.y},v={x:from.x,y:p.y};check(!blocked(s,h)&&!blocked(s,v),"blocked corner");check(!between(from,h)&&!between(from,v)&&!between(h,p)&&!between(v,p),"movement boundary blocks step");}else check(!between(from,p),"movement boundary blocks step");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
   validate(s);const a=entity(s,id);check(onMap(s,a)&&capable(a)&&point(s,destination),"invalid path actor/destination");const budget=s.combat?(s.combat.order[s.combat.index]===id&&!s.combat.pending?s.combat.economy.move:0):speed(a);const max=Math.min(budget,options.budget??budget);check(int(max,0,1000),"invalid path budget");
   const known=s.maps&&settings(s).fogOfWar&&options.knownOnly!==false?new Set(currentMap(s).discovered.map(cellKey)):null;
@@ -790,6 +793,14 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "registerMap":{check(!c&&s.maps&&cmd.dmApproved===true,"map registration requires a mapped campaign");const m=mapSpec(cmd.map.assets?compileAssets(cmd.map):copy(cmd.map));check(!Object.hasOwn(s.maps,m.id)&&m.links.every(l=>l.to===m.id||Object.hasOwn(s.maps,l.to)),"duplicate map or unknown link");s.maps[m.id]=m;break}
    case "linkMaps":{check(!c&&s.maps&&cmd.dmApproved===true&&Object.hasOwn(s.maps,cmd.from)&&Object.hasOwn(s.maps,cmd.to)&&cmd.from!==cmd.to&&words(cmd.label,100)&&typeof cmd.hidden==="boolean","invalid map link");const a=s.maps[cmd.from];check(!a.links.some(l=>l.to===cmd.to),"duplicate link");a.links.push({to:cmd.to,label:cmd.label,hidden:cmd.hidden});break}
    case "enterMap":{check(!c&&s.maps&&Object.hasOwn(s.maps,cmd.mapId)&&(cmd.playerApproved===true||(localPlayerSeats&&s.localPlayerSeats&&cmd.dmApproved===true))&&int(cmd.minutes,0,10080),"invalid map entry");const m=s.maps[cmd.mapId],old=currentMap(s);check(m.scaleFeet===5&&(m.id===old.id||old.links.some(l=>l.to===m.id&&!l.hidden)),"map must be connected and local");const pc=Object.values(s.actors).find(a=>a.control==="player");check(cmd.positions&&Object.hasOwn(cmd.positions,pc.id)&&Object.keys(cmd.positions).every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])&&s.actors[id].control!=="enemy"),"invalid travelling party");s.activeMap=m.id;s.map={width:m.width,height:m.height,walls:copy(m.walls),difficult:copy(m.difficult)};for(const [id,pos] of Object.entries(cmd.positions)){const a=entity(s,id);a.mapId=m.id;a.pos=copy(pos);if(!m.discovered.some(p=>cellKey(p)===cellKey(pos)))m.discovered.push(copy(pos))}s.location=m.name;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.scene={present:Object.keys(cmd.positions),summary:"Arrived at "+m.name};s.world.locations[m.name]={visited:true};break}
+   case "setLocalMovementOpening":{
+    const m=currentMap(s);
+    check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&m?.kind==="battlefield"&&cmd.dmApproved===true&&typeof cmd.open==="boolean","invalid local movement opening command");
+    const edge=m.movementEdges?.find(e=>sameMovementEdge(e,cmd.edge));
+    check(edge&&(cmd.open?!m.movementOpening:sameMovementEdge(edge,m.movementOpening)),"opening state changed or edge missing");
+    if(cmd.open)m.movementOpening=copy(edge);else delete m.movementOpening;
+    details.open=cmd.open;break;
+   }
    case "revealWaypostSentinel":{
     check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&["waypost-mini","quarry-mini","local-encounter-v1"].includes(s.campaign?.id)&&
      s.activeMap==="waypost"&&c?.order.includes("sentinel")&&s.actors.sentinel?.hp>0&&cmd.dmApproved===true,"invalid Waypost reveal");

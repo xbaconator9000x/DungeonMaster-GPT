@@ -127,6 +127,12 @@ export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{
    if(input.revealSentinel===true&&(!hostedWaypost(s)||!input.participants.includes('sentinel')))denied(400,'Include the sentinel before revealing it.');
    return {...base,type:'start',participants:input.participants,...(input.revealSentinel===true?{revealSentinel:true}:{})};
   }
+  if(input.type==='set-movement-opening'){
+   if(!actor.gm)denied(403,'Only the GM may open or close a wall edge.');
+   const {x,y,axis,open}=input;
+   if(!Number.isInteger(x)||!Number.isInteger(y)||!['east','south'].includes(axis)||typeof open!=='boolean')denied(400,'Choose a wall edge and its intended opening state.');
+   return {...base,type:'setLocalMovementOpening',edge:{x,y,axis},open,dmApproved:true};
+  }
   if(input.type==='reveal-sentinel'){
    if(!actor.gm)denied(403,'Only the GM may reveal the opponent.');
    if(!liveSentinel(s)||revealedSentinel(s))denied(409,'That reveal is not available.');

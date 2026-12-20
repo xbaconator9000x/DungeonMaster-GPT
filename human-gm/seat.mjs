@@ -94,6 +94,14 @@ function render(v){
  if(gm){
   const id=c?.pending?.reactors[0]??c?.order[c.index],a=id?s.actors[id]:null;
   put('turn',a?'Round '+c.round+' · '+a.name:'No active encounter');
+  const active=s.maps?.[s.activeMap],opening=active?.movementOpening;
+  if(!c?.pending&&s.localPlayerSeats==='two-reviewed-pcs-v1'){
+   for(const {x,y,axis} of opening?[opening]:(active?.movementEdges??[])){
+    const side=axis==='east'?'right':'bottom';
+    const key=[x,y,axis].join(',');
+    control((opening?'Close':'Open')+' wall at column '+(x+1)+', row '+(y+1)+', '+side+' edge','set-movement-opening',undefined,{x,y,axis,open:!opening,direction:key});
+   }
+  }
   if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
   if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
