@@ -2,8 +2,14 @@
 window.WaymarkPropMaker=(()=>{
  const shapes=['rectangle','round','octagon'],materials=['wood','stone','metal','cloth'];
  const size=n=>Number.isInteger(n)&&n>=2&&n<=12;
+ const grid=24, colour=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/.test(v);
+ function validPaint(cells){
+  return Array.isArray(cells)&&cells.length<=grid*grid&&cells.every((pair,i)=>
+   Array.isArray(pair)&&pair.length===2&&Number.isInteger(pair[0])&&pair[0]>=0&&pair[0]<grid*grid&&
+   (i===0||cells[i-1][0]<pair[0])&&colour(pair[1]));
+ }
  function valid(p){
-  return p&&Object.keys(p).length===7&&typeof p.id==='string'&&/^custom-[a-z0-9]{12}$/.test(p.id)&&
+  return p&&Object.keys(p).length===(Object.hasOwn(p,'paint')?8:7)&&(!Object.hasOwn(p,'paint')||validPaint(p.paint))&&typeof p.id==='string'&&/^custom-[a-z0-9]{12}$/.test(p.id)&&
    typeof p.name==='string'&&p.name.trim()===p.name&&p.name.length>0&&p.name.length<=36&&
    shapes.includes(p.shape)&&materials.includes(p.material)&&typeof p.colour==='string'&&/^#[0-9a-f]{6}$/.test(p.colour)&&size(p.w)&&size(p.h);
  }
@@ -38,7 +44,10 @@ window.WaymarkPropMaker=(()=>{
     if(p.material==='stone'){const a=x+w*(i%2?.32:.66);c.beginPath();c.moveTo(a,b);c.lineTo(a,b+h/n);c.stroke();}
    }
   }
+  for(const [i,hex] of p.paint??[]){
+   c.fillStyle=hex;c.fillRect(x+(i%grid)*w/grid,y+Math.floor(i/grid)*h/grid,w/grid,h/grid);
+  }
   c.restore();path();c.strokeStyle='#211912';c.lineWidth=.026;c.stroke();c.restore();
  }
- return {valid,draw};
+ return {valid,draw,grid};
 })();

@@ -473,9 +473,10 @@ $('png').onclick=()=>{
 };
 const makerIds=['makerName','makerShape','makerMaterial','makerColour','makerWidth','makerDepth'];
 const makerDefaults={name:'Custom prop',shape:'rectangle',material:'wood',colour:'#876044',w:10,h:8};
+let propPaint=new Map(),paintUndo=[],paintGesture=null;
 function propDraft(id='custom-000000000000'){
  const [name,shape,material,colour,w,h]=makerIds.map(i=>$(i).value);
- return {id,name:name.trim(),shape,material,colour,w:+w,h:+h};
+ return {id,name:name.trim(),shape,material,colour,w:+w,h:+h,...(propPaint.size?{paint:[...propPaint].sort((a,b)=>a[0]-b[0])}:{})};
 }
 function paintProp(canvas,p,alpha=true){
  const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);c.save();
@@ -492,12 +493,52 @@ function syncProps(chosen=''){
 }
 $('makerExisting').onchange=()=>{
  const p=custom(map,$('makerExisting').value)??makerDefaults;
+ propPaint=new Map(p.paint);paintUndo=[];paintGesture=null;$('makerPaintUndo').disabled=true;
  makerIds.forEach((id,i)=>selectVal(id,p[['name','shape','material','colour','w','h'][i]]));
  $('makerDelete').hidden=p===makerDefaults;
  $('makerSave').textContent=p===makerDefaults?'Save to this map':'Update this prop';
  paintProp($('makerPreview'),propDraft(),false);
 };
 $('makerForm').oninput=()=>paintProp($('makerPreview'),propDraft(),false);
+const preview=$('makerPreview'),paintGrid=propMaker.grid;
+const redrawPaint=()=>paintProp(preview,propDraft(),false);
+function paintPosition(event){
+ const r=preview.getBoundingClientRect(),p=propDraft();
+ const point=(a,off,span,n)=>clamp(Math.floor(((a-off)/span-.5)/(.8*n/12)*paintGrid+paintGrid/2),0,paintGrid-1);
+ // The preview has a 1 CSS pixel border, excluded from the drawing surface.
+ return [point(event.clientX,r.left+1,r.width-2,p.w),point(event.clientY,r.top+1,r.height-2,p.h)];
+}
+function applyPaint(to){
+ const from=paintGesture.last??to,dx=to[0]-from[0],dy=to[1]-from[1],steps=Math.max(1,Math.abs(dx),Math.abs(dy));
+ for(let i=0;i<=steps;i++){
+  const index=Math.round(from[0]+dx*i/steps)+paintGrid*Math.round(from[1]+dy*i/steps);
+  if(paintGesture.tool==='erase')propPaint.delete(index);else propPaint.set(index,paintGesture.ink);
+ }
+ paintGesture.last=to;redrawPaint();
+}
+preview.onpointerdown=e=>{
+ if(paintGesture||e.button!==0)return;
+ const r=preview.getBoundingClientRect(),p=propDraft();
+ if(Math.abs((e.clientX-r.left-1)/(r.width-2)-.5)>.4*p.w/12||
+    Math.abs((e.clientY-r.top-1)/(r.height-2)-.5)>.4*p.h/12)return;
+ preview.setPointerCapture(e.pointerId);
+ paintGesture={id:e.pointerId,before:new Map(propPaint),tool:$('makerBrush').value,ink:$('makerInk').value};
+ applyPaint(paintPosition(e));
+};
+preview.onpointermove=e=>{if(paintGesture?.id===e.pointerId)applyPaint(paintPosition(e));};
+function endPaint(e,cancel=false){
+ if(paintGesture?.id!==e.pointerId)return;
+ const before=paintGesture.before;paintGesture=null;
+ if(cancel){propPaint=before;redrawPaint();return;}
+ if(before.size===propPaint.size&&[...before].every(([i,v])=>propPaint.get(i)===v))return;
+ paintUndo.push(before);if(paintUndo.length>20)paintUndo.shift();$('makerPaintUndo').disabled=false;
+}
+preview.onpointerup=e=>endPaint(e);preview.onpointercancel=e=>endPaint(e,true);
+preview.onlostpointercapture=e=>endPaint(e,true);
+$('makerPaintUndo').onclick=()=>{
+ if(!paintUndo.length||paintGesture)return;
+ propPaint=paintUndo.pop();$('makerPaintUndo').disabled=!paintUndo.length;redrawPaint();
+};
 $('makerForm').onsubmit=e=>{
  e.preventDefault();const old=$('makerExisting').value, before=JSON.stringify(map), list=map.customProps??[];
  if(!old&&list.length>=32){say('This map already has 32 custom props.');return;}

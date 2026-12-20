@@ -29,3 +29,5 @@ Open **Assets → Make a prop**. Pick a top-down shape, a textured material (woo
 Up to 32 designs travel with the editable Waymark map JSON. **Export prop PNG** saves the current preview as a standalone transparent 256 × 256 image. Custom props are artwork, not doors, walls, collision or lighting rules. The first version is a parametric maker, not a freehand editor or an image upload tool.
 
 Use **Import & export → Export GM layout** when moving a design with custom props to the separate GM encounter importer. This omits custom prop art and keeps the compatible layout; keep the regular editable JSON as your full map backup. The GM importer still has its own map size and supported-layer limits.
+
+Paint directly on the prop preview with a mouse or finger. **Brush colour** is independent of the base material colour. Use the eraser to restore the texture or **Undo stroke** to reverse a mark. Paint clips to the shape and travels with editable JSON, placed props, and transparent prop PNGs.

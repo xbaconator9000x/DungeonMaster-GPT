@@ -21,6 +21,12 @@
 <label>Width <input type="range" id="makerWidth" min="2" max="12" value="10"></label>
 <label>Depth <input type="range" id="makerDepth" min="2" max="12" value="8"></label>
 </div>
+<div class="maker-options">
+<label>Brush colour <input id="makerInk" type="color" value="#e0b258"></label>
+<label>Paint tool <select id="makerBrush"><option value="paint">Brush</option><option value="erase">Eraser</option></select></label>
+</div>
+<p>Drag on the preview to paint. Use Undo stroke to take back a mark.</p>
+<button type="button" id="makerPaintUndo" disabled>Undo stroke</button>
 <canvas id="makerPreview" width="128" height="128" aria-label="Top-down prop preview"></canvas>
 <div class="maker-options"><button type="submit" id="makerSave">Save to this map</button><button type="button" id="makerPng">Export prop PNG</button></div>
 <button type="button" id="makerDelete" hidden>Remove unused prop</button>
