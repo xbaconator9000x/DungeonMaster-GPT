@@ -37,7 +37,7 @@ export function validGridEdges(edges,width,height){
   e.x>=0&&e.y>=0&&e.x<width-(e.axis==='east'?1:0)&&e.y<height-(e.axis==='south'?1:0))&&
   new Set(edges.map(e=>e.x+','+e.y+','+e.axis)).size===edges.length;
 }
-function checkRoutes(cells,edges=[]){
+export function checkRoutes(cells,edges=[]){
  const {width,height,first,opponent}=localOpening;
  const walls=new Set(cells.filter(p=>p.kind==='wall').map(p=>pointKey(p.column,p.row)));
  if(!walls.size&&!edges.length)return;
@@ -97,6 +97,31 @@ export function inspectWaymarkTerrain(value){
     !Array.from(tiles).every(tile=>typeof tile==='string'&&Object.hasOwn(waymarkMaterials,tile)))
   throw Error('The Waymark export has invalid painted tiles.');
  return {tiles:[...tiles],excluded};
+}
+// Waymark v1 endpoints are grid intersections in tile units, not pixels.
+export function mapWaymarkWalls(walls){
+ const {width,height}=localOpening;
+ if(!Array.isArray(walls)||walls.length>maxLocalEdges)
+  throw Error('Use at most 16 Waymark wall segments.');
+ const edges=new Map();
+ const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)&&
+  p[0]>=0&&p[0]<=width&&p[1]>=0&&p[1]<=height;
+ for(const [i,wall] of walls.entries()){
+  const bad=()=>Error('Waymark wall '+(i+1)+' must be grid-snapped, straight and between two squares. Snap it to an internal grid line in Waymark.');
+  if(!wall||Object.getPrototypeOf(wall)!==Object.prototype||Object.keys(wall).length!==3||
+     !['stone','wood'].includes(wall.material)||!point(wall.a)||!point(wall.b))throw bad();
+  const [x,y]=wall.a,[nx,ny]=wall.b;
+  if((x===nx)===(y===ny))throw bad();
+  const vertical=x===nx;
+  if(vertical?(x===0||x===width):(y===0||y===height))throw bad();
+  const from=vertical?Math.min(y,ny):Math.min(x,nx),to=vertical?Math.max(y,ny):Math.max(x,nx);
+  for(let n=from;n<to;n++){
+   const edge=vertical?{x:x-1,y:n,axis:'east'}:{x:n,y:y-1,axis:'south'};
+   edges.set([edge.x,edge.y,edge.axis].join(','),edge);
+   if(edges.size>maxLocalEdges)throw Error('Waymark walls span more than 16 unique square edges. Shorten or remove walls in Waymark.');
+  }
+ }
+ return [...edges.values()];
 }
 export function readWaymarkTerrain(value){
  const {tiles,excluded}=inspectWaymarkTerrain(value);

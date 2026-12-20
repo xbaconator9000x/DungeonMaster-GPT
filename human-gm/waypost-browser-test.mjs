@@ -183,7 +183,7 @@ async function author(){
     tiles:Array.from({length:80},(_,index)=>index===44?'mud':[55,68].includes(index)?'rock':'grass'),
     paths:[],rooms:[],walls:[],assets:[],
    };
-   await p.getByText('Import painted terrain from Waymark',{exact:true}).click();
+   await p.getByText('Import from Waymark',{exact:true}).click();
    const wayPick=p.getByLabel('Waymark editable JSON file');
    const waySelect=value=>wayPick.setInputFiles({name:'orchard.waymark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
    const wayApply=p.getByRole('button',{name:'Replace opening terrain'});
@@ -192,7 +192,7 @@ async function author(){
    await setTool('rough');await square(2,2).tap();
    await waySelect({...waymark,walls:[{a:[1,2],b:[1,3],material:'wood'}]});
    const paintOnly=p.getByRole('checkbox',{name:'Use painted tiles only and leave those layers out'});
-   await p.getByText(/Not imported: 1 drawn wall/).waitFor();
+   await p.getByText(/Not imported with painted terrain: 1 drawn wall/).waitFor();
    await wayRough.selectOption('mud');
    assert(await wayApply.isDisabled());
    assert.equal(await square(2,2).innerText(),'✓');
@@ -242,6 +242,28 @@ async function author(){
   await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
   await edgeAdd.press('Enter');await edgeAdd.press('Enter');
   assert.match(await p.locator('#edge-status').innerText(),/already placed/);
+  if(mixed){
+   const transfer=process.env.DMGPT_WAYMARK_WALL_EXPORT?JSON.parse(readFileSync(process.env.DMGPT_WAYMARK_WALL_EXPORT,'utf8')):{
+    version:1,title:'Orchard wall',width:10,height:8,lighting:'day',tone:50,
+    tiles:Array(80).fill('grass'),paths:[],rooms:[],assets:[],
+    walls:[{a:[5,5],b:[5,6],material:'stone'}],
+   };
+   const selectWalls=value=>p.getByLabel('Waymark editable JSON file').setInputFiles({
+    name:'wall.waymark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value)),
+   });
+   const replace=p.getByRole('button',{name:'Replace opening movement walls'});
+   await selectWalls({...transfer,walls:[{a:[5.05,5],b:[5.05,6],material:'stone'}]});
+   await p.locator('#waymark-edge-status').filter({hasText:'must be grid-snapped'}).waitFor();
+   assert(await replace.isDisabled());assert.equal(await walls.locator('li').count(),1);
+   await selectWalls(transfer);
+   await p.getByRole('list',{name:'Movement wall preview'}).getByText('Column 5, row 6, right edge').waitFor();
+   await p.getByRole('button',{name:'Discard Waymark preview'}).press('Enter');
+   assert.equal(await walls.locator('li').count(),1);
+   await remove.press('Enter');assert.equal(await walls.locator('li').count(),0);
+   await selectWalls(transfer);await replace.press('Enter');
+   await p.locator('#waymark-status').filter({hasText:'Movement walls replaced'}).waitFor();
+   assert.equal(await walls.locator('li').count(),1);
+  }
   const [file]=await Promise.all([p.waitForEvent('download'),button.press('Enter')]);
   form=join(dir,'from-editor.json');await file.saveAs(form);
   const saved=JSON.parse(readFileSync(form,'utf8'));

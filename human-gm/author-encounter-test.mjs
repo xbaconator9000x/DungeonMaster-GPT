@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readWaymarkTerrain, mapWaymarkTerrain } from '../web/local-encounter.mjs';
+import { readWaymarkTerrain, mapWaymarkTerrain, mapWaymarkWalls } from '../web/local-encounter.mjs';
 import { createEncounterEditor } from './author-encounter.mjs';
 const {server,listen}=createEncounterEditor();
 listen();await once(server,'listening');
@@ -28,3 +28,11 @@ assert.deepEqual(mapWaymarkTerrain(readWaymarkTerrain(painted),'','water'),[
 assert.throws(()=>readWaymarkTerrain({...painted,tiles:makeTiles('__proto__',[1])}),/invalid painted tiles/);
 assert.throws(()=>mapWaymarkTerrain(readWaymarkTerrain(painted),'grass',''),/at most 16/);
 assert.throws(()=>mapWaymarkTerrain(readWaymarkTerrain({...painted,tiles:makeTiles('water',[1,10])}),'','water'),/open squares connected/);
+
+const wall=(a,b)=>({a,b,material:'stone'});
+assert.deepEqual(mapWaymarkWalls([wall([5,7],[5,5]),wall([5,5],[5,6]),wall([2,4],[3,4])]),[
+ {x:4,y:5,axis:'east'},{x:4,y:6,axis:'east'},{x:2,y:3,axis:'south'},
+]);
+for(const bad of [[0,1,0,2],[1,1,2,2],[1.05,1,1.05,2],[1,1,1,1],[1,1,1,9]])
+ assert.throws(()=>mapWaymarkWalls([wall(bad.slice(0,2),bad.slice(2))]),/grid-snapped/);
+assert.throws(()=>mapWaymarkWalls([1,2,3].map(x=>wall([x,0],[x,8]))),/16 unique/);

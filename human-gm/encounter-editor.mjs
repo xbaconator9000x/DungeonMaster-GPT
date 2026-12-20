@@ -1,4 +1,4 @@
-import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,maxLocalEdges,waymarkMaterials,inspectWaymarkTerrain,mapWaymarkTerrain } from './local-encounter.mjs';
+import { localEncounter,localOpening,localTerrainSquares,maxLocalTerrain,maxLocalEdges,waymarkMaterials,inspectWaymarkTerrain,mapWaymarkTerrain,mapWaymarkWalls,checkRoutes } from './local-encounter.mjs';
 const form=document.querySelector('#editor');
 const status=document.querySelector('#validation');
 const download=document.querySelector('#download');
@@ -208,13 +208,41 @@ const wayList=document.querySelector('#waymark-preview'),wayApply=document.query
 const wayExclusions=document.querySelector('#waymark-exclusions');
 const wayExcludedLayers=document.querySelector('#waymark-excluded-layers');
 const wayPaintOnly=document.querySelector('#waymark-paint-only');
+const wayEdgesPanel=document.querySelector('#waymark-edges');
+const wayEdgesList=document.querySelector('#waymark-edge-list');
+const wayEdgesStatus=document.querySelector('#waymark-edge-status');
+const wayEdgesApply=document.querySelector('#waymark-edge-apply');
+let pendingWayEdges=null;
+function previewWayEdges(walls){
+ if(!walls?.length)return;
+ wayEdgesPanel.hidden=false;
+ try{
+  pendingWayEdges=mapWaymarkWalls(walls);
+  for(const edge of pendingWayEdges){
+   const item=document.createElement('li');
+   item.textContent=edgeLabel(edge);wayEdgesList.append(item);
+  }
+  wayEdgesApply.disabled=false;
+  wayEdgesStatus.textContent=pendingWayEdges.length+' movement edges ready. Existing movement walls will be replaced.';
+ }catch(error){wayEdgesStatus.textContent=error.message+' No movement walls imported.';}
+}
+wayEdgesApply.addEventListener('click',()=>{
+ if(!pendingWayEdges)return;
+ try{checkRoutes([...terrain.values()],pendingWayEdges);}
+ catch(error){wayEdgesStatus.textContent=error.message+' Movement walls unchanged.';return;}
+ edges.clear();for(const edge of pendingWayEdges)edges.set(edgeKey(edge),edge);
+ syncEdges();refresh();
+ wayPicker.focus();clearWaymark();
+ wayStatus.textContent='Movement walls replaced. Painted terrain and encounter text were not changed.';
+});
 let wayTiles=null,wayCells=null,wayRequest=0,wayExcluded=[];
 const layerNames={walls:'drawn wall',rooms:'room',paths:'path',assets:'placed prop'};
 function describeExclusions(){
  const counts=wayExcluded.map(({key,count})=>count+' '+layerNames[key]+(count===1?'':'s')).join(', ');
- return 'Not imported: '+counts+'. Drawn walls are edges, not blocked squares. The Waymark file will not change.';
+ return 'Not imported with painted terrain: '+counts+'. Drawn walls are edges, not blocked squares. The Waymark file will not change.';
 }
 function clearWaymark(){
+ pendingWayEdges=null;wayEdgesPanel.hidden=true;wayEdgesApply.disabled=true;wayEdgesList.replaceChildren();wayEdgesStatus.textContent='';
  wayExcluded=[];wayExclusions.hidden=true;wayExcludedLayers.textContent='';wayPaintOnly.checked=false;
  ++wayRequest;wayTiles=null;wayCells=null;wayPanel.hidden=true;wayApply.disabled=true;wayList.replaceChildren();
 }
@@ -255,7 +283,7 @@ wayPicker.addEventListener('change',async()=>{
   const materials=[...new Set(tiles)];
   for(const selector of [wayRough,wayWall])
    selector.replaceChildren(new Option('None',''),...materials.map(key=>new Option(waymarkMaterials[key],key)));
-  wayPanel.hidden=false;reviewWaymark();
+  wayPanel.hidden=false;reviewWaymark();previewWayEdges(value.walls);
  }catch(error){if(request===wayRequest)wayStatus.textContent=error.message+' Terrain unchanged.';}
 });
 document.querySelector('#waymark-cancel').addEventListener('click',()=>{
