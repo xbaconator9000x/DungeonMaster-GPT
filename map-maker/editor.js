@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const {terrain,assets,texture,asset}=window.WaymarkArt,$=id=>document.getElementById(id),
+const {terrain,assets,texture,asset:stockAsset}=window.WaymarkArt,$=id=>document.getElementById(id),
  canvas=$('map'),ctx=canvas.getContext('2d'),scroll=$('scroll'),storageKey='waymark-map-v1';
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v)),copy=v=>JSON.parse(JSON.stringify(v));
 const fresh=()=>({version:1,title:'Woodland crossing',width:24,height:16,lighting:'day',tone:50,tiles:Array(384).fill('grass'),paths:[],rooms:[],walls:[],assets:[]});
@@ -27,6 +27,11 @@ const max={paths:128,rooms:128,walls:512,assets:512,points:1024};
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 const lighting=['day','dusk','night','fog'],pathMaterials=['dirt','pave','plank'],rotations=[0,90,180,270],tools=['terrain','path','room','walls','asset','select','erase','pan'];
+const propMaker=window.WaymarkPropMaker;
+const custom=(m,id)=>m.customProps?.find(p=>p.id===id);
+const customMeta=p=>({name:p.name,category:'Custom',radius:Math.max(p.w,p.h)/12});
+const metadata=id=>assets[id]??(custom(map,id)?customMeta(custom(map,id)):null);
+function asset(c,id){const p=custom(map,id);if(p)propMaker.draw(c,p);else stockAsset(c,id);}
 function assetFits(a,w,h){return isDoor(a.type)?a.x<=w&&a.y<=h:a.x<w&&a.y<h;}
 function valid(m){
  if(m?.version!==1||typeof m.title!=='string'||!m.title.trim()||m.title.length>70||!integer(m.width,6,80)||!integer(m.height,6,80)||!lighting.includes(m.lighting)||!integer(m.tone,0,100))throw Error('Invalid map settings.');
@@ -36,7 +41,8 @@ function valid(m){
  if(m.paths.some(p=>!p||!pathMaterials.includes(p.material)||![.55,1,2,3].includes(p.width)||!Array.isArray(p.points)||!p.points.length||p.points.length>max.points||p.points.some(x=>!point(x))||p.tiled!==undefined&&(typeof p.tiled!=='boolean'||p.tiled&&(p.points.some(([x,y])=>x%1!==.5||y%1!==.5||x>=m.width||y>=m.height)||p.points.some(([x,y],i)=>i&&Math.abs(x-p.points[i-1][0])+Math.abs(y-p.points[i-1][1])!==1)))))throw Error('Invalid path data.');
  if(m.rooms.some(r=>!r||!['rect','oval'].includes(r.shape)||!pathMaterials.includes(r.floor)||!['wood','stone'].includes(r.wall)||typeof r.entrance!=='boolean'||!integer(r.x,0,m.width-1)||!integer(r.y,0,m.height-1)||!integer(r.w,1,m.width-r.x)||!integer(r.h,1,m.height-r.y)))throw Error('Invalid room data.');
  if(m.walls.some(w=>!w||!['stone','wood'].includes(w.material)||!point(w.a)||!point(w.b)||((w.a[0]===w.b[0])===(w.a[1]===w.b[1]))))throw Error('Invalid wall data.');
- if(m.assets.some(a=>!a||!Object.hasOwn(assets,a.type)||!point([a.x,a.y])||!assetFits(a,m.width,m.height)||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
+ if(m.customProps!==undefined&&(!Array.isArray(m.customProps)||m.customProps.length>32||m.customProps.some(p=>!propMaker.valid(p))||new Set(m.customProps.map(p=>p.id)).size!==m.customProps.length))throw Error('Invalid custom prop definitions.');
+ if(m.assets.some(a=>!a||typeof a.type!=='string'||(!Object.hasOwn(assets,a.type)&&!custom(m,a.type))||!point([a.x,a.y])||!assetFits(a,m.width,m.height)||!finite(a.scale,.5,4)||!rotations.includes(a.rotation)))throw Error('Invalid asset data.');
  return m;
 }
 let map=fresh(),tool='terrain',terrainType='grass',assetType='oak',past=[],future=[],pending=null,selection=-1,gesture=null,cellPixels=40,cssCell=40,keyboard=[.5,.5],keyboardStart=null,frame=0,customZoom=0,pinch=null;
@@ -64,7 +70,7 @@ function remember(before,msg){
  if(before===JSON.stringify(map)){queue();return;}
  past.push(before);if(past.length>20)past.shift();future=[];persist(msg);refresh();
 }
-function restore(src,dst,label){if(!src.length)return;dst.push(JSON.stringify(map));map=JSON.parse(src.pop());selection=-1;readSettings();persist(label);refresh(true);}
+function restore(src,dst,label){if(!src.length)return;dst.push(JSON.stringify(map));map=JSON.parse(src.pop());selection=-1;readSettings();syncProps();persist(label);refresh(true);}
 const tilePattern=(c,key)=>{const p=c.createPattern(texture(key),'repeat');p.setTransform(new DOMMatrix().scaleSelf(1/96));return p;};
 function draw(c,s,opt={}){
  c.setTransform(s,0,0,s,0,0);
@@ -205,7 +211,7 @@ const messages={terrain:'Drag to paint terrain. Use 3- or 5-square brushes for b
 function refresh(resize=false){
  if(resize)size();$('mapInfo').textContent=map.width+' × '+map.height+' squares';
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('help').textContent=messages[tool];
- const a=map.assets[selection];$('selectionControls').hidden=!a;$('selectionName').textContent=a?assets[a.type].name:'Select an asset';
+ const a=map.assets[selection];$('selectionControls').hidden=!a;$('selectionName').textContent=a?metadata(a.type).name:'Select an asset';
  if(a){selectVal('selectedScale',a.scale);selectVal('selectedRotate',a.rotation);$('selectedScaleValue').textContent=a.scale+'×';}
  queue();
 }
@@ -219,13 +225,13 @@ function swatches(){
 }
 const thumbnailCache=new Map();
 let assetPage=0;
-function selectedAssetLabel(){const a=assets[assetType];$('assetChoice').textContent=a?'Selected: '+a.name+' · '+a.category:'';}
+function selectedAssetLabel(){const a=metadata(assetType);$('assetChoice').textContent=a?'Selected: '+a.name+' · '+a.category:'';}
 function assetButtons(){
  const el=$('assets'),category=$('category'),search=$('assetSearch').value.trim().toLowerCase();
  if(category.options.length===1){
-  for(const label of new Set(['Nature','Structure','Props',...window.WaymarkSuites.catalogue.map(pack=>pack.name),...Object.values(assets).map(a=>a.category)]))category.append(new Option(label,label));
+  for(const label of new Set(['Custom','Nature','Structure','Props',...window.WaymarkSuites.catalogue.map(pack=>pack.name),...Object.values(assets).map(a=>a.category)]))category.append(new Option(label,label));
  }
- const rows=Object.entries(assets).filter(([key,a])=>(category.value==='All'||category.value===a.category)&&
+ const rows=[...Object.entries(assets),...(map.customProps??[]).map(p=>[p.id,customMeta(p)])].filter(([key,a])=>(category.value==='All'||category.value===a.category)&&
   (!search||[a.name,a.family,a.category,a.searchTags,key].some(value=>value?.toLowerCase().includes(search))));
  const size=30,last=Math.max(0,Math.ceil(rows.length/size)-1);assetPage=Math.max(0,Math.min(assetPage,last));el.replaceChildren();
  for(const [key,a] of rows.slice(assetPage*size,(assetPage+1)*size)){
@@ -253,7 +259,7 @@ function paint([x,y]){
  for(let j=Math.max(0,y-r);j<=Math.min(map.height-1,y+r);j++)for(let i=Math.max(0,x-r);i<=Math.min(map.width-1,x+r);i++)map.tiles[j*map.width+i]=terrainType;
 }
 function assetAt(p){
- for(let i=map.assets.length-1;i>=0;i--){const a=map.assets[i];if(Math.hypot(a.x-p[0],a.y-p[1])<assets[a.type].radius*a.scale*.58)return i;}return -1;
+ for(let i=map.assets.length-1;i>=0;i--){const a=map.assets[i];if(Math.hypot(a.x-p[0],a.y-p[1])<metadata(a.type).radius*a.scale*.58)return i;}return -1;
 }
 function roomAt(p){return map.rooms.findLastIndex(r=>r.shape==='oval'?((p[0]-r.x-r.w/2)/(r.w/2))**2+((p[1]-r.y-r.h/2)/(r.h/2))**2<=1:p[0]>=r.x&&p[0]<r.x+r.w&&p[1]>=r.y&&p[1]<r.y+r.h);}
 function nearSegment(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y,t=l?clamp(((p[0]-a[0])*x+(p[1]-a[1])*y)/l,0,1):0;return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y);}
@@ -465,21 +471,120 @@ $('png').onclick=()=>{
  out.toBlob(b=>{if(!b){say('PNG export failed. Try a lower resolution.');return;}
  download(b,filename()+'.png');say('PNG: '+out.width+' × '+out.height+' px · '+map.width+' × '+map.height+' squares · '+res+' px/square'+(res<n?' (capped to 4096 px)':''));},'image/png');
 };
+const makerIds=['makerName','makerShape','makerMaterial','makerColour','makerWidth','makerDepth'];
+const makerDefaults={name:'Custom prop',shape:'rectangle',material:'wood',colour:'#876044',w:10,h:8};
+let propPaint=new Map(),paintUndo=[],paintGesture=null;
+function propDraft(id='custom-000000000000'){
+ const [name,shape,material,colour,w,h]=makerIds.map(i=>$(i).value);
+ return {id,name:name.trim(),shape,material,colour,w:+w,h:+h,...(propPaint.size?{paint:[...propPaint].sort((a,b)=>a[0]-b[0])}:{})};
+}
+function paintProp(canvas,p,alpha=true){
+ const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);c.save();
+ if(!alpha)for(let y=0;y<8;y++)for(let x=0;x<8;x++){c.fillStyle=(x+y)%2?'#403d36':'#514d43';c.fillRect(x*16,y*16,16,16);}
+ c.translate(canvas.width/2,canvas.height/2);c.scale(canvas.width*.80,canvas.height*.80);propMaker.draw(c,p);c.restore();
+}
+function syncProps(chosen=''){
+ const el=$('makerExisting');
+ el.replaceChildren(new Option('New prop',''),...(map.customProps??[]).map(p=>new Option(p.name,p.id)));
+ el.value=chosen;el.onchange();
+ if(!metadata(assetType))assetType='oak';
+ for(const id of thumbnailCache.keys())if(id.startsWith('custom-'))thumbnailCache.delete(id);
+ assetButtons();
+}
+$('makerExisting').onchange=()=>{
+ const p=custom(map,$('makerExisting').value)??makerDefaults;
+ propPaint=new Map(p.paint);paintUndo=[];paintGesture=null;$('makerPaintUndo').disabled=true;
+ makerIds.forEach((id,i)=>selectVal(id,p[['name','shape','material','colour','w','h'][i]]));
+ $('makerDelete').hidden=p===makerDefaults;
+ $('makerSave').textContent=p===makerDefaults?'Save to this map':'Update this prop';
+ paintProp($('makerPreview'),propDraft(),false);
+};
+$('makerForm').oninput=()=>paintProp($('makerPreview'),propDraft(),false);
+const preview=$('makerPreview'),paintGrid=propMaker.grid;
+const redrawPaint=()=>paintProp(preview,propDraft(),false);
+function paintPosition(event){
+ const r=preview.getBoundingClientRect(),p=propDraft();
+ const point=(a,off,span,n)=>clamp(Math.floor(((a-off)/span-.5)/(.8*n/12)*paintGrid+paintGrid/2),0,paintGrid-1);
+ // The preview has a 1 CSS pixel border, excluded from the drawing surface.
+ return [point(event.clientX,r.left+1,r.width-2,p.w),point(event.clientY,r.top+1,r.height-2,p.h)];
+}
+function applyPaint(to){
+ const from=paintGesture.last??to,dx=to[0]-from[0],dy=to[1]-from[1],steps=Math.max(1,Math.abs(dx),Math.abs(dy));
+ for(let i=0;i<=steps;i++){
+  const index=Math.round(from[0]+dx*i/steps)+paintGrid*Math.round(from[1]+dy*i/steps);
+  if(paintGesture.tool==='erase')propPaint.delete(index);else propPaint.set(index,paintGesture.ink);
+ }
+ paintGesture.last=to;redrawPaint();
+}
+preview.onpointerdown=e=>{
+ if(paintGesture||e.button!==0)return;
+ const r=preview.getBoundingClientRect(),p=propDraft();
+ if(Math.abs((e.clientX-r.left-1)/(r.width-2)-.5)>.4*p.w/12||
+    Math.abs((e.clientY-r.top-1)/(r.height-2)-.5)>.4*p.h/12)return;
+ preview.setPointerCapture(e.pointerId);
+ paintGesture={id:e.pointerId,before:new Map(propPaint),tool:$('makerBrush').value,ink:$('makerInk').value};
+ applyPaint(paintPosition(e));
+};
+preview.onpointermove=e=>{if(paintGesture?.id===e.pointerId)applyPaint(paintPosition(e));};
+function endPaint(e,cancel=false){
+ if(paintGesture?.id!==e.pointerId)return;
+ const before=paintGesture.before;paintGesture=null;
+ if(cancel){propPaint=before;redrawPaint();return;}
+ if(before.size===propPaint.size&&[...before].every(([i,v])=>propPaint.get(i)===v))return;
+ paintUndo.push(before);if(paintUndo.length>20)paintUndo.shift();$('makerPaintUndo').disabled=false;
+}
+preview.onpointerup=e=>endPaint(e);preview.onpointercancel=e=>endPaint(e,true);
+preview.onlostpointercapture=e=>endPaint(e,true);
+$('makerPaintUndo').onclick=()=>{
+ if(!paintUndo.length||paintGesture)return;
+ propPaint=paintUndo.pop();$('makerPaintUndo').disabled=!paintUndo.length;redrawPaint();
+};
+$('makerForm').onsubmit=e=>{
+ e.preventDefault();const old=$('makerExisting').value, before=JSON.stringify(map), list=map.customProps??[];
+ if(!old&&list.length>=32){say('This map already has 32 custom props.');return;}
+ let id=old;
+ while(!id||!old&&list.some(p=>p.id===id)){
+  const bits=crypto.getRandomValues(new Uint8Array(6));
+  id='custom-'+Array.from(bits,n=>n.toString(16).padStart(2,'0')).join('');
+ }
+ const p=propDraft(id);
+ if(!propMaker.valid(p)){say('Give your prop a name between 1 and 36 characters.');return;}
+ map.customProps=old?list.map(q=>q.id===id?p:q):[...list,p];
+ assetType=id;$('category').value='Custom';$('assetSearch').value='';assetPage=Math.floor(map.customProps.findIndex(q=>q.id===id)/30);
+ syncProps(id);remember(before,old?'Custom prop updated':'Custom prop saved. Tap the map to place it');
+};
+$('makerDelete').onclick=()=>{
+ const id=$('makerExisting').value;if(!id)return;
+ if(map.assets.some(a=>a.type===id)){say('Remove all placements of this prop before removing its design.');return;}
+ const before=JSON.stringify(map);map.customProps=map.customProps.filter(p=>p.id!==id);if(!map.customProps.length)delete map.customProps;
+ syncProps();remember(before,'Custom prop removed');
+};
+$('makerPng').onclick=()=>{
+ const p=propDraft();if(!propMaker.valid(p)){say('Name the prop before exporting.');return;}
+ const out=document.createElement('canvas');out.width=out.height=256;paintProp(out,p);
+ out.toBlob(b=>{if(b)download(b,(p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'waymark-prop')+'.png');},'image/png');
+};
 $('save').onclick=()=>download(new Blob([JSON.stringify(map,null,2)],{type:'application/json'}),filename()+'.waymark.json');
+$('gmLayout').onclick=()=>{
+ const {customProps,...layout}=map;
+ layout.assets=layout.assets.filter(a=>!custom(map,a.type));
+ download(new Blob([JSON.stringify(layout,null,2)],{type:'application/json'}),filename()+'-gm-layout.waymark.json');
+ say('GM layout exported without custom prop art. Use editable JSON to keep everything.');
+};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
  const file=$('file').files[0];$('file').value='';if(!file)return;
  try{if(file.size>5*1024*1024)throw Error('Choose a Waymark JSON file under 5 MB.');const next=valid(JSON.parse(await file.text())),before=JSON.stringify(map);
-  if(!confirm('Open this map instead of the current one? You can undo it.'))return;map=next;selection=-1;keyboard=[.5,.5];readSettings();remember(before,'Map opened');refresh(true);
+  if(!confirm('Open this map instead of the current one? You can undo it.'))return;map=next;selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'Map opened');refresh(true);
  }catch(error){say('Could not open map: '+error.message);}
 };
-$('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the current map? You can undo it.')){const before=JSON.stringify(map);map=sample();selection=-1;keyboard=[.5,.5];readSettings();remember(before,'Sample opened');refresh(true);}};
-$('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();remember(before,'New map');refresh(true);}};
+$('sample').onclick=()=>{if(confirm('Open The Willow Ford sample instead of the current map? You can undo it.')){const before=JSON.stringify(map);map=sample();selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'Sample opened');refresh(true);}};
+$('reset').onclick=()=>{if(confirm('Start a new blank map? You can undo it.')){const before=JSON.stringify(map);map=fresh();map.title='Untitled map';selection=-1;keyboard=[.5,.5];readSettings();syncProps();remember(before,'New map');refresh(true);}};
 $('undo').onclick=()=>restore(past,future,'Undid edit');$('redo').onclick=()=>restore(future,past,'Redid edit');
 $('zoom').onchange=()=>refresh(true);$('previewGrid').onchange=queue;
 $('snapGrid').onchange=()=>{try{localStorage.setItem(storageKey+'-snap',snapOn()?'1':'0');}catch{}say(snapOn()?'Grid snapping on · paths use connected tiles':'Grid snapping off · free placement and freehand paths');};
 for(const b of $('tools').children)b.onclick=()=>chooseTool(b.dataset.tool);
-readSettings();swatches();assetButtons();chooseTool('terrain');refresh(true);
+readSettings();swatches();syncProps();chooseTool('terrain');refresh(true);
 window.addEventListener('resize',()=>refresh(true));
 if(!globalThis.MapMakerAndroid&&'serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();

@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAY
 const root=dirname(fileURLToPath(import.meta.url));const types={html:'text/html',js:'text/javascript',css:'text/css'};
 const server=createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.split('/').at(-1)||'index.html';
- if(!['index.html','style.css','editor.js','art.js','sw.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
+ if(!['index.html','style.css','editor.js','art.js','sw.js','prop-maker.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',types[name.split('.').at(-1)]);res.end(await readFile(join(root,name)));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -122,9 +122,68 @@ try{
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await context.setOffline(true);await page.reload();await page.locator('#map').waitFor({state:'visible'});assert.equal((await saveState()).width,30);
  await context.setOffline(false);
+ await pick('asset');await page.locator('#maker summary').click();
+ await page.locator('#makerName').fill('Brass altar');await page.locator('#makerShape').selectOption('octagon');
+ await page.locator('#makerMaterial').selectOption('metal');await page.locator('#makerColour').fill('#b58b4a');
+ const paintStroke=async()=>{
+  const preview=page.locator('#makerPreview');await preview.scrollIntoViewIfNeeded();
+  const b=await preview.boundingBox(),pt=(u,v)=>({x:b.x+b.width*u,y:b.y+b.height*v});
+  await drag(pt(.3,.4),pt(.7,.6),1);
+ };
+ const [,plainProp]=await exported('#makerPng');
+ await page.locator('#makerInk').fill('#cc1743');
+ await paintStroke();
+ const [,colouredProp]=await exported('#makerPng');assert.notDeepEqual(colouredProp,plainProp);
+ await page.locator('#makerBrush').selectOption('erase');
+ await paintStroke();
+ assert.deepEqual((await exported('#makerPng'))[1],plainProp);
+ await page.locator('#makerPaintUndo').click();
+ assert.deepEqual((await exported('#makerPng'))[1],colouredProp);
+ await page.locator('#makerSave').click();
+ const custom=(await saveState()).customProps[0];assert.equal(custom.name,'Brass altar');assert.equal(custom.shape,'octagon');assert.ok(custom.paint.length>10);assert.ok(custom.paint.every(c=>c[1]==='#cc1743'));
+ const field=page.locator('#map');await field.scrollIntoViewIfNeeded();
+ const xy=await field.boundingBox();await field.click({position:{x:xy.width*4.5/30,y:xy.height*13.5/20}});
+ assert.equal((await saveState()).assets.at(-1).type,custom.id);
+ const [,propPng]=await exported('#makerPng');assert.equal(propPng.readUInt32BE(16),256);assert.equal(propPng[25],6);
+ await page.locator('#fileTools summary').click();
+ const [customMap,customBytes]=await exported('#save');assert.equal(JSON.parse(customBytes).customProps[0].id,custom.id);
+ const [,gmBytes]=await exported('#gmLayout');const gm=JSON.parse(gmBytes);
+ assert.equal(gm.customProps,undefined);assert.ok(gm.assets.every(a=>a.type!==custom.id));assert.deepEqual(gm.walls,JSON.parse(customBytes).walls);
+ const [,customMapPng]=await exported('#png');
+ if(process.env.QA_ARTIFACTS){
+  await page.locator('#maker').screenshot({path:join(process.env.QA_ARTIFACTS,'asset-maker-desktop.png')});
+  await customMap.saveAs(join(process.env.QA_ARTIFACTS,'asset-maker-example.waymark.json'));
+ }
+ await page.reload();assert.equal((await saveState()).assets.at(-1).type,custom.id);
+ await pick('asset');await page.locator('#maker summary').click();await page.locator('#makerExisting').selectOption(custom.id);
+ await page.locator('#makerName').fill('Altar revised');await page.locator('#makerSave').click();
+ assert.equal((await saveState()).customProps[0].name,'Altar revised');
+ await page.locator('#undo').click();assert.equal((await saveState()).customProps[0].name,'Brass altar');
+ const current=await saveState();
+ await page.locator('#file').setInputFiles({name:'bad-paint.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...current,customProps:[{...current.customProps[0],paint:[[576,'#cc1743']]}]}))});
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid custom prop definitions'));
+ assert.deepEqual(await saveState(),current);
+ await page.locator('#file').setInputFiles({name:'invalid-custom.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...current,customProps:[]}))});
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid asset data'));
+ assert.deepEqual(await saveState(),current);
+ await page.locator('#file').setInputFiles({name:'baseline.json',mimeType:'application/json',buffer:saved});
+ await page.waitForFunction(()=>!JSON.parse(localStorage.getItem('waymark-map-v1')).customProps);
+ await page.locator('#file').setInputFiles({name:'custom-waymark.json',mimeType:'application/json',buffer:customBytes});
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Map opened'));
+ const [,reopenedCustom]=await exported('#png');assert.deepEqual(reopenedCustom,customMapPng);
+
  await browser.close();browser=await chromium.launch({headless:true,executablePath,args});
  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),phone=await mobile.newPage();
  phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());await phone.goto(url);
+ await phone.locator('[data-tool=asset]').tap();await phone.locator('#maker summary').tap();
+ await phone.locator('#makerName').fill('Mossy stone block');await phone.locator('#makerMaterial').selectOption('stone');
+ const pv=await phone.locator('#makerPreview').boundingBox();
+ await phone.locator('#makerPreview').tap({position:{x:pv.width/2,y:pv.height/2}});
+ await phone.locator('#makerSave').tap();
+ assert.ok(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).customProps[0].paint.length));assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).customProps[0].name),'Mossy stone block');
+ assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
+ if(process.env.QA_ARTIFACTS)await phone.locator('#maker').screenshot({path:join(process.env.QA_ARTIFACTS,'asset-maker-mobile.png')});
+ await phone.evaluate(()=>scrollTo(0,0));
  await phone.locator('[data-tool=room]').tap();const bbox=await phone.locator('#map').boundingBox();const touch=await mobile.newCDPSession(phone);
  const t=(x,y)=>({x:bbox.x+bbox.width*x/24,y:bbox.y+bbox.height*y/16});
  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[t(2.5,2.5)]});
@@ -177,5 +236,5 @@ try{
  if(process.env.QA_ARTIFACTS)await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'walls-mobile.png')});
  if(process.env.QA_ARTIFACTS){await phone.locator('#fileTools summary').click();await phone.locator('#sample').click();await phone.waitForFunction(()=>document.querySelector('#mapInfo').textContent.startsWith('22 × 15'));await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo(0,0);resolve();}))));await phone.screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-mobile.png')});}
  assert.deepEqual(errors,[]);
- console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, standalone walls with exact PNG/JSON recovery, and touch pinch without ghost edits.');
+ console.log('PASS Waymark: textured paint, path drag, rectangle and oval rooms, move/scale/rotate, undo/redo, resize, lighting, gridded and gridless PNG, sample, JSON import/export, offline reload, orthogonal tiles, manual doors, standalone walls with exact PNG/JSON recovery, desktop and touch custom prop maker, GM layout export, and touch pinch without ghost edits.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

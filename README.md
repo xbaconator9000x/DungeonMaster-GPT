@@ -17,6 +17,7 @@ A ChatGPT-led, persistent solo D&D campaign: the player talks to the DM in chat,
 
 - **Web:** Open `map-maker/index.html` from a local checkout, or serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost:8000/map-maker/](http://localhost:8000/map-maker/). The separate web preview is not hosted on GitHub Pages.
 - **Android:** [Build the standalone offline app](map-maker-android/README.md). The signed **Waymark Preview 0.3.0** is a separate app on Android 8 and later; it does not replace the original app. This repository contains the build source, not the APK.
+- **Custom props:** Use **Assets → Make a prop** to design a reusable textured prop for this map, or export it as a transparent PNG.
 - **Maps:** Save editable JSON to back up or move a map. Export a PNG with the grid off for D&D Beyond Maps or another VTT. Waymark does not open or change a DungeonMaster GPT campaign.
 
 Desktop and touch-browser checks cover editing, wall and door placement, local saves, and PNG and JSON export. Android device installation and a live D&D Beyond upload have not been verified.
