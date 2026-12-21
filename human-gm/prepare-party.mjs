@@ -1,4 +1,5 @@
-import { constants, realpathSync, readFileSync, openSync, closeSync, fstatSync, readSync } from 'node:fs';
+import { constants, realpathSync, readFileSync, openSync, closeSync, fstatSync, readSync, lstatSync, statSync, accessSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { engine } from '../engine.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
@@ -36,7 +37,7 @@ function replayReviewedCharacter(path){
  return replay.actors.pc;
 }
 
-export function prepareParty(output,first,second,scenario='waypost',encounterPath){
+function buildParty(first,second,scenario,encounterPath){
  if(!['waypost','quarry','--encounter'].includes(scenario)||((scenario==='--encounter')!==!!encounterPath))throw Error('Choose waypost, quarry, or --encounter FILE.');
  const encounter=encounterPath?readEncounter(encounterPath):null;
  if(realpathSync(first)===realpathSync(second))throw Error('Provide two separately reviewed character saves.');
@@ -49,7 +50,28 @@ export function prepareParty(output,first,second,scenario='waypost',encounterPat
  state.actors['pc-two']=place(b,'pc-two',localOpening.second);
  state.scene.present.push('pc-two');
  e.validate(state);
+ return {e,state};
+}
+
+function assertUnused(path,message){
+ if(lstatSync(path,{throwIfNoEntry:false}))throw Error(message);
+}
+
+export function checkParty(output,first,second,scenario='waypost',encounterPath){
+ const {state}=buildParty(first,second,scenario,encounterPath);
+ const parent=dirname(output);
+ if(!statSync(parent,{throwIfNoEntry:false})?.isDirectory())throw Error('Choose an existing folder for the new private table.');
+ assertUnused(output,'Choose a fresh filename; the table save exists.');
+ assertUnused(output+'.lock','This table filename is locked. Choose another filename or finish the other operation.');
+ accessSync(parent,constants.W_OK|constants.X_OK);
+ // Return only the local operator summary; never expose the reviewed saves or draft state.
+ return {title:state.campaign.title};
+}
+
+export function prepareParty(output,first,second,scenario='waypost',encounterPath){
+ const {e,state}=buildParty(first,second,scenario,encounterPath);
  return withSaveLock(output,()=>{
+  assertUnused(output,'The table save exists.');
   writeSave(output,state,{create:true});
   return readSave(output,e.validate);
  });
@@ -57,9 +79,17 @@ export function prepareParty(output,first,second,scenario='waypost',encounterPat
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
-  const [output,first,second,scenario,encounterPath,extra]=process.argv.slice(2);
-  if(!output||!first||!second||extra)throw Error('Usage: node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE [waypost|quarry|--encounter FILE]');
-  const state=prepareParty(output,first,second,scenario,encounterPath);
-  console.log('Created '+state.campaign.title+'. Assign credentials to pc and pc-two.');
+  const args=process.argv.slice(2);
+  const check=args[0]==='--check';
+  if(check)args.shift();
+  const [output,first,second,scenario,encounterPath,...extra]=args;
+  if(!output||!first||!second||extra.length)throw Error('Usage: node human-gm/prepare-party.mjs [--check] NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE [waypost|quarry|--encounter FILE]');
+  if(check){
+   const {title}=checkParty(output,first,second,scenario,encounterPath);
+   console.log('Ready to create '+title+' with two reviewed PCs. Nothing was saved. Remove --check to create the table.');
+  }else{
+   const state=prepareParty(output,first,second,scenario,encounterPath);
+   console.log('Created '+state.campaign.title+'. Assign credentials to pc and pc-two.');
+  }
  }catch(e){console.error('Private table: '+e.message);process.exitCode=1;}
 }

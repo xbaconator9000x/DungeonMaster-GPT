@@ -10,6 +10,21 @@ This is a separate experimental operator interface, not the ChatGPT DM mode. It 
 2. On the GM’s computer, run `node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE`. This creates a new fictional Waypost table, never overwrites your files, and rebuilds the selected characters through the same reviewed creator; no source notes, adventure events or old inventory gains are transferred.
 3. Configure the credential file as below, assigning the first character to `pc` and the second to `pc-two`. Use the same private save and credential file to restart the table. The save retains both actors and turn state; it contains no credentials. The trusted operator controls which credential is assigned to each actor.
 
+### Check the setup before making a save
+
+Put `--check` before the new table path. For example, to check your authored encounter:
+
+```sh
+node human-gm/prepare-party.mjs --check NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE --encounter MY_ENCOUNTER.json
+```
+
+The check uses the same encounter validation, reviewed-character replay and
+engine setup as creation. It also checks that the destination folder exists
+and that the filename is free. It does not create a save or lock, start the
+server, or need seat credentials. Remove `--check` to create the table.
+Creation validates again and takes the normal lock; another process can
+still take the filename between the two commands.
+
 ## Play the local Waypost through to the end
 
 Start the encounter with both PCs and the Scrap Sentinel. Leave **Reveal Scrap Sentinel to players** unticked to try a delayed reveal. On the same computer, join as GM and as both players in three separate browser profiles. Start the encounter and confirm each player sees only their own token and has no attack target. In the GM window, press **Reveal Scrap Sentinel to players** under Turn controls. Both players get a short notice and see the Sentinel token; the active player can now target it without the reveal costing their Action. Restart the server with the same files and rejoin to check that the encounter remains revealed. You can still tick the checkbox before starting to reveal it immediately. After it is down, the GM chooses **Record victory**, **Return to the warden**, **Hand over the lantern**, and **Save completed session**. These controls appear only when their corresponding step is available. Every successful action already persists locally; the final checkpoint records the completed outcome. Close and restart with the same private table and credential files, then have each browser seat join again.

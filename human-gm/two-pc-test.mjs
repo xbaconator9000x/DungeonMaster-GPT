@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { engine } from '../engine.mjs';
 import { create } from './reviewed-pc-test-fixture.mjs';
-import { prepareParty } from './prepare-party.mjs';
+import { checkParty, prepareParty } from './prepare-party.mjs';
 import { createLocalHumanTable } from './local-table.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-two-pcs-'));
@@ -29,8 +29,29 @@ try{
  assert.throws(()=>prepareParty(path,first,first),/separately reviewed/);
  const invalid=join(dir,"bad-encounter.json");
  const sample=JSON.parse(readFileSync(new URL("./examples/glasshouse.json",import.meta.url),"utf8"));
+ const previewEncounter=join(dir,'preview-encounter.json');
+ writeFileSync(previewEncounter,JSON.stringify(sample));
+ const inputBefore=[first,second,previewEncounter].map(p=>readFileSync(p));
+ const filesBefore=readdirSync(dir);
+ assert.deepEqual(checkParty(path,first,second,'--encounter',previewEncounter),{title:sample.title});
+ assert.throws(()=>checkParty(path,first,first),/separately reviewed/);
+ assert.throws(()=>checkParty(join(dir,'missing','table.json'),first,second),/existing folder/);
+ assert.deepEqual(readdirSync(dir),filesBefore,'no table, backup, lock or temporary file');
+ assert.deepEqual([first,second,previewEncounter].map(p=>readFileSync(p)),inputBefore);
+ writeFileSync(path+'.lock','another operation');
+ assert.throws(()=>checkParty(path,first,second),/filename is locked/);
+ assert.equal(readFileSync(path+'.lock','utf8'),'another operation');
+ assert.equal(existsSync(path),false);
+ rmSync(path+'.lock');
+ writeFileSync(path,'existing save');
+ assert.throws(()=>checkParty(path,first,second),/save exists/);
+ assert.throws(()=>prepareParty(path,first,second),/save exists/,'creating still rechecks the destination');
+ assert.equal(readFileSync(path,'utf8'),'existing save');
+ rmSync(path);
+
  for(const bad of [JSON.stringify({...sample,script:"extra"}),JSON.stringify({...sample,opponent:"<tag>"}),JSON.stringify({...sample,hp:0}),JSON.stringify({...sample,ac:999}),"{", " ".repeat(8193)]){
   writeFileSync(invalid,bad);
+  assert.throws(()=>checkParty(path,first,second,"--encounter",invalid));
   assert.throws(()=>prepareParty(path,first,second,"--encounter",invalid));
   assert.equal(existsSync(path),false);
  }

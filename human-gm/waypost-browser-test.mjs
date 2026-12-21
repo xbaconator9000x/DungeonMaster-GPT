@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright';
 import { engine } from '../engine.mjs';
@@ -346,7 +348,19 @@ try{
  destination=labels?.returnSite??(quarry?'Quarry Office':'Warden’s Shelter');
  returned=labels?.outcome??(quarry?'Bell returned':'Lantern returned');
  create(first,'Rowan','fighter');create(second,'Briar','rogue');
- const state=prepareParty(path,first,second,custom?"--encounter":quarry?"quarry":"waypost",custom?form:undefined);
+ const scenario=custom?'--encounter':quarry?'quarry':'waypost';
+ if(authored){
+  const cli=fileURLToPath(new URL('./prepare-party.mjs',import.meta.url));
+  const args=[path,first,second,scenario,form];
+  const before=readdirSync(dir);
+  const source=[first,second,form].map(file=>readFileSync(file));
+  const run=(...command)=>execFileSync(process.execPath,[cli,...command],{encoding:'utf8'});
+  assert.match(run('--check',...args),/Ready to create The Orchard Lantern with two reviewed PCs\. Nothing was saved/);
+  assert.deepEqual(readdirSync(dir),before);
+  assert.deepEqual([first,second,form].map(file=>readFileSync(file)),source);
+  assert.match(run(...args),/Created The Orchard Lantern/);
+ }
+ const state=authored?read():prepareParty(path,first,second,scenario,custom?form:undefined);
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
  assert.deepEqual(state.map.difficult,expectedRough);
  assert.deepEqual(state.maps.waypost.difficult,state.map.difficult);
