@@ -29,10 +29,14 @@ for(const [file,configuration,expected] of [
  [join(dir,'missing-save'),good,/private save is missing/],
  [path,'SECRET_INVALID_JSON',/not valid JSON/],
  [path,null,/file is missing/],
- [path,'null',/distinct actor seats/],
- [path,JSON.stringify({gmToken:gm,seats:[null,seats[1]]}),/distinct actor seats/],
- [path,JSON.stringify({gmToken:gm,seats:[seats[0],{...seats[1],actor:'guard'}]}),/does not match/],
- [path,JSON.stringify({gmToken:first,seats}),/distinct actor seats/],
+ [path,'null',/exactly two entries/],
+ [path,JSON.stringify({gmToken:gm,seats:[null,seats[1]]}),/Seat 1 needs a valid actor ID/],
+ [path,JSON.stringify({gmToken:'SECRET_BAD_GM',seats}),/gmToken must be 64/],
+ [path,JSON.stringify({gmToken:gm,seats:[seats[0],{...seats[1],token:'SECRET_BAD_TOKEN'}]}),/Seat 2 needs a token/],
+ [path,JSON.stringify({gmToken:gm,seats:[seats[0],{...seats[1],actor:'pc'}]}),/same actor ID/],
+ [path,JSON.stringify({gmToken:gm,seats:[seats[0],{...seats[1],actor:'guard'}]}),/Seat 2 does not match/],
+ [path,JSON.stringify({gmToken:gm,seats:[{...seats[0],actor:'guard'},{...seats[1],actor:'private-unknown-character'}]}),/Seats 1 and 2 do not match/],
+ [path,JSON.stringify({gmToken:first,seats}),/must have different tokens/],
 ]){
  if(configuration===null)rmSync(seatFile,{force:true});
  else writeFileSync(seatFile,configuration,{mode:0o600});
@@ -41,7 +45,7 @@ for(const [file,configuration,expected] of [
  assert.ifError(result.error);
  assert.equal(result.status,expected.source.includes('passed')?0:1);
  assert.match(result.stdout+result.stderr,expected);
- assert.doesNotMatch(result.stdout+result.stderr,/SECRET_|[0-9a-f]{64}|private-seats\.json|fictional-private-campaign\.json/);
+ assert.doesNotMatch(result.stdout+result.stderr,/SECRET_|[0-9a-f]{64}|private-unknown-character|private-seats\.json|fictional-private-campaign\.json/);
  assert.deepEqual(readdirSync(dir).sort(),files);
  assert.deepEqual(readFileSync(path),original);
  if(configuration!==null)assert.equal(readFileSync(seatFile,'utf8'),configuration);
@@ -55,7 +59,7 @@ assert.doesNotMatch(corrupt.stderr,/SECRET_/);
 assert.equal(readFileSync(path,'utf8'),'SECRET_INVALID_SAVE');
 writeFileSync(path,original);
 const e=engine(()=>0.99);
-assert.throws(()=>createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'pc',token:second}]}),/distinct actor seats/);
+assert.throws(()=>createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'pc',token:second}]}),/same actor ID/);
 const {server,listen}=createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'clockwork-demo',token:second}],e});
 listen();await once(server,'listening');
 assert.equal(server.address().address,'127.0.0.1');

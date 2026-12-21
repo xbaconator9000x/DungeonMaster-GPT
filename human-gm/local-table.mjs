@@ -93,18 +93,34 @@ async function body(req){
 const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
 
 function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}){
- if(typeof gmToken!=='string'||!tokenPattern.test(gmToken)||!Array.isArray(seats)||seats.length!==2||seats.some(x=>!x||typeof x.actor!=='string'||typeof x.token!=='string'||!actorId.test(x.actor)||!tokenPattern.test(x.token))||
-  new Set([gmToken,...seats.map(x=>x.token)]).size!==3||new Set(seats.map(x=>x.actor)).size!==2)denied(400,'Supply distinct 256-bit lowercase hex credentials for GM and two distinct actor seats.');
+ if(!Array.isArray(seats)||seats.length!==2)
+  denied(400,'The private credentials file needs exactly two entries in seats, one for each player.');
+ const invalidId=seats.findIndex(x=>!x||typeof x.actor!=='string'||!actorId.test(x.actor));
+ if(invalidId!==-1)
+  denied(400,'Seat '+(invalidId+1)+' needs a valid actor ID. Use the ID from the private save, not the display name.');
+ if(seats[0].actor===seats[1].actor)
+  denied(400,'The two seats use the same actor ID. Assign a different player character to each seat.');
+ if(typeof gmToken!=='string'||!tokenPattern.test(gmToken))
+  denied(400,'gmToken must be 64 lowercase hexadecimal characters. Generate it privately before retrying.');
+ const invalidToken=seats.findIndex(x=>typeof x.token!=='string'||!tokenPattern.test(x.token));
+ if(invalidToken!==-1)
+  denied(400,'Seat '+(invalidToken+1)+' needs a token of 64 lowercase hexadecimal characters. Generate it privately before retrying.');
+ if(new Set([gmToken,...seats.map(x=>x.token)]).size!==3)
+  denied(400,'The GM and both seats must have different tokens. Replace the duplicate in the private credentials file.');
  const load=()=>readSave(path,e.validate);
  const opted=seats.map(s=>({token:s.token,actor:s.actor}));
- function validateSeats(s){
-  if(opted.some(seat=>!Object.hasOwn(s.actors,seat.actor)||!e.playerControlled(s.actors[seat.actor])||
-    s.localPlayerSeats&&s.actors[seat.actor].control!=='player'))denied(409,'This save does not match the configured player seats.');
+ function validateSeats(s,startup=false){
+  const out=opted.flatMap((seat,i)=>Object.hasOwn(s.actors,seat.actor)&&e.playerControlled(s.actors[seat.actor])&&
+    (!s.localPlayerSeats||s.actors[seat.actor].control==='player')?[]:[i+1]);
+  if(out.length)denied(409,startup?
+    (out.length===2?'Seats 1 and 2 do not match':'Seat '+out[0]+' does not match')+
+    ' eligible player actors in this save. Check that you paired the right files and copied the actor IDs, not display names.':
+    'This save does not match the configured player seats.');
  }
  let saved;
  try{saved=load();}
- catch{denied(422,'The private save is missing, unreadable or invalid.');}
- validateSeats(saved);
+ catch{denied(422,'The private save is missing, unreadable or invalid. Check the save argument or retry with a known-good copy.');}
+ validateSeats(saved,true);
  return {path,e,gmToken,opted,load,validateSeats};
 }
 
