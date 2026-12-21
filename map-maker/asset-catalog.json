@@ -932,6 +932,50 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Futuristic Technology",
+      "id": "future-tech",
+      "families": [
+        {
+          "id": "lab",
+          "name": "Laboratory equipment",
+          "variants": [
+            "stasis pod",
+            "control console"
+          ]
+        },
+        {
+          "id": "infrastructure",
+          "name": "Infrastructure",
+          "variants": [
+            "teleport pad",
+            "power rack"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Artificer Workshop",
+      "id": "artificer",
+      "families": [
+        {
+          "id": "workshop",
+          "name": "Workshop equipment",
+          "variants": [
+            "tinker's bench",
+            "brass press"
+          ]
+        },
+        {
+          "id": "power",
+          "name": "Steam power",
+          "variants": [
+            "gear housing",
+            "riveted boiler"
+          ]
+        }
+      ]
     }
   ]
 }

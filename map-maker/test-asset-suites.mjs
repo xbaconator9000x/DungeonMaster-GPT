@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url), {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.dirname(fileURLToPath(import.meta.url));
 const selected=process.env.WAYMARK_ART_ONLY||'';
-const artScripts=['art.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'];
+const artScripts=['art.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js','packs-tech.js'];
 const filetypes={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json'};
 const server=createServer(async(req,res)=>{
  let url=new URL(req.url,'http://localhost').pathname;
@@ -62,7 +62,7 @@ try{
  });
  if(out)await mkdir(out,{recursive:true});
  const all=proofs.flatMap(p=>p.records);
- assert.equal(all.length,selected?all.length:356,'Each planned variant must render');
+ assert.equal(all.length,selected?all.length:364,'Each planned variant must render');
  assert.ok(all.length);
  const hashes=new Set();
  for(const p of proofs){
@@ -79,9 +79,14 @@ try{
  if(!selected){
   await page.locator('[data-tool=asset]').click();
   const packs=await page.locator('#category').evaluate(e=>Array.from(e.options,o=>o.value));
-  assert.equal(packs.length,18);assert.ok(packs.includes('Custom'));
-  assert.match(await page.locator('#assetCount').innerText(),/of 386/);
-  await page.locator('#assetNext').click();assert.match(await page.locator('#assetCount').innerText(),/31–60 of 386/);
+  assert.equal(packs.length,20);assert.ok(packs.includes('Custom'));
+  assert.match(await page.locator('#assetCount').innerText(),/of 394/);
+  await page.locator('#assetNext').click();assert.match(await page.locator('#assetCount').innerText(),/31–60 of 394/);
+  for(const [pack,key] of [['Futuristic Technology','future-tech-lab-1'],['Artificer Workshop','artificer-workshop-1']]){
+   await page.locator('#category').selectOption(pack);
+   assert.match(await page.locator('#assetCount').innerText(),/1–4 of 4/);
+   await page.locator('[data-asset='+key+']').click();
+  }
   await page.locator('#category').selectOption('Forest');
   await page.locator('#assetSearch').fill('pine');
   assert.match(await page.locator('#assetCount').innerText(),/1–1 of 1/);
@@ -92,7 +97,7 @@ try{
   });
   assert.equal(map.assets.at(-1)?.type,'forest-tree-2');
   await page.reload();
-  await page.locator('[data-tool=asset]').click();assert.match(await page.locator('#assetCount').innerText(),/of 386/);
+  await page.locator('[data-tool=asset]').click();assert.match(await page.locator('#assetCount').innerText(),/of 394/);
   assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).assets.some(a=>a.type==='forest-tree-2')));
  }
  assert.deepEqual(errors,[]);
