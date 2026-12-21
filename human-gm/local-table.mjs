@@ -92,17 +92,27 @@ async function body(req){
 }
 const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
 
-/** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
-export function createLocalHumanTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}){
- if(!tokenPattern.test(gmToken??'')||!Array.isArray(seats)||seats.length!==2||seats.some(x=>!actorId.test(x.actor??'')||!tokenPattern.test(x.token??''))||
-  new Set([gmToken,...seats.map(x=>x.token)]).size!==3||new Set(seats.map(x=>x.actor)).size!==2)throw Error('Supply distinct 256-bit lowercase hex credentials for GM and two distinct actor seats.');
+function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}){
+ if(typeof gmToken!=='string'||!tokenPattern.test(gmToken)||!Array.isArray(seats)||seats.length!==2||seats.some(x=>!x||typeof x.actor!=='string'||typeof x.token!=='string'||!actorId.test(x.actor)||!tokenPattern.test(x.token))||
+  new Set([gmToken,...seats.map(x=>x.token)]).size!==3||new Set(seats.map(x=>x.actor)).size!==2)denied(400,'Supply distinct 256-bit lowercase hex credentials for GM and two distinct actor seats.');
  const load=()=>readSave(path,e.validate);
  const opted=seats.map(s=>({token:s.token,actor:s.actor}));
  function validateSeats(s){
   if(opted.some(seat=>!Object.hasOwn(s.actors,seat.actor)||!e.playerControlled(s.actors[seat.actor])||
     s.localPlayerSeats&&s.actors[seat.actor].control!=='player'))denied(409,'This save does not match the configured player seats.');
  }
- validateSeats(load());
+ let saved;
+ try{saved=load();}
+ catch{denied(422,'The private save is missing, unreadable or invalid.');}
+ validateSeats(saved);
+ return {path,e,gmToken,opted,load,validateSeats};
+}
+
+export function checkLocalHumanTable(options){validateTable(options);}
+
+/** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
+export function createLocalHumanTable(options){
+ const {path,e,gmToken,opted,load,validateSeats}=validateTable(options);
  function auth(req){
   const header=req.headers.authorization??'';
   if(!header.startsWith('Bearer '))denied(401,'A local table credential is required.');

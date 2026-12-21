@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { engine } from '../engine.mjs';
 import { createLocalHumanTable } from './local-table.mjs';
 
@@ -17,6 +19,41 @@ fixture.actors.pc.known.push({fact:'SECRET_PC_NOTE'});
 fixture.actors['clockwork-demo'].known.push({fact:'SECRET_COMPANION_NOTE'});
 fixture.maps[fixture.activeMap].features.push({id:'hidden-cache-test',kind:'chest',x:0,y:0,label:'SECRET_HIDDEN_CHEST',hidden:true});
 writeFileSync(path,JSON.stringify(fixture));
+const cli=fileURLToPath(new URL('./local-cli.mjs',import.meta.url));
+const seatFile=join(dir,'private-seats.json');
+const seats=[{actor:'pc',token:first},{actor:'clockwork-demo',token:second}];
+const good=JSON.stringify({gmToken:gm,seats});
+const original=readFileSync(path);
+for(const [file,configuration,expected] of [
+ [path,good,/passed the resume check/],
+ [join(dir,'missing-save'),good,/private save is missing/],
+ [path,'SECRET_INVALID_JSON',/not valid JSON/],
+ [path,null,/file is missing/],
+ [path,'null',/distinct actor seats/],
+ [path,JSON.stringify({gmToken:gm,seats:[null,seats[1]]}),/distinct actor seats/],
+ [path,JSON.stringify({gmToken:gm,seats:[seats[0],{...seats[1],actor:'guard'}]}),/does not match/],
+ [path,JSON.stringify({gmToken:first,seats}),/distinct actor seats/],
+]){
+ if(configuration===null)rmSync(seatFile,{force:true});
+ else writeFileSync(seatFile,configuration,{mode:0o600});
+ const files=readdirSync(dir).sort();
+ const result=spawnSync(process.execPath,[cli,'--check',file,seatFile],{encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);
+ assert.equal(result.status,expected.source.includes('passed')?0:1);
+ assert.match(result.stdout+result.stderr,expected);
+ assert.doesNotMatch(result.stdout+result.stderr,/SECRET_|[0-9a-f]{64}|private-seats\.json|fictional-private-campaign\.json/);
+ assert.deepEqual(readdirSync(dir).sort(),files);
+ assert.deepEqual(readFileSync(path),original);
+ if(configuration!==null)assert.equal(readFileSync(seatFile,'utf8'),configuration);
+}
+writeFileSync(path,'SECRET_INVALID_SAVE');
+writeFileSync(seatFile,good);
+const corrupt=spawnSync(process.execPath,[cli,'--check',path,seatFile],{encoding:'utf8',timeout:5000});
+assert.equal(corrupt.status,1);
+assert.match(corrupt.stderr,/unreadable or invalid/);
+assert.doesNotMatch(corrupt.stderr,/SECRET_/);
+assert.equal(readFileSync(path,'utf8'),'SECRET_INVALID_SAVE');
+writeFileSync(path,original);
 const e=engine(()=>0.99);
 assert.throws(()=>createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'pc',token:second}]}),/distinct actor seats/);
 const {server,listen}=createLocalHumanTable({path,gmToken:gm,seats:[{actor:'pc',token:first},{actor:'clockwork-demo',token:second}],e});
