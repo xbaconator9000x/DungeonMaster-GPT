@@ -28,7 +28,15 @@ async function exported(selector){
  const pp=page.waitForEvent('download');await page.locator(selector).click();const d=await pp;return [d,await readFile(await d.path())];
 }
 try{
- await page.goto(url);await page.locator('[data-terrain=water]').click();
+ await page.goto(url);
+ const beforeGuide=await saveState();
+ await page.locator('#quickGuide > summary').focus();await page.keyboard.press('Enter');
+ await page.getByText('Draw a river or path',{exact:true}).click();
+ assert.equal(await page.getByText('Pick Terrain → Water',{exact:false}).isVisible(),true);
+ assert.deepEqual(await saveState(),beforeGuide);
+ if(process.env.QA_ARTIFACTS){await mkdir(process.env.QA_ARTIFACTS,{recursive:true});await page.locator('#quickGuide').screenshot({path:join(process.env.QA_ARTIFACTS,'waymark-quick-guide.png')});}
+ await page.locator('#quickGuide > summary').click();
+ await page.locator('[data-terrain=water]').click();
  await drag(await locate(1.5,1.5),await locate(7.5,1.5));
  assert.deepEqual((await saveState()).tiles.slice(25,32),Array(7).fill('water'));
  await pick('path');await drag(await locate(2.5,2.5),await locate(9.5,5.5));assert.ok((await saveState()).paths[0].points.length>=8);
@@ -252,6 +260,10 @@ try{
  phone.on('pageerror',e=>errors.push(e.message));phone.on('dialog',d=>d.accept());
  await phone.addInitScript(()=>{if(!localStorage.getItem('waymark-map-v1-map-style'))localStorage.setItem('waymark-map-v1-water-style','ink');});
  await phone.goto(url);
+ const mobileGuide=phone.locator('#quickGuide > summary');
+ await mobileGuide.tap();await phone.getByText('Make and paint a prop',{exact:true}).tap();
+ assert.equal(await phone.getByText('Open Assets → Make a prop',{exact:false}).isVisible(),true);
+ await mobileGuide.tap();
  assert.equal(await phone.locator('#mapStyle').inputValue(),'ink');
  await phone.locator('#mapStyle').selectOption('classic');
  await phone.reload();assert.equal(await phone.locator('#mapStyle').inputValue(),'classic');

@@ -13,13 +13,13 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 ./map-maker-android/build.sh --unsigned
 ```
 
-The resulting `Waymark-Map-Maker-v0.3.0-unsigned.apk` is for packaging QA and **cannot be installed**. Version 0.3.0 retains the preview package `com.dungeonmastergpt.mapmaker` and increments Android version code to 3. An installable upgrade requires the original Waymark preview signing key; the build will reject a different signer instead of silently issuing an incompatible update.
+The resulting `Waymark-Map-Maker-v0.4.0-unsigned.apk` is for packaging QA and **cannot be installed**. Version 0.4.0 retains the original package `com.dungeonmastergpt.mapmaker` and increments Android version code to 4. An installable upgrade requires the original Waymark preview signing key; the build will reject a different signer instead of silently issuing an incompatible update.
 
 For a signed build, point `APK_SIGN_KEYSTORE` at the original preview key, set `APK_SIGN_ALIAS` if not `mapmaker-preview`, and supply `APK_SIGN_STORE_PASS` and, if different, `APK_SIGN_KEY_PASS` securely. Do not commit signing material. Run:
 
 ```sh
 ./map-maker-android/build.sh
-adb install -r map-maker-android/build/Waymark-Map-Maker-v0.3.0.apk
+adb install -r map-maker-android/build/Waymark-Map-Maker-v0.4.0.apk
 ```
 
 ### Side-by-side preview

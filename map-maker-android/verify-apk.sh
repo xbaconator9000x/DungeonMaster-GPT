@@ -30,7 +30,7 @@ else
 fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 badging="$("$tools/aapt" dump badging "$apk")"
-grep -F "package: name='$expected_package' versionCode='3' versionName='0.3.0'" <<< "$badging"
+grep -F "package: name='$expected_package' versionCode='4' versionName='0.4.0'" <<< "$badging"
 if "$preview"; then grep -Fx "application-label:'Waymark Preview'" <<< "$badging"; fi
 grep -F "launchable-activity: name='com.dungeonmastergpt.mapmaker.MainActivity'" <<< "$badging"
 if grep -q 'uses-permission' <<< "$badging"; then echo 'Unexpected permissions in Waymark APK' >&2; exit 1; fi

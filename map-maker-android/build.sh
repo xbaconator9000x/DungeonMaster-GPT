@@ -11,7 +11,7 @@ web_root="${1:-$here/../map-maker}"
 suffix=""
 if "$unsigned"; then suffix="-unsigned"; fi
 if "$preview"; then suffix="-preview"; fi
-apk_output="${2:-$here/build/Waymark-Map-Maker-v0.3.0${suffix}.apk}"
+apk_output="${2:-$here/build/Waymark-Map-Maker-v0.4.0${suffix}.apk}"
 if "$unsigned" && [[ "$apk_output" != *-unsigned.apk ]]; then
   echo 'An unsigned build must end in -unsigned.apk.' >&2; exit 2
 fi

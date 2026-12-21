@@ -2,6 +2,38 @@
 
 Standalone, two-dimensional map editor in DungeonMaster-GPT. No account, API, campaign state or third-party art. Serve this directory over HTTP locally for development or HTTPS for deployment. Open `index.html` directly to use the editor without a server; service-worker caching needs HTTP(S).
 
+**Start here:** [Open Waymark](https://dungeonmaster-map-maker.xbaconator9000x.chatgpt.site), then expand **How to use Waymark** for the in-editor guide. On GitHub, pick a lesson below.
+
+- [Draw and build](#draw-and-build)
+- [Make and paint a prop](#make-your-own-props)
+- [Export for D&D Beyond](#dd-beyond-maps)
+- [Keyboard controls](#keyboard)
+- [Android build and install](../map-maker-android/README.md)
+
+<details>
+<summary>Try the sample map in four steps</summary>
+
+1. Select **Load sample** to open The Willow Ford. Export an editable JSON backup first if you already have a map you want to keep.
+2. Turn on **Snap**, choose **Path**, then draw a short path onto the end of an existing path. Turn on **Smooth edges** to compare the shapes.
+3. Switch **Map style** between **Classic** and **Ink & wash**. This changes the look without changing which squares are painted.
+4. Choose **Assets → Make a prop**, paint a mark, then select **Save to this map** and tap a square to place it.
+
+</details>
+
+## Screenshots
+
+![Waymark editor with the Willow Ford sample map, terrain controls and grid](guide-images/waymark-desktop.webp)
+
+<details>
+<summary>See the quick guide and prop painter</summary>
+
+![In-editor quick guide, with the river and path lesson expanded](guide-images/waymark-quick-guide.webp)
+![The prop painter showing a brass altar with a painted red mark](guide-images/asset-maker-desktop.webp)
+
+</details>
+
+## Draw and build
+
 - **Terrain:** ten textured surfaces; drag a one-, three- or five-square brush.
 - **Path:** drag a dirt trail, cobblestone path or boardwalk. Choose a width. Turn **Snap** on to draw connected, square-cornered path tiles instead of freehand paths.
 - **Room:** drag between opposite corners. Use a square drag for a circular room, or set Rectangle; choose timber, stone or earth floors, and fully enclosed walls. Place a Door from Assets near a wall to make a doorway. Removing the door restores the wall. Older files keep any saved entrance.
