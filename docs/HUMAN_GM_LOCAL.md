@@ -8,7 +8,13 @@ This is a separate experimental operator interface, not the ChatGPT DM mode. It 
 
 1. Create each character in its own private guided SRD save using `node chat-cli.mjs new-campaign PRIVATE_SAVE` and the review and approval flow in [CHAT_PLAY.md](CHAT_PLAY.md). Stop immediately after finalising each character. Do not use an existing adventure save to transfer progress.
 2. On the GM’s computer, run `node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE`. This creates a new fictional Waypost table, never overwrites your files, and rebuilds the selected characters through the same reviewed creator; no source notes, adventure events or old inventory gains are transferred.
-3. Configure the credential file as below, assigning the first character to `pc` and the second to `pc-two`. Use the same private save and credential file to restart the table. The save retains both actors and turn state; it contains no credentials. The trusted operator controls which credential is assigned to each actor.
+3. Generate a private credentials file for that table:
+
+   ```sh
+   node human-gm/local-cli.mjs --generate-seats NEW_PRIVATE_TABLE NEW_PRIVATE_CREDENTIALS_FILE
+   ```
+
+   Choose a fresh filename in a private folder outside the checkout. The command assigns the first character to `pc` and the second to `pc-two`, writes three different random credentials (file mode `0600` on Unix-like systems), and prints none of them. It will not replace an existing file, change the save or start a server. It only accepts a private table prepared from two reviewed PCs; the older companion demo uses manual setup below. Use the same save and credentials files to restart the table.
 
 ### Check the setup before making a save
 
@@ -32,7 +38,7 @@ Start the encounter with both PCs and the Scrap Sentinel. Leave **Reveal Scrap S
 ## Start the local server
 
 1. Use the new private two-character table above, or a private copy of fictional `campaign/companion-demo.json` for the original PC and companion demo (`pc` and `clockwork-demo`). Do not use the same file concurrently with the chat DM.
-2. Create a private credentials file readable only by the operator. Required keys are `gmToken` and `seats`; seats must have distinct `actor` and `token` values. Generate each token independently with Node’s `randomBytes(32).toString('hex')`. Never put these credentials in URLs, logs, public examples, GitHub or player-facing narration.
+2. Use the generated private credentials file for a reviewed two-PC table. For the older companion demo or an explicitly configured table, create a private credentials file readable only by the operator. Required keys are `gmToken` and `seats`; seats must have distinct `actor` and `token` values. Generate each token independently with Node’s `randomBytes(32).toString('hex')`. Never put these credentials in URLs, logs, public examples, GitHub or player-facing narration.
 3. When reopening a table, optionally run `node human-gm/local-cli.mjs --check PRIVATE_SAVE PRIVATE_CREDENTIALS_FILE` first. This checks that the existing save loads and both configured seats match it, using the same checks as startup. It prints no credentials or campaign details, changes neither file and starts no listener. It does not check port availability or future write access. Then run `node human-gm/local-cli.mjs PRIVATE_SAVE PRIVATE_CREDENTIALS_FILE`. It listens only on `127.0.0.1:8788` by default. Do not expose/tunnel that port. Open that exact address in Chromium or another browser. Use separate local browser profiles for GM and seats where appropriate. Give each player only their credential. Type or paste the credential into the form, never into the address bar. Credentials stay in page memory; leaving or reloading requires entering them again.
    If the check names a seat number, it means that entry's position in the private `seats` array, starting at 1. For a seat mismatch, confirm that the save and credentials belong to the same table, then check that each entry uses an eligible actor's ID from that save, not its display name. Correct the private credentials or select the right save and run `--check` again. Do not edit the campaign save just to make the check pass. Neither the check nor its errors print IDs or token values.
 

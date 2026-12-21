@@ -92,7 +92,7 @@ async function body(req){
 }
 const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
 
-function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}){
+function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}, reviewedOnly=false){
  if(!Array.isArray(seats)||seats.length!==2)
   denied(400,'The private credentials file needs exactly two entries in seats, one for each player.');
  const invalidId=seats.findIndex(x=>!x||typeof x.actor!=='string'||!actorId.test(x.actor));
@@ -120,11 +120,13 @@ function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeat
  let saved;
  try{saved=load();}
  catch{denied(422,'The private save is missing, unreadable or invalid. Check the save argument or retry with a known-good copy.');}
+ if(reviewedOnly&&saved.localPlayerSeats!=='two-reviewed-pcs-v1')
+  denied(409,'Create a private table from two independently reviewed characters before generating seat credentials.');
  validateSeats(saved,true);
  return {path,e,gmToken,opted,load,validateSeats};
 }
 
-export function checkLocalHumanTable(options){validateTable(options);}
+export function checkLocalHumanTable(options,{reviewedOnly=false}={}){validateTable(options,reviewedOnly);}
 
 /** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
 export function createLocalHumanTable(options){

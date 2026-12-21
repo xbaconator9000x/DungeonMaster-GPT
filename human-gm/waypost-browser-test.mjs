@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright';
 import { engine } from '../engine.mjs';
 import { createLocalHumanTable } from './local-table.mjs';
@@ -27,11 +26,8 @@ let form=new URL('./examples/glasshouse.json',import.meta.url),labels,opponent,d
 
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
 const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
-const key=()=>randomBytes(32).toString('hex');
-const gmToken=key(),one=key(),two=key(),seats=[{actor:'pc',token:one},{actor:'pc-two',token:two}];
 const credentialsPath=join(dir,'seats.json');
-const credentials=JSON.stringify({gmToken,seats});
-writeFileSync(credentialsPath,credentials,{mode:0o600});
+let gmToken,one,two,seats,credentials;
 const received=[],errors=[];
 let browser,table,url;
 async function restart(){
@@ -371,6 +367,12 @@ try{
   assert.match(run(...args),/Created The Orchard Lantern/);
  }
  const state=authored?read():prepareParty(path,first,second,scenario,custom?form:undefined);
+ const seatSetup=execFileSync(process.execPath,[fileURLToPath(new URL('./local-cli.mjs',import.meta.url)),'--generate-seats',path,credentialsPath],{encoding:'utf8',timeout:5000});
+ assert.match(seatSetup,/No table started/);
+ credentials=readFileSync(credentialsPath,'utf8');
+ ({gmToken,seats}=JSON.parse(credentials));
+ [one,two]=seats.map(seat=>seat.token);
+ for(const token of [gmToken,one,two])assert(!seatSetup.includes(token));
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
  assert.deepEqual(state.map.difficult,expectedRough);
  assert.deepEqual(state.maps.waypost.difficult,state.map.difficult);
