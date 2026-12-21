@@ -4,6 +4,43 @@ This is a separate experimental operator interface, not the ChatGPT DM mode. It 
 
 **Engine scope:** the private Waypost can seat two independently created SRD level-one PCs. The older demo can still seat a PC and an assigned companion. The ChatGPT DM entry point still requires one PC. This is not remote multiplayer, browser accounts, public hosting, invitation delivery, or a finished tabletop client. GM/operator access is local and trusted; keep the save and role credentials outside source control.
 
+## Quick start: run and reopen your own encounter
+
+This is for one GM and two players using separate browser profiles on the **same computer**. Run the commands from the repository root with Node.js 20 or later.
+
+1. Run `node human-gm/author-encounter.mjs`. Open the printed local address, fill in the encounter, choose **Download encounter JSON**, then stop the editor with Ctrl+C.
+2. Create and review two separate characters using the [guided creator](CHAT_PLAY.md). Finalise each character and stop before taking any adventure turns. Use a private folder outside the checkout for the encounter, character saves, table save and credentials.
+3. Set the five paths below to your actual files. Use new filenames for the table and seat files. The first command checks your inputs without writing a save; only continue if each command succeeds.
+
+   ```sh
+   (
+   set -eu
+   ENCOUNTER="/path/to/private/encounter.json"
+   FIRST="/path/to/private/first-character.json"
+   SECOND="/path/to/private/second-character.json"
+   TABLE="/path/to/private/table.json"
+   SEATS="/path/to/private/seats.json"
+
+   node human-gm/prepare-party.mjs --check "$TABLE" "$FIRST" "$SECOND" --encounter "$ENCOUNTER"
+   node human-gm/prepare-party.mjs "$TABLE" "$FIRST" "$SECOND" --encounter "$ENCOUNTER"
+   node human-gm/local-cli.mjs --generate-seats "$TABLE" "$SEATS"
+   node human-gm/local-cli.mjs "$TABLE" "$SEATS"
+   )
+   ```
+
+4. Open [the local table](http://127.0.0.1:8788) in three separate browser profiles. The GM enters `gmToken` from the private seat file. Give each player only the token for their own seat: `pc` is the first character, `pc-two` is the second. Enter tokens in the join form, not the address bar.
+
+**Stop and return later.** Wait for the current action to save, note the location and revision shown at the table, then press Ctrl+C in the server terminal. Keep both the table save and its seat file. To reopen, substitute the **same** paths and run:
+
+```sh
+TABLE="/path/to/private/table.json"
+SEATS="/path/to/private/seats.json"
+node human-gm/local-cli.mjs --check "$TABLE" "$SEATS" &&
+  node human-gm/local-cli.mjs "$TABLE" "$SEATS"
+```
+
+Rejoin with the same three tokens and check the location and revision match. Don't run preparation or seat generation again, even if a browser asks you to re-enter a token. Don't tunnel the local address or share the seat file. See [Start the local server](#start-the-local-server) for seat mismatch troubleshooting.
+
 ## Play with two independently created PCs
 
 1. Create each character in its own private guided SRD save using `node chat-cli.mjs new-campaign PRIVATE_SAVE` and the review and approval flow in [CHAT_PLAY.md](CHAT_PLAY.md). Stop immediately after finalising each character. Do not use an existing adventure save to transfer progress.
