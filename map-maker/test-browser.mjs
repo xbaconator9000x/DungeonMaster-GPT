@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAY
 const root=dirname(fileURLToPath(import.meta.url));const types={html:'text/html',js:'text/javascript',css:'text/css'};
 const server=createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.split('/').at(-1)||'index.html';
- if(!['index.html','style.css','editor.js','art.js','sw.js','prop-maker.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js'].includes(name)){res.writeHead(404).end();return;}
+ if(!['index.html','style.css','editor.js','art.js','sw.js','prop-maker.js','asset-catalog.js','asset-suites.js','packs-homes.js','packs-town.js','packs-wild.js','packs-dungeon.js','packs-misc.js','packs-tech.js'].includes(name)){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',types[name.split('.').at(-1)]);res.end(await readFile(join(root,name)));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -119,8 +119,13 @@ try{
  if(process.env.QA_ARTIFACTS){const out=process.env.QA_ARTIFACTS;await mkdir(out,{recursive:true});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:join(out,'waymark-desktop.png')});const [sample]=await exported('#png');await sample.saveAs(join(out,'willow-ford.png'));}
  await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Could not open map'));
  await page.locator('#file').setInputFiles({name:'valid.json',mimeType:'application/json',buffer:saved});await page.waitForFunction(()=>JSON.parse(localStorage.getItem('waymark-map-v1')).width===30);
- await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller,undefined,{timeout:10000});
  await context.setOffline(true);await page.reload();await page.locator('#map').waitFor({state:'visible'});assert.equal((await saveState()).width,30);
+ // The branch's tech pack script is part of the offline app, not just an online test fixture.
+ assert.equal(await page.evaluate(async()=>{
+  const response=await fetch('packs-tech.js');
+  return response.ok&&(await response.text()).includes("register('artificer'");
+ }),true,'tech pack script must be available after an offline reload');
  await context.setOffline(false);
  await pick('asset');await page.locator('#maker summary').click();
  await page.locator('#makerName').fill('Brass altar');await page.locator('#makerShape').selectOption('octagon');
