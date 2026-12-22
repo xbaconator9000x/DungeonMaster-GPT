@@ -16,13 +16,13 @@ export function waypostDemo(engine) {
  ]}).state;
 }
 export function waypostCanReport(s) {
- return s.campaign?.id==='waypost-mini'&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
+ return s.campaign?.id==='waypost-mini'&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&(s.actors.sentinel?.hp===0||s.world.waypostPeaceful?.lanternOwner==='pc'&&s.actors.pc.inventory.some(i=>i.id==='waypost-lantern'&&i.qty===1))&&s.quests.lantern?.status==='active';
 }
 
 // An authored, optional helper. Not built from any character class, summon or feat.
 export function waypostPorter(s) {
  if(!s.chatCharacterFinished||s.campaign?.id!=='waypost-mini'||s.activeMap!=='waypost'||s.combat||
-  s.actors.pc?.hp<=0||s.actors.sentinel?.hp<=0||Object.hasOwn(s.actors,'mica-porter'))return null;
+  s.actors.pc?.hp<=0||s.actors.sentinel?.hp<=0||s.world.waypostPeaceful||Object.hasOwn(s.actors,'mica-porter'))return null;
  const m=s.maps?.waypost,at=p=>p.x===4&&p.y===5;
  if(!m||m.walls.some(at)||(m.obstacles??[]).some(o=>o.blocksMove&&at(o))||Object.values(s.actors).some(a=>a.mapId==='waypost'&&a.hp>0&&at(a.pos)))return null;
  return {id:'mica-porter',name:'Mica',kind:'custom',actionPolicy:'no-attack',pos:{x:4,y:5},hp:7,hitDice:1,
@@ -38,7 +38,7 @@ export function authoredRoutes(s) {
   const dest=s.maps[link.to];
   if(link.hidden||!dest||dest.scaleFeet!==5||!Array.isArray(link.arrival)||link.arrival.length<party.length||
     !Number.isInteger(link.minutes)||link.minutes<0||link.minutes>10080||
-    (link.requiresDefeat!==undefined&&s.actors[link.requiresDefeat]?.hp!==0))return [];
+    (link.requiresDefeat!==undefined&&s.actors[link.requiresDefeat]?.hp!==0&&!(link.requiresDefeat==='sentinel'&&s.campaign?.id==='waypost-mini'&&s.world.waypostPeaceful?.lanternOwner==='pc'&&s.actors.pc.inventory.some(i=>i.id==='waypost-lantern'&&i.qty===1))))return [];
   const points=link.arrival.slice(0,party.length);
   if(new Set(points.map(p=>p&&p.x+','+p.y)).size!==party.length||!points.every(p=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&p.x>=0&&p.y>=0&&p.x<dest.width&&p.y<dest.height&&
     !dest.walls.some(o=>o.x===p.x&&o.y===p.y)&&!(dest.obstacles??[]).some(o=>o.blocksMove&&o.x===p.x&&o.y===p.y)&&

@@ -7,7 +7,7 @@ try {
  if(operation==='recap'){console.log(formatChatHud(gateway.resume()));}else if(operation==='sheet'){const v=gateway.resume();console.log((v.creation?.sheet?'Review draft, not finalized.\n':'')+formatCharacterSheet(v.sheet??v.creation?.sheet));}else{
  const input=payload===undefined?{}:JSON.parse(payload);
  const result=(operation==='new-campaign'||operation==='new-srd-campaign')?gateway.newSRDCampaign():operation==='new-starter-campaign'?gateway.newCampaign():operation==='new-demo'?gateway.newDemo():operation==='new-companion-demo'?gateway.newCompanionDemo():operation==='resume'?gateway.resume(input.expect):operation==='handoff'?gateway.handoff():
-  operation==='preview'?gateway.preview(input.revision,input.intent):gateway.commit(input.requestId,input.authorization);
+  operation==='preview'?gateway.preview(input.revision,input.intent):gateway.commit(input.requestId,input.authorization,input.playerDice);
  console.log(JSON.stringify(result));
  }
 } catch (error) {

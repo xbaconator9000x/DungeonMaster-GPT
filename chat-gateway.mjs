@@ -2,7 +2,7 @@ import { srdStep, srdCreationProjection } from './srd-character.mjs';
 import { nextCharacterStep, creationProjection, finalSheet } from './chat-character.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { engine } from './engine.mjs';
+import { engine, SKILL_ABILITIES } from './engine.mjs';
 import { readSave, withSaveLock, writeSave } from './save-store.mjs';
 import { authoredRoutes, waypostCanReport, waypostDemo, waypostPorter } from './web/waypost-demo.mjs';
 
@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','drink-potion','shop-price-adjustment','skill-check','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -46,7 +46,7 @@ export function chatGateway(path,e=engine()) {
     ...(waiting&&!c.pending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
     targets:(m.tokens??[]).filter(t=>t.control==='enemy'&&involved.has(t.id)&&s.actors[t.id].hp>0).map(t=>({id:t.id,name:t.name,position:{x:t.pos.x,y:t.pos.y}}))
    }:null,
-   encounters:!c&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&s.actors.sentinel?.hp>0?[{id:'sentinel',name:'Scrap Sentinel'}]:[],
+   encounters:!c&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&s.actors.sentinel?.hp>0&&!s.world.waypostPeaceful?[{id:'sentinel',name:'Scrap Sentinel'}]:[],
    destinations:authoredRoutes(s).map(({id,label})=>({id,label})),
    canReport:waypostCanReport(s),
    waypostCompleted:s.campaign?.id==='waypost-mini'&&s.quests.lantern?.status==='completed',
@@ -92,9 +92,33 @@ export function chatGateway(path,e=engine()) {
    case 'attack':
     available();requireThat(a.pet?.actionPolicy!=='no-attack','This companion does not attack.');requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
     return cmd('attack',{actor:a.id,target:input.target,playerApproved:true});
+   case 'peaceful-waypost-handover': {
+    available();requireThat(!c&&a.control==='player'&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&!s.world.waypostPeaceful,'No peaceful handover is available.');
+    return cmd('waypostPeacefulHandover',{actor:a.id,checkRevision:input.checkRevision,terms:input.terms,dmApproved:true,playerApproved:true});
+   }
+   case 'minor-illusion': {
+    available();requireThat(!c&&a.control==='player'&&a.characterPlan?.casting?.cantrips?.includes('minor-illusion')&&view(s).encounters.some(t=>t.id===input.target)&&words(input.description,160),'Choose a visible object position for the known Minor Illusion cantrip.');
+    return cmd('minorIllusion',{actor:a.id,target:input.target,description:input.description,sizeFeet:input.sizeFeet,playerApproved:true});
+   }
+   case 'skill-check': {
+    available();requireThat(!c&&a.control==='player'&&Object.hasOwn(SKILL_ABILITIES,input.skill)&&Number.isInteger(input.dc)&&words(input.reason,200),'Only reviewed exploration skill checks are allowed.');
+    return cmd('guidedSkillCheck',{actor:a.id,skill:input.skill,dc:input.dc,reason:input.reason,guidance:input.guidance===true,playerApproved:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
+   }
+   case 'shop-price-adjustment': {
+    available();requireThat(!c&&a.control==='player','Only approved pre-campaign shopping corrections are allowed.');
+    return cmd('shopPriceAdjustment',{actor:a.id,item:input.item,priceCopper:input.priceCopper,merchant:input.merchant,reason:input.reason,dmApproved:true,playerApproved:true});
+   }
+   case 'drink-potion': {
+    available();requireThat(a.control==='player'&&a.hp>0&&a.inventory.some(i=>['healing-potion','potion-of-healing'].includes(i.id)&&i.qty>0),'No Potion of Healing is available.');
+    return cmd('potion',{actor:a.id,playerApproved:true});
+   }
+   case 'armor-of-shadows': {
+    available();requireThat(a.control==='player'&&a.class==='warlock'&&a.characterPlan?.choices?.class?.invocation==='armor-of-shadows'&&!a.equipment?.armor&&!a.equipment?.shield,'Armour of Shadows requires an unarmoured Warlock with the invocation.');
+    return cmd('armorOfShadows',{actor:a.id,playerApproved:true});
+   }
    case 'cast': {
     available();requireThat(c&&a.spells.includes(input.spell),'This spell is not prepared and automated for this actor.');
-    const hostile=['magic-missile','fire-bolt'].includes(input.spell);
+    const hostile=['magic-missile','fire-bolt','eldritch-blast'].includes(input.spell);
     const targets=input.targets??[input.target];
     const publicTargets=hostile?view(s).combat.targets:view(s).party;
     requireThat(Array.isArray(targets)&&targets.length>0&&targets.length<=11&&targets.every(id=>publicTargets.some(t=>t.id===id)),'Choose supported visible spell targets.');
@@ -121,7 +145,7 @@ export function chatGateway(path,e=engine()) {
    }
    case 'report':
     requireThat(waypostCanReport(s),'There is no Waypost objective ready to report.');
-    return cmd('quest',{quest:'lantern',status:'completed',progress:1});
+    return s.world.waypostPeaceful?cmd('reportPeacefulWaypost',{actor:a.id,playerApproved:true}):cmd('quest',{quest:'lantern',status:'completed',progress:1});
    case 'checkpoint':
     requireThat(!c&&words(input.summary,1000)&&words(input.nextStep,500),'Finish combat and supply a public recap and next step.');
     return cmd('sessionCheckpoint',{summary:input.summary,nextStep:input.nextStep,playerApproved:true});
@@ -168,7 +192,7 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
@@ -179,11 +203,12 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
-    ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{})};
+    ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{}),
+    ...(cmd.type==='guidedSkillCheck'&&cmd.rollMode==='player'?{rollRequest:{requestId,skill:cmd.skill,d20Count:s.actors[cmd.actor].conditions.includes('poisoned')?2:1,mode:s.actors[cmd.actor].conditions.includes('poisoned')?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:s.actors[cmd.actor].ability[SKILL_ABILITIES[cmd.skill]]+(s.actors[cmd.actor].skills?.includes(cmd.skill)?s.actors[cmd.actor].proficiency:0)}}:{})};
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval});
    return preview;
   }),
-  commit:(requestId,authorization)=>withSaveLock(path,()=>{
+  commit:(requestId,authorization,playerDice)=>withSaveLock(path,()=>{
    const s=load();
    requireThat(typeof requestId==='string'&&/^[0-9a-f-]{36}$/.test(requestId)&&!s.events.some(x=>x.id==='chat-'+requestId),'This turn has already been applied or the receipt is invalid.');
    requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
@@ -192,7 +217,9 @@ export function chatGateway(path,e=engine()) {
    signature(s,staged.revision);
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const applied=e.resolve(s,staged.cmd);
+   const playerRoll=staged.cmd.type==='guidedSkillCheck'&&staged.cmd.rollMode==='player';
+   requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
+   const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
    const next=settle(applied.state);
    writeSave(path,next);
    const verified=load();
@@ -201,6 +228,7 @@ export function chatGateway(path,e=engine()) {
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{})}):
+    staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level})}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
     staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};

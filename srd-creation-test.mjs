@@ -49,7 +49,7 @@ for(const cls of names){
   assert(pc.characterPlan.manual.includes('rage effect'));
  }
  assert.equal(pc.initiativeModifier,4);assert.deepEqual(pc.resistances,['poison']);
- if(cls==='warlock'){assert.deepEqual(pc.slots,{});assert.equal(pc.characterPlan.pactSlots,1);assert.deepEqual(pc.spells,[]);}
+ if(cls==='warlock'){assert.deepEqual(pc.slots,{});assert.equal(pc.characterPlan.pactSlots,1);assert.deepEqual(pc.spells,['eldritch-blast']);}
  if(c.casting&&cls!=='warlock')assert.equal(pc.slots[1],c.casting.slots[1]);
  const result=e.resolve(state,{id:'finalize-srd-'+cls,type:'finalizeSRDCharacter',expectedRevision:state.revision,playerApproved:true});
  assert.equal(result.state.actors.pc.id,'pc');assert.equal(result.state.actors.pc.class,cls);

@@ -192,7 +192,7 @@ try {
  active=join(dir,'full-guided-wizard.json');
  let mage=run('new-campaign');
  assert.equal(mage.creation.options.classes.length,12);
- assert.equal(mage.creation.options.species.length,9);
+ assert.deepEqual(mage.creation.options.species,['dragonborn','dwarf','elf','gnome','goliath','halfling','human','orc','tiefling','aasimar']);
  mage=choose(mage,'identity',{name:'Iona',class:'wizard',species:'elf',background:'sage'});
  assert.equal(mage.creation.options.boostAbilities.includes('int'),true);
  mage=choose(mage,'scores',{method:'standard',scores:{str:8,dex:14,con:13,int:15,wis:12,cha:10},boosts:{int:2,con:1}});

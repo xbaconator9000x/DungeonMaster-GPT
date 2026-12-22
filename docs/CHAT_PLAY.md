@@ -2,7 +2,7 @@
 
 **New player?** Open [the quickstart for paste-ready start and resume cards](CHAT_QUICKSTART.md). This page is the command and trust reference for the DM/operator.
 
-The player speaks normally. ChatGPT is the DM: it portrays the world, interprets intent and narrates results. The engine, not the model’s memory, determines supported consequences and keeps the private campaign file. There is no web server, webpage or JSON for the **player** to use.
+The player speaks normally. ChatGPT is the DM: it portrays the world, interprets intent and narrates results. The engine, not the model’s memory, determines supported consequences and keeps the private campaign file. The player needs no server, board or JSON editor. An optional offline [dice tray](DICE_TRAY.md) can stay open alongside the chat.
 
 ## What the DM environment needs
 
@@ -31,6 +31,84 @@ For a first campaign, the DM operator runs `node chat-cli.mjs new-campaign PRIVA
 The DM stages ordinary choices as `character-choice` with a `step` of `identity`, `scores`, `training`, `gear`, or `spells` and the player’s selections under `value`. Training `features` groups `class`, `species`, `background`, and `feats`; the latter supports one object by feat ID or an array aligned to the background and Human feat, in that order. Gear uses `classPackage`, `backgroundPackage` (`cash` or a listed package ID), optional `packageChoices`, `purchases` entries with `id` and `qty`, and optional `armor`, `shield`, `weapon`. A casting choice uses `cantrips`, `prepared`, and `spellbook` if the class requires it. The user does not write those objects or run commands.
 
 After finalization, the Waypost player may invite **Mica**, an original non-attacking courier, not a class feature or a Steel Defender. The player can decline and play solo. Preview `adopt-waypost-porter` and obtain explicit approval before adding it. Supported shared turns are player-directed: switch via `focus-companion`, choose movement or Dodge, or end the actor’s phase; the DM does not choose these. A reviewed cosmetic upgrade can be added through the companion-ruling path below.
+
+## Optional experimental creation and exploration rules
+
+The base SRD creator remains supported. Aasimar and Custom Origin are separate
+experimental extensions (not represented as part of the CC-BY SRD catalogue).
+For Custom Origin, ask the player to choose three eligible abilities
+(`eligibleAbilities`) and one of the reviewed SRD origin feats (`originFeat`)
+at identity; training chooses two distinct background skills, a tool and any
+required feat selections. No feat, spell list, skills or appearance are
+preselected on the player's behalf. Optional `originName` and `appearance`
+are private, player-supplied fields. Aasimar vision, Light, Healing Hands and
+later-level transformation are not automatically adjudicated; the sheet
+records manual effects and the supported resistances.
+
+The `rolled-custom` method is an explicit optional house rule for Custom
+Origin, not a claim about standard SRD generation. Record six original/final
+4d6 rolls, permit only original ones to be rerolled once, drop the lowest
+die, assign each result once, optionally redistribute up to two existing
+points, and apply the chosen background boosts. Ability scores cannot exceed
+20. Ask before using this method instead of standard array or point buy.
+
+A negotiated starting cart is limited to reviewed priced items with a
+specific approved price and discount floor (75% of catalogue subtotal).
+Unquoted additions cost their full price. `shop-price-adjustment` is an
+explicitly approved, single correction immediately after starting purchases:
+the engine rejects arbitrary refunds, repeated corrections and post-start
+price edits. This is not a full merchant AI or general inventory editor.
+
+### Player dice and Guidance
+
+When the player wants to roll, stage a single exploration skill-check with
+`rollByPlayer:true`, the DM-set skill and DC, and optional `guidance:true`.
+Only explain the returned requested dice and authoritative modifier to the
+player, not the DC, pending receipt or hidden state. If Guidance is not known,
+or the actor cannot perform the check, the engine refuses the commit. Guidance
+duration, casting circumstances and concentration remain DM adjudications.
+The offline [dice tray](DICE_TRAY.md) offers normal/disadvantage, optional
+Guidance and general dice; a player may instead report physical dice.
+
+For example, this operator payload is a fictional exploration check:
+
+```json
+{"revision":1,"intent":{"kind":"skill-check","skill":"investigation","dc":14,"reason":"Search an original fixture","guidance":true,"rollByPlayer":true}}
+```
+
+After the player supplies exactly the requested raw dice, use the existing
+pending request ID and `playerDice`, not a new preview or reroll:
+
+```json
+{"requestId":"RECEIPT_FROM_PREVIEW","authorization":"player-intent","playerDice":{"d20":[12],"guidance":2}}
+```
+
+The gateway detects missing, unexpected, out-of-range, duplicate and stale
+receipts; it computes totals independently of any client-provided total.
+Player rolls are trusted table input, not cryptographic proof of randomness.
+Only exploration skill checks accept player-supplied dice at this point.
+Attack, initiative, damage and saving-throw intake is still manual/general
+dice-tray support.
+
+### Other supported actions
+
+* One-beam Eldritch Blast below level 5 (tested at level 1), only when known
+  and automated; no Pact Magic slot consumption or multi-beam feature suite.
+* Armor of Shadows on an eligible unarmoured Warlock, at will, with the
+  engine's eight-hour expiry and no slot spending; shield/other armour and
+  broader invocation effects are not automated here.
+* `drink-potion` consumes one supported Potion of Healing and heals the
+  bounded engine amount; combat use consumes the bonus action.
+* `minor-illusion` is a bounded static visual image outside combat within
+  range of a visible position; one-minute expiry. It does not impose
+  automatic distraction, move NPCs or alter their health or attitudes.
+  Further outcomes require DM adjudication.
+* A **peaceful** path through the original Waypost quest can follow the
+  immediately preceding successful persuasion check. The DM and player
+  agree on terms; `peaceful-waypost-handover` records that exact revision
+  and grants the original quest lantern while the guardian remains alive.
+  Travel to the warden and reporting are separate player actions. This is a
+  reviewed authored route, not a universal NPC negotiation system.
 
 ## Trackers, recap and optional artwork
 
@@ -77,4 +155,4 @@ Start the fictional owned-companion fixture with `node chat-cli.mjs new-companio
 
 This is a small operator interface, not a natural-language parser or a complete D&D implementation. The engine still validates actions on commit and may decline them. Other attacks, abilities, character building, private companion knowledge, general encounter setup and unsupported rulings are not automatically exposed. There is no hidden online service, chat bot deployment, or persistent context bridge to other people or devices.
 
-Run `node chat-gateway-test.mjs` for a fictional transcript executed through the actual CLI in separate processes. It uses deterministic test rolls solely for reproducibility. It verifies the encounter, ruling approval, private projection, and a fresh-session resume; it does not simulate the reliability of model intent interpretation.
+Run `npm test` (including `chat-player-recovery-test.mjs` and the dice-tray logic regression), plus `npm run test:dice-browser` where Playwright is installed. `chat-gateway-test.mjs` is a fictional transcript executed through the actual CLI in separate processes. It uses deterministic test rolls solely for reproducibility. It verifies the encounter, ruling approval, private projection, and a fresh-session resume; it does not simulate the reliability of model intent interpretation.

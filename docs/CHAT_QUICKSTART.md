@@ -12,7 +12,7 @@ You play your character by typing ordinary messages. DungeonMaster GPT uses the 
 >
 > I will type naturally. Use the tool to preview and save only my actual actions, ask when an intent is unclear, and check the saved result before narrating. Ask for explicit approval before applying a new ruling or editing a sheet. Show me the player-facing recap in chat when useful. Don't show the raw save, authorisation receipts, private notes or hidden encounters.
 
-Expect the first game question to be about class, species, background and name. For example: “I’d like to make a dwarf Barbarian. What backgrounds are available?” You can ask for the sheet or recap in ordinary words at any time. Some choices are legal to put on the sheet but still require a DM ruling to use.
+Expect the first game question to be about class, species, background and name. For example: “I’d like to make a dwarf Barbarian. What backgrounds are available?” You can ask for the sheet or recap in ordinary words at any time. Some choices are legal to put on the sheet but still require a DM ruling to use. The optional [reusable dice tray](DICE_TRAY.md) can be opened once alongside your campaign; only exploration skill-check receipts are currently wired to player-supplied dice. The DM can explain the [experimental origin and house-rule options](CHAT_PLAY.md#optional-experimental-creation-and-exploration-rules) without inventing effects.
 
 ## Resume: paste this into a new trusted DM chat
 

@@ -1,6 +1,9 @@
 // Full guided level-one creation path. Data tables are facts, not automatic class-effect code.
 import { classes } from './data/creation/classes.mjs';
-import { species, backgrounds, feats, musicalInstruments, artisanTools } from './data/creation/origins.mjs';
+import { species as srdSpecies, backgrounds as srdBackgrounds, feats, musicalInstruments, artisanTools, originTools } from './data/creation/origins.mjs';
+import { playtestSpecies, playtestBackgrounds } from './data/creation/playtest-origins.mjs';
+const species={...srdSpecies,...playtestSpecies};
+const backgrounds={...srdBackgrounds,...playtestBackgrounds};
 import { characterSheetData } from './chat-character.mjs';
 import { originEquipment } from './data/creation/origin-equipment.mjs';
 import { equipment, levelOneSpells } from './data/creation/catalogue.mjs';
@@ -74,7 +77,7 @@ function spellOptions(c,g) {
  const caster=g.identity.class;
  const cantrips=levelOneSpells.filter(s=>s.level===0&&s.classes.includes(caster));
  const rankOne=levelOneSpells.filter(s=>s.level===1&&s.classes.includes(caster));
- const shape=s=>({id:s.id,name:s.name,automated:s.automated&&c.casting.pact!==true});
+ const shape=s=>({id:s.id,name:s.name,automated:s.automated&&(c.casting.pact!==true||s.level===0)});
  return {ability:c.casting.ability,cantripCount:(c.casting.cantrips??0)+classEffects(c,g.training?.features?.class).reduce((n,x)=>n+(x.extraClassCantrips??0),0),preparedCount:c.casting.prepared??0,bookCount:c.casting.known??0,pact:c.casting.pact===true,cantrips:cantrips.map(shape),rankOne:rankOne.map(shape)};
 }
 function equipAllowed(item, c, training) {
@@ -87,7 +90,7 @@ function equipAllowed(item, c, training) {
  return trained.includes(item.id)||trained.includes(item.group)||(item.group==='martial'&&(item.finesse||item.light)&&trained.includes('martial-finesse-light'))||
   (item.group==='martial'&&!item.ranged&&item.light&&(trained.includes('martial-light-melee')||trained.includes('martial-light')));
 }
-function equipmentPlan(raw,c,b,training) {
+function equipmentPlan(raw,c,b,training,privateOrigin=false) {
  const p=c.packages??{},q=b.packages??{};
  const stock={},equipmentNames={};
  let copper=0;
@@ -122,7 +125,17 @@ function equipmentPlan(raw,c,b,training) {
  }
  const purchases=raw.purchases??[];
  valid(Array.isArray(purchases)&&purchases.length<=30&&new Set(purchases.map(x=>x.id)).size===purchases.length,'Use up to 30 distinct purchase rows.');
- for(const {id,qty} of purchases){add(id,qty);copper-=GEAR.get(gearId(id)).copper*qty;}
+ let subtotal=0;
+ for(const {id,qty} of purchases){add(id,qty);subtotal+=GEAR.get(gearId(id)).copper*qty;}
+ let offer;
+ if(raw.reviewedOffer!==undefined){
+  const q=raw.reviewedOffer;
+  valid(privateOrigin&&q?.dmApproved===true&&words(q.merchant,100)&&words(q.reason,200)&&Array.isArray(q.items)&&q.items.length>0&&q.items.length<=purchases.length&&new Set(q.items.map(x=>x.id)).size===q.items.length&&q.items.every(x=>words(x.id,100)&&amount(x.qty,999)&&x.qty>0&&purchases.some(y=>y.id===x.id&&y.qty===x.qty)),'A negotiated offer needs an approved exact private cart.');
+  const quotedSubtotal=q.items.reduce((n,x)=>n+GEAR.get(gearId(x.id)).copper*x.qty,0);
+  valid(q.subtotalCopper===quotedSubtotal&&amount(q.totalCopper,quotedSubtotal)&&q.totalCopper>=Math.ceil(quotedSubtotal*0.75),'Negotiated price must match the catalogue and be within this reviewed discount limit.');
+  offer={merchant:q.merchant,reason:q.reason,subtotalCopper:quotedSubtotal,totalCopper:q.totalCopper,items:clone(q.items)};
+ }
+ copper-=subtotal-(offer?offer.subtotalCopper-offer.totalCopper:0);
  valid(copper>=0,'Those purchases exceed your starting budget.');
  for(const [slot,id] of [['armor',raw.armor],['shield',raw.shield],['weapon',raw.weapon]]){
   if(id==null)continue;
@@ -133,7 +146,7 @@ function equipmentPlan(raw,c,b,training) {
  }
  valid(!raw.shield||!GEAR.get(raw.weapon)?.twoHanded,'A shield cannot share the hand used by a two-handed weapon.');
  return {classPackage:raw.classPackage,backgroundPackage:raw.backgroundPackage,purchases:clone(purchases),inventory:Object.entries(stock).map(([id,quantity])=>({id,name:equipmentNames[id],quantity})),copper,
-  armor:raw.armor??null,shield:raw.shield??null,weapon:raw.weapon??null};
+  armor:raw.armor??null,shield:raw.shield??null,weapon:raw.weapon??null,...(offer?{reviewedOffer:offer}:{})};
 }
 
 export function srdStep(state,step,value) {
@@ -143,21 +156,45 @@ export function srdStep(state,step,value) {
  if(step==='identity'){
   valid(words(value.name)&&own(classes,value.class)&&own(species,value.species)&&own(backgrounds,value.background),'Choose a name and supported SRD class, species and background; no option was substituted.');
   valid(!Object.hasOwn(value,'subclass'),'This level-one builder does not assign a subclass.');
-  return {step:'scores',identity:{name:value.name.trim(),class:value.class,species:value.species,background:value.background}};
+  const identity={name:value.name.trim(),class:value.class,species:value.species,background:value.background};
+  if(value.background==='custom-origin'){
+   identity.eligibleAbilities=choose(value.eligibleAbilities,3,ABIL,'background ability options');
+   valid(own(feats,value.originFeat)&&feats[value.originFeat].category==='origin','Choose an allowed origin feat for the custom background.');identity.originFeat=value.originFeat;
+   if(value.originName!==undefined){valid(words(value.originName,100),'Give a short origin title.');identity.originName=value.originName.trim();}
+   if(value.appearance!==undefined){valid(words(value.appearance,500),'Give a brief appearance.');identity.appearance=value.appearance.trim();}
+  }
+  return {step:'scores',identity};
  }
  const {g,c,s,b}=inputs(state);
  if(step==='scores'){
-  const scores=value.scores,boosts=value.boosts,allowed=b.boosts;
-  valid(scores&&Object.keys(scores).length===6&&ABIL.every(a=>Number.isInteger(scores[a])&&scores[a]>=8&&scores[a]<=15),'Assign all six base scores from 8 to 15.');
-  const vals=ABIL.map(a=>scores[a]);
-  valid(value.method==='standard'?vals.slice().sort((a,b)=>a-b).join()==='8,10,12,13,14,15':
-   value.method==='point-buy'&&vals.reduce((p,n)=>p+COST[n-8],0)===27,'Use the standard array or spend exactly 27 point-buy points.');
+  const scores=value.scores,boosts=value.boosts,allowed=g.identity.eligibleAbilities??b.boosts;
+  let rollAudit;
+  if(value.method==='rolled-custom'){
+   valid(g.identity.background==='custom-origin','This custom roll method is reviewed for the private custom-origin playtest.');
+   const rolls=value.rolls,assigned=value.assigned;
+   const dice=d=>Array.isArray(d)&&d.length===4&&d.every(n=>Number.isInteger(n)&&n>=1&&n<=6);
+   valid(Array.isArray(rolls)&&rolls.length===6&&rolls.every(r=>dice(r.original)&&dice(r.final)&&r.original.every((n,j)=>n===1||n===r.final[j])),'Record six original and final 4d6 rolls; only original 1s may change.');
+   const totals=rolls.map(r=>r.final.reduce((a,b)=>a+b,0)-Math.min(...r.final)).sort((a,b)=>a-b);
+   valid(assigned&&Object.keys(assigned).length===6&&ABIL.every(a=>Number.isInteger(assigned[a]))&&ABIL.map(a=>assigned[a]).sort((a,b)=>a-b).join()===totals.join(),'Assign each witnessed roll once.');
+   valid(scores&&Object.keys(scores).length===6&&ABIL.every(a=>Number.isInteger(scores[a])&&scores[a]>=3&&scores[a]<=20),'All redistributed scores must be integers from 3 to 20.');
+   const delta=ABIL.map(a=>scores[a]-assigned[a]);
+   valid(delta.reduce((a,b)=>a+b,0)===0&&delta.filter(n=>n>0).reduce((a,b)=>a+b,0)<=2,'Redistribute at most two existing points, without creating points.');
+   rollAudit={rolls:clone(rolls),assigned:clone(assigned),redistributed:clone(scores),rule:'4d6-reroll-ones-once-drop-lowest-reallocate-two'};
+  }else{
+   valid(scores&&Object.keys(scores).length===6&&ABIL.every(a=>Number.isInteger(scores[a])&&scores[a]>=8&&scores[a]<=15),'Assign all six base scores from 8 to 15.');
+   const vals=ABIL.map(a=>scores[a]);
+   valid(value.method==='standard'?vals.slice().sort((a,b)=>a-b).join()==='8,10,12,13,14,15':
+    value.method==='point-buy'&&vals.reduce((p,n)=>p+COST[n-8],0)===27,'Use the standard array or spend exactly 27 point-buy points.');
+  }
   valid(boosts&&Object.keys(boosts).every(a=>allowed.includes(a)&&[1,2].includes(boosts[a]))&&Object.values(boosts).reduce((a,b)=>a+b,0)===3,'Choose three legal background boosts, no more than two per score.');
-  return {step:'training',identity:g.identity,scores:Object.fromEntries(ABIL.map(a=>[a,scores[a]+(boosts[a]??0)])),baseScores:clone(scores),boosts:clone(boosts),method:value.method};
+  valid(ABIL.every(a=>scores[a]+(boosts[a]??0)<=20),'The final ability scores cannot exceed 20.');
+  return {step:'training',identity:g.identity,scores:Object.fromEntries(ABIL.map(a=>[a,scores[a]+(boosts[a]??0)])),baseScores:clone(scores),boosts:clone(boosts),method:value.method,...(rollAudit?{rollAudit}:{})};
  }
  valid(g.scores,'Choose ability scores and background boosts first.');
  if(step==='training'){
-  const bgSkills=b.skills??[],skillOptions=c.skills.options.filter(x=>!bgSkills.includes(x));
+  const custom=g.identity.background==='custom-origin';
+  const bgSkills=custom?choose(value.backgroundSkills,2,ALL_SKILLS,'background skills'):b.skills??[];
+  const skillOptions=c.skills.options.filter(x=>!bgSkills.includes(x));
   const skills=choose(value.skills,c.skills.count,skillOptions,'class skills');
   const size=value.size;valid(s.sizes.includes(size),'Choose a size allowed for this species.');
   const languages=choose(value.languages,2,LANG,'standard languages');
@@ -165,14 +202,16 @@ export function srdStep(state,step,value) {
   valid(Object.keys(raw).every(k=>['class','species','background','feats'].includes(k)),'Use the class, species, background and feat choice groups.');
   const context={class:c,skills:[...bgSkills,...skills]};
   const speciesPicks=selections(s.choices,raw.species??{},context);
-  const backgroundPicks=selections(b.choices,raw.background??{},context);
+  const backgroundPicks=custom?selections({tool:{count:1,options:originTools}},raw.background??{},context):selections(b.choices,raw.background??{},context);
   const skill=speciesPicks.skill;
   if(skill)valid(!context.skills.includes(skill),'Choose a species skill you do not already know.');
-  const featChoices=raw.feats??{},featIDs=[b.feat,...(speciesPicks.feat?[speciesPicks.feat]:[])];
+  const featChoices=raw.feats??{},backgroundFeat=custom?g.identity.originFeat:b.feat;
+  valid(own(feats,backgroundFeat),'Choose the custom origin feat in the identity step.');
+  const featIDs=[backgroundFeat,...(speciesPicks.feat?[speciesPicks.feat]:[])];
   valid(Array.isArray(featChoices)||Object.keys(featChoices).every(k=>featIDs.includes(k)),'Unknown origin feat choice.');
   const pickedFeats=[];
   for(const [i,id] of featIDs.entries()){
-   const feat=feats[id],fixed=i===0?(b.featFixed??{}):{};
+   const feat=feats[id],fixed=i===0&&!custom?(b.featFixed??{}):{};
    const rawFeat=Array.isArray(featChoices)?featChoices[i]:featChoices[id];
    valid(feat,'That origin feat is not in this SRD.');
    const selected=selections(feat.choices,rawFeat??{},context,{fixed});
@@ -186,12 +225,12 @@ export function srdStep(state,step,value) {
   const effects=classEffects(c,classPicks);
   const training={skills:context.skills,languages:['common',...languages],size,features:{species:speciesPicks,background:backgroundPicks,class:classPicks,feats:pickedFeats},
    additionalArmor:unique(effects.flatMap(x=>x.armor??[])),additionalWeapons:unique(effects.flatMap(x=>x.weapons??[]))};
-  return {step:'gear',identity:g.identity,scores:g.scores,baseScores:g.baseScores,boosts:g.boosts,method:g.method,training};
+  return {step:'gear',identity:g.identity,scores:g.scores,baseScores:g.baseScores,boosts:g.boosts,method:g.method,training,...(g.rollAudit?{rollAudit:g.rollAudit}:{})};
  }
  valid(g.training,'Choose legal training first.');
  if(step==='gear'){
-  const gear=equipmentPlan(value,c,b,g.training);
-  return {step:c.casting?'spells':'review',identity:g.identity,scores:g.scores,baseScores:g.baseScores,boosts:g.boosts,method:g.method,training:g.training,gear};
+  const gear=equipmentPlan(value,c,b,g.training,g.identity.background==='custom-origin');
+  return {step:c.casting?'spells':'review',identity:g.identity,scores:g.scores,baseScores:g.baseScores,boosts:g.boosts,method:g.method,training:g.training,gear,...(g.rollAudit?{rollAudit:g.rollAudit}:{})};
  }
  valid(step==='spells'&&g.gear&&c.casting,'Choose the equipment first; only spellcasting classes have this step.');
  const spells=spellOptions(c,g);
@@ -220,7 +259,7 @@ export function buildSRDCharacter(g) {
  if(masteries.includes(weapon?.id)&&weapon.mastery==='sap')attack.mastery='sap';
  const hp=Math.max(1,c.hitDie+mods.con)+(s.maximumHitPointBonusPerLevel??0);
  const plans=g.casting??{cantrips:[],prepared:[],spellbook:[]};
- const implemented=[...plans.cantrips,...plans.prepared].filter(id=>SPELL.get(id)?.automated&&c.casting?.pact!==true);
+ const implemented=[...plans.cantrips,...plans.prepared].filter(id=>SPELL.get(id)?.automated&&(c.casting?.pact!==true||SPELL.get(id)?.level===0));
  const slotCount=c.casting?.slots?.[1]??0;
  const slots=slotCount&&!c.casting?.pact?{1:slotCount}:{};
  const training=[...(c.tools??[]),...(b.tools??[]),...(g.training.features.background.tool?[g.training.features.background.tool]:[]),...(Array.isArray(pick.toolProficiencies)?pick.toolProficiencies:pick.toolProficiencies?[pick.toolProficiencies]:[]),...g.training.features.feats.flatMap(x=>(x.selected.proficiencies??[]).filter(id=>!ALL_SKILLS.includes(id)))];
@@ -239,17 +278,17 @@ export function buildSRDCharacter(g) {
   spells:implemented,slots,maxSlots:clone(slots),...(c.casting?{spellAbility:c.casting.ability}:{}),
   ...(g.identity.class==='fighter'?{resources:{secondWind:{current:2,max:2}}}:{}),
   ...(featIds.includes('alert')?{initiativeModifier:mods.dex+2}:{}),
-  characterPlan:{profile:'srd-level-one',features:unique([...(c.features??[]),...(s.features??[]),...variants.flatMap(v=>v.features??[])]),choices:clone(g.training.features),casting:{...clone(plans),alwaysPrepared:c.casting?.alwaysPrepared??[],originSpells:[...(s.spells??[]),...variants.flatMap(v=>v.spells??[])]},pactSlots:c.casting?.pact?slotCount:0,manual},
+  characterPlan:{profile:(own(playtestSpecies,g.identity.species)||own(playtestBackgrounds,g.identity.background))?'private-playtest-level-one':'srd-level-one',features:unique([...(c.features??[]),...(s.features??[]),...variants.flatMap(v=>v.features??[])]),choices:clone(g.training.features),casting:{...clone(plans),alwaysPrepared:c.casting?.alwaysPrepared??[],originSpells:[...(s.spells??[]),...variants.flatMap(v=>v.spells??[])]},pactSlots:c.casting?.pact?slotCount:0,manual,...(g.rollAudit?{rollAudit:clone(g.rollAudit)}:{}),...(g.identity.originName?{originName:g.identity.originName}:{}),...(g.identity.appearance?{appearance:g.identity.appearance}:{}),...(g.gear.reviewedOffer?{reviewedOffer:clone(g.gear.reviewedOffer)}:{})},
   manualFeatures:manual
  };
 }
 
 export function srdCreationProjection(state) {
  const g=state.srdCreation;
- if(g.step==='identity')return {step:g.step,options:{classes:Object.keys(classes),species:Object.keys(species),backgrounds:Object.keys(backgrounds)},prompt:'Choose class, species, background and name.',limits:'SRD level one only. The sheet identifies which effects need manual adjudication.'};
+ if(g.step==='identity')return {step:g.step,options:{classes:Object.keys(classes),species:Object.keys(species),backgrounds:Object.keys(backgrounds),customOrigin:{originFeats:Object.keys(feats),eligibleAbilities:ABIL,abilityChoices:3}},prompt:'Choose class, species, background and name. For a Custom Origin, choose three eligible abilities and an origin feat.',limits:'Level one; Aasimar and Custom Origin are experimental optional extensions, not part of the CC-BY SRD catalogue. The sheet identifies which effects need manual adjudication.'};
  const {c,s,b}=inputs(state);
- if(g.step==='scores')return {step:g.step,identity:g.identity,options:{methods:['standard','point-buy'],standard:[15,14,13,12,10,8],pointBuyBudget:27,pointBuyCosts:COST,boostAbilities:b.boosts},prompt:'Assign all six ability scores and select your background boosts.'};
- if(g.step==='training')return {step:g.step,identity:g.identity,scores:g.scores,options:{skills:c.skills,sizes:s.sizes,languages:LANG,features:{class:c.choices,species:s.choices,background:b.choices,feats:Object.fromEntries(unique([b.feat,...(s.choices?.feat?.options??[])]).map(id=>[id,feats[id]])),fixedBackgroundFeat:b.featFixed??{}}},prompt:'Choose your proficiencies, languages, size and class or origin features.'};
+ if(g.step==='scores')return {step:g.step,identity:g.identity,options:{methods:['standard','point-buy',...(g.identity.background==='custom-origin'?['rolled-custom']:[])],standard:[15,14,13,12,10,8],pointBuyBudget:27,pointBuyCosts:COST,boostAbilities:g.identity.eligibleAbilities??b.boosts},prompt:'Assign all six ability scores and select your background boosts.'};
+ if(g.step==='training')return {step:g.step,identity:g.identity,scores:g.scores,options:{skills:c.skills,sizes:s.sizes,languages:LANG,features:{class:c.choices,species:s.choices,background:g.identity.background==='custom-origin'?{tool:{count:1,options:originTools},backgroundSkills:{count:2,options:ALL_SKILLS}}:b.choices,feats:Object.fromEntries(unique([g.identity.background==='custom-origin'?g.identity.originFeat:b.feat,...(s.choices?.feat?.options??[])]).map(id=>[id,feats[id]])),fixedBackgroundFeat:b.featFixed??{}}},prompt:'Choose your proficiencies, languages, size and class or origin features.'};
  if(g.step==='gear')return {step:g.step,identity:g.identity,options:{classPackages:c.packages,classCash:c.gold,backgroundPackages:b.packages,backgroundCash:b.gold,packageChoices:Object.fromEntries(Object.entries(c.choices??{}).filter(([,v])=>v.when?.equipmentPackage)),pricedGear:priced.map(({id,name,copper,type,bundleSize})=>({id,name,copper,type,...(bundleSize?{bundleSize}:{})}))},prompt:'Choose equipment packages or starting cash, then list purchases and equipment to wear or wield.'};
  if(g.step==='spells')return {step:g.step,identity:g.identity,options:spellOptions(c,g),prompt:'Choose your cantrips and spells, including the initial spellbook if required.'};
  return {step:'review',sheet:characterSheetData(buildSRDCharacter(g)),prompt:'Review the complete sheet and its manual effects. Finalize only with the player’s explicit approval.'};

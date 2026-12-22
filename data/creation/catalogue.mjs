@@ -1562,7 +1562,7 @@ export const levelOneSpells=[
    "warlock"
   ],
   "ritual": false,
-  "automated": false
+  "automated": true
  },
  {
   "id": "elementalism",

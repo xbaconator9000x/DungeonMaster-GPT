@@ -1,0 +1,51 @@
+<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DungeonMaster GPT · Dice tray</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#171020;color:#f3e9d5;--gold:#dfc080;--panel:#2a1d3b}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;padding:14px;background:radial-gradient(ellipse at top,#493260 0,#171020 65%)}
+main{max-width:560px;margin:0 auto;border:1px solid #9d814c;border-radius:20px;background:#20152e;padding:18px;box-shadow:0 14px 70px #09060aaa}
+h1{font:normal 32px/1.15 Georgia,serif;margin:2px 0;color:#f3d69c}p{margin:.35rem 0 .9rem;color:#c7b6d6;font-size:.9rem}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:2px}
+fieldset{border:0;margin:0;padding:0;min-width:0}fieldset[disabled]{opacity:.55}
+label{display:block;font-size:.86rem;color:#d8cce3;min-width:0}
+select,input,button,textarea{font:inherit;border-radius:9px;color:#f5ead7;background:#2a1d3b;border:1px solid #806a98;padding:.65rem;min-height:44px;width:100%}
+button{cursor:pointer;font-weight:650}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.chips button[aria-pressed=true]{background:#4d3466;border-color:var(--gold)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px}.check input{width:22px;min-height:22px;accent-color:#f0d49a}.tray{min-height:144px;display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;background:linear-gradient(135deg,#2a1c3c,#392750);border:1px solid #715780;border-radius:14px;padding:12px}
+.die{width:72px;max-width:28vw;position:relative;text-align:center;color:#ddd0ed}.die svg{width:100%;height:72px;filter:drop-shadow(0 3px 7px #0007)}.die small{font-size:10px;letter-spacing:1px}.discarded{opacity:.45}.kept svg{filter:drop-shadow(0 0 7px #dfc08088)}
+.total{text-align:center;font:56px/1 Georgia,serif;color:#ffe3a7;margin:.5rem 0}.total-label{text-align:center;letter-spacing:2px;font-size:.7rem;color:#cfb67d}
+.primary{background:linear-gradient(135deg,#f4dea3,#d5ad66);color:#231729;border:0;font-size:1.1rem;min-height:52px;margin-top:12px}.secondary{margin-top:8px}
+#status{font-size:.85rem;text-align:center;min-height:1.5rem;color:#ccb8dd;margin:8px 0}
+textarea{font:12px/1.4 ui-monospace,monospace;resize:vertical}.hidden,[hidden]{display:none!important}
+@media(max-width:340px){main{padding:12px}.row{gap:6px}.die{width:60px}.die svg{height:60px}h1{font-size:27px}}
+</style></head><body><main>
+<div class="eyebrow">DUNGEONMASTER GPT</div><h1>Player dice tray</h1><p>Use this same tray for every DM-requested roll. One roll per check; use New roll only when the DM calls a new check.</p>
+<fieldset id="setup"><div class="chips"><button id="ability" aria-pressed="true" type="button">Check / attack / save</button><button id="custom" aria-pressed="false" type="button">Other dice</button></div>
+<div id="abilityOptions"><div class="row"><label>Roll mode<select id="mode"><option value="normal">Normal (1d20)</option><option value="advantage">Advantage (2d20 high)</option><option value="disadvantage">Disadvantage (2d20 low)</option></select></label><label>Modifier<input id="modifier" type="number" min="-20" max="30" value="6" inputmode="numeric"></label></div><label class="check"><input id="guidance" type="checkbox" checked> Guidance (1d4)</label></div>
+<div id="customOptions" hidden><div class="row"><label>Dice<select id="sides"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option><option>20</option><option>100</option></select></label><label>Quantity<input id="count" type="number" min="1" max="20" value="1" inputmode="numeric"></label></div><label>Modifier<input id="customModifier" type="number" min="-100" max="100" value="0" inputmode="numeric"></label></div>
+<label class="check"><input id="reduce" type="checkbox"> Instant roll (no animation)</label>
+</fieldset>
+<div id="tray" class="tray" aria-label="Dice"></div><div class="total-label">TOTAL</div><div id="total" class="total" aria-live="polite">–</div><button id="roll" class="primary">🎲 Roll dice</button><button id="new" class="secondary" hidden>New roll</button><div id="status" role="status">Ready to roll</div>
+<section id="receipt" hidden><label for="output">Send this result to your DM</label><textarea id="output" readonly rows="3"></textarea><button id="copy" class="secondary">Copy result</button><p>The DM uses the actual dice and applies the character's authorised modifiers. This tray doesn't transmit or change campaign state on its own.</p></section>
+</main><script>
+(()=>{"use strict";const $=id=>document.getElementById(id);let kind="ability",phase="ready",receipt=null;
+const randomDie=s=>{const a=new Uint32Array(1),limit=Math.floor(4294967296/s)*s;if(globalThis.crypto?.getRandomValues){do{crypto.getRandomValues(a)}while(a[0]>=limit);return a[0]%s+1;}return 1+Math.floor(Math.random()*s);};
+const integer=(id,min,max)=>Math.max(min,Math.min(max,Math.trunc(Number($(id).value)||0)));
+const cfg=()=>kind==="ability"?{kind,mode:$("mode").value,guidance:$("guidance").checked,modifier:integer("modifier",-20,30)}:{kind,sides:Number($("sides").value),count:integer("count",1,20),modifier:integer("customModifier",-100,100)};
+function draw(dice,other=0,kept=-1){const tray=$("tray");tray.replaceChildren();for(const [i,n] of dice.entries())addDie(n,kind==="ability"?"D20":"D"+$("sides").value,kept>=0?(i===kept?"kept":"discarded"):"");if(other!==0)addDie(other,"D4 · Guidance","");
+ function addDie(n,label,cls){const div=document.createElement("div");div.className="die "+cls;const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 80 80");const poly=document.createElementNS(ns,"polygon");poly.setAttribute("points","40,3 75,23 75,57 40,77 5,57 5,23");poly.setAttribute("fill","#573b78");poly.setAttribute("stroke","#e3c58d");poly.setAttribute("stroke-width","2");svg.append(poly);const t=document.createElementNS(ns,"text");t.setAttribute("x","40");t.setAttribute("y","48");t.setAttribute("text-anchor","middle");t.setAttribute("fill","#fff0cd");t.setAttribute("font-size","28");t.textContent=n;svg.append(t);const small=document.createElement("small");small.textContent=label;div.append(svg,small);tray.append(div);}}
+function toggle(v){kind=v;$("ability").setAttribute("aria-pressed",v==="ability");$("custom").setAttribute("aria-pressed",v==="custom");$("abilityOptions").hidden=v!=="ability";$("customOptions").hidden=v!=="custom";preview();}
+function preview(){if(phase!=="ready")return;let c=cfg(),count=c.kind==="ability"?(c.mode==="normal"?1:2):c.count;draw(Array(count).fill("–"),c.guidance?"–":0);}
+$("ability").onclick=()=>toggle("ability");$("custom").onclick=()=>toggle("custom");for(const id of ["mode","guidance","sides","count"])$(id).addEventListener("change",preview);
+$("reduce").checked=matchMedia("(prefers-reduced-motion:reduce)").matches;
+$("roll").onclick=()=>{if(phase!=="ready")return;phase="rolling";$("setup").disabled=true;$("roll").disabled=true;$("status").textContent="Rolling…";const c=cfg(),ability=c.kind==="ability",n=ability?(c.mode==="normal"?1:2):c.count,sides=ability?20:c.sides,values=Array.from({length:n},()=>randomDie(sides)),g=c.guidance?randomDie(4):0,kept=ability?(c.mode==="advantage"?values.indexOf(Math.max(...values)):c.mode==="disadvantage"?values.indexOf(Math.min(...values)):0):-1,total=(ability?values[kept]:values.reduce((a,b)=>a+b,0))+g+c.modifier;
+ receipt=ability?{d20:values,guidance:g,modifier:c.modifier,total}:{sides:c.sides,dice:values,modifier:c.modifier,total};
+ const settle=()=>{phase="done";draw(values,g,kept);$("total").textContent=total;$("output").value=JSON.stringify(receipt);$("receipt").hidden=false;$("new").hidden=false;$("status").textContent="Roll locked. Send the result to your DM.";try{localStorage.setItem("dmgpt-dice-last",JSON.stringify({c,receipt,kept}));}catch{}};
+ if($("reduce").checked){settle();return}const start=performance.now();let last=-100;function step(now){if(now-start>=600){settle();return}if(now-last>45){last=now;draw(Array.from({length:n},()=>1+Math.floor(Math.random()*sides)),c.guidance?1+Math.floor(Math.random()*4):0);}requestAnimationFrame(step)}requestAnimationFrame(step);
+};
+$("new").onclick=()=>{if(phase!=="done")return;phase="ready";receipt=null;$("setup").disabled=false;$("roll").disabled=false;$("new").hidden=true;$("receipt").hidden=true;$("total").textContent="–";$("status").textContent="Ready for the next DM-requested roll";try{localStorage.removeItem("dmgpt-dice-last")}catch{}preview();};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("output").value);$("status").textContent="Copied. Paste into the DM chat."}catch{$("output").select();$("status").textContent="Result selected; copy manually."}};
+preview();
+try{const old=JSON.parse(localStorage.getItem("dmgpt-dice-last"));if(old?.receipt&&old?.c){const c=old.c;toggle(c.kind);if(c.kind==="ability"){$("mode").value=c.mode;$("guidance").checked=c.guidance;$("modifier").value=c.modifier;}else{$("sides").value=c.sides;$("count").value=c.count;$("customModifier").value=c.modifier;}receipt=old.receipt;const d=receipt.d20??receipt.dice;if(Array.isArray(d)){phase="done";$("setup").disabled=true;$("roll").disabled=true;draw(d,receipt.guidance??0,old.kept);$("total").textContent=receipt.total;$("output").value=JSON.stringify(receipt);$("new").hidden=false;$("receipt").hidden=false;$("status").textContent="Last roll restored. No automatic reroll.";}}}catch{}
+})();
+</script></body></html>

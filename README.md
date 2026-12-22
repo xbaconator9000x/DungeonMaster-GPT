@@ -120,3 +120,16 @@ Expanded compatibility index: all 1,059 independently selectable SRD catalogue r
 Import UI displays source-review findings and allows explicit opt-in sources or separate acknowledgement of unresolved references. Tagged transfers preserve provenance and source-profile changes reject disabling sources of tagged owned items/actors. Browser verification pending.
 
 Source access manifest: 44 requested/previously requested titles, 10 publisher indexes verified, selected heading references and explicit missing-content status. `source-locator.mjs` formats section-based citations without claiming access. Commercial prose and private adventure trees are not bundled.
+
+
+### Optional experimental chat rules
+
+See [Chat play](docs/CHAT_PLAY.md#optional-experimental-creation-and-exploration-rules)
+for explicit custom-origin choices, house-rule rolled scores, bounded
+Warlock/potion/Guidance actions and the original peaceful Waypost route.
+The optional [offline dice tray](docs/DICE_TRAY.md) accepts physical or
+browser roll results for reviewed exploration checks. These extensions are
+not full published-book automation. Fictional CLI and browser regressions
+verify the supported slice; they do not establish a completed live-player
+campaign or hosted chat-service integration. Private campaigns stay outside
+the repository.
