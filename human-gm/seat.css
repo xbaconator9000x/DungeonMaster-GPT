@@ -31,3 +31,9 @@ button{min-height:44px;padding:.5rem .85rem;border:1px solid #94a5bc;border-radi
 #revision{color:#c1ccda;font-size:.875rem}
 [hidden]{display:none!important}
 @media(max-width:640px){.table-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:'actions' 'map'} #controls button{flex:1 1 auto}}
+
+.gm-terrain-rough{fill:#72552b;stroke:#ffc779;stroke-width:.04;stroke-dasharray:.12 .08}
+.gm-terrain-wall{fill:#525e6f;stroke:#e3e8ed;stroke-width:.09}
+.gm-edge{stroke-width:.13}
+.gm-edge.is-closed{stroke:#e3e8ed}
+.gm-edge.is-open{stroke:#86e6b0;stroke-dasharray:.14 .15}

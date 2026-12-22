@@ -90,7 +90,7 @@ Local calls use an `Authorization: Bearer TOKEN` header, not session cookies. `G
 
 ### Reading the table
 
-The scene map shows numbered tokens and a text list with their column and row. The GM sees active-scene actors; a player sees their own token and the Waypost opponent only while the GM has explicitly revealed it in a live encounter. The player map does not draw terrain, hidden features, or the other seat’s token. The grid is for orientation, not an editor or a movement control.
+The scene map shows numbered tokens and a text list with their column and row. The GM sees active-scene actors, difficult ground (dotted squares), solid wall squares, and wall edges (solid when closed, dashed when open). The GM-only list names each feature and its coordinates; a player sees their own token and the Waypost opponent only while the GM has explicitly revealed it in a live encounter. The player map does not draw terrain, hidden features, or the other seat’s token. The grid is for orientation, not an editor or a movement control.
 
 Each window shows its seat and current turn. Use Tab to reach controls and Enter or Space to activate a button. If the action you used disappears after it is saved, focus moves to the Turn controls heading instead of resetting to the top of the page. On a narrow screen turn controls appear above the map. Sharing the map view does not change the requirement to run all browser seats on the same local computer.
 

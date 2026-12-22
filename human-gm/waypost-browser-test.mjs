@@ -439,6 +439,11 @@ try{
  await p2.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
  if(edges&&!mixed){
   const initial=read(),request={type:'set-movement-opening',id:'wall-open-check',expectedRevision:initial.revision,x:4,y:5,axis:'east',open:true};
+  await gm.locator('#grid .gm-edge.is-closed').first().waitFor();
+  await gm.getByRole('list',{name:'GM terrain and walls'}).getByText('Closed wall at column 5, row 6, right edge',{exact:true}).waitFor();
+  for(const player of [p1,p2]){
+   assert.equal(await player.locator('#grid .gm-edge, #map-terrain li').count(),0);
+  }
   const label=' wall at column 5, row 6, right edge';
   const e=engine(()=>{throw Error('A sight check must not roll');},{localPlayerSeats:true});
   const cover=s=>e.coverBetween(s,{x:4,y:5},{x:5,y:5});
@@ -453,6 +458,8 @@ try{
   await gm.getByRole('button',{name:'Open'+label,exact:true}).press('Enter');
   await gm.getByRole('button',{name:'Close'+label,exact:true}).waitFor();
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
+  await gm.locator('#grid .gm-edge.is-open').waitFor();
+  await gm.getByRole('list',{name:'GM terrain and walls'}).getByText('Open passage at column 5, row 6, right edge',{exact:true}).waitFor();
   const opened=read();
   assert.deepEqual(opened.maps.waypost.movementOpening,{x:4,y:5,axis:'east'});
   assert.deepEqual(opened.combat,initial.combat);
@@ -464,6 +471,7 @@ try{
   await close();await restart();
   [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
+  await gm.locator('#grid .gm-edge.is-open').waitFor();
   await gm.getByRole('button',{name:'Close'+label,exact:true}).press('Enter');
   await gm.getByRole('button',{name:'Open'+label,exact:true}).waitFor();
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor({state:'hidden'});
@@ -509,6 +517,11 @@ try{
  [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
  await p2.locator('#map-tokens').getByText('Briar (you) · Column '+(movedPos.x+1)+', row '+(movedPos.y+1),{exact:true}).waitFor();
  await p2.getByText('Campaign revision '+moved.revision,{exact:true}).waitFor();
+ if(expectedRough.length){
+  assert.equal(await gm.locator('#grid .gm-terrain-rough').count(),expectedRough.length);
+  assert.equal(await gm.locator('#grid .gm-terrain-wall').count(),expectedWalls.length);
+  for(const player of [p1,p2])assert.equal(await player.locator('#grid [class^="gm-terrain-"], #map-terrain li').count(),0);
+ }
  assert.deepEqual(read().maps.waypost.difficult,expectedRough);
  assert.deepEqual(read().maps.waypost.walls,expectedWalls);
  assert.deepEqual(read().maps.waypost.movementEdges,edges);

@@ -9,7 +9,8 @@ function shape(parent,tag,attrs){
  parent.append(node);return node;
 }
 const directions={north:[0,-1,0],east:[1,0,90],south:[0,1,180],west:[-1,0,270]};
-function drawBoard(board,choices=[],actor){
+function drawBoard(board,choices=[],actor,gmMap){
+ const terrain=$('map-terrain');terrain.replaceChildren();terrain.hidden=true;
  const map=$('grid'),legend=$('map-tokens');
  map.replaceChildren();legend.replaceChildren();
  map.hidden=!board;
@@ -20,6 +21,24 @@ function drawBoard(board,choices=[],actor){
  const pattern=shape(defs,'pattern',{id:'square',width:1,height:1,patternUnits:'userSpaceOnUse'});
  shape(pattern,'path',{d:'M 1 0 L 0 0 0 1',class:'grid-line'});
  shape(svg,'rect',{width:w,height:h,fill:'url(#square)'});
+ if(gmMap){
+  const note=text=>{const li=document.createElement('li');li.textContent=text;terrain.append(li);};
+  const cell=({x,y})=>'column '+(x+1)+', row '+(y+1);
+  for(const [key,style,label] of [['difficult','rough','Difficult ground'],['walls','wall','Solid wall']]){
+   for(const p of gmMap[key]??[]){
+    shape(svg,'rect',{x:p.x+.08,y:p.y+.08,width:.84,height:.84,class:'gm-terrain-'+style});
+    note(label+' at '+cell(p));
+   }
+  }
+  const opening=gmMap.movementOpening;
+  for(const edge of gmMap.movementEdges??[]){
+   const {x,y,axis}=edge,east=axis==='east';
+   const open=opening?.x===x&&opening?.y===y&&opening?.axis===axis;
+   shape(svg,'line',{x1:x+Number(east),y1:y+Number(!east),x2:x+1,y2:y+1,class:'gm-edge '+(open?'is-open':'is-closed')});
+   note((open?'Open passage':'Closed wall')+' at '+cell(edge)+', '+(east?'right':'bottom')+' edge');
+  }
+  terrain.hidden=!terrain.childElementCount;
+ }
  const self=tokens.find(t=>t.kind==='self');
  if(self&&actor)for(const direction of choices){
   if(!Object.hasOwn(directions,direction))continue;
@@ -69,7 +88,7 @@ function render(v){
  put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
  if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
  const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
- drawBoard(v.board,mapSteps,a?.id);
+ drawBoard(v.board,mapSteps,a?.id,gm?(s.maps?.[s.activeMap]??s.map):undefined);
  if(mapSteps.length)put('map-scope',$('map-scope').textContent+' · Arrows mark available steps. Tap an arrow or use the Move buttons.');
  put('seat',gm?'Game Master':a?.name??'Player');
  const loc=gm?s.location:v.location;
