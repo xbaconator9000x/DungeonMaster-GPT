@@ -439,7 +439,18 @@ try{
  await p2.locator('#map-tokens').getByText(opponent,{exact:false}).waitFor();
  if(edges&&!mixed){
   const initial=read(),request={type:'set-movement-opening',id:'wall-open-check',expectedRevision:initial.revision,x:4,y:5,axis:'east',open:true};
-  await gm.locator('#grid .gm-edge.is-closed').first().waitFor();
+  async function assertWallOverlay(state){
+   const edge=gm.locator('#grid line.gm-edge.is-'+state+'[x1="5"][y1="5"][x2="5"][y2="6"]');
+   await edge.waitFor({state:'attached'}); // Vertical SVG lines have a zero-width geometric box.
+   const style=await edge.evaluate(node=>{
+    const s=getComputedStyle(node);
+    return {stroke:s.stroke,width:parseFloat(s.strokeWidth),dashes:s.strokeDasharray};
+   });
+   assert.equal(style.stroke,state==='open'?'rgb(134, 230, 176)':'rgb(227, 232, 237)');
+   assert(style.width>0);
+   assert.equal(style.dashes==='none',state==='closed');
+  }
+  await assertWallOverlay('closed');
   await gm.getByRole('list',{name:'GM terrain and walls'}).getByText('Closed wall at column 5, row 6, right edge',{exact:true}).waitFor();
   for(const player of [p1,p2]){
    assert.equal(await player.locator('#grid .gm-edge, #map-terrain li').count(),0);
@@ -458,7 +469,7 @@ try{
   await gm.getByRole('button',{name:'Open'+label,exact:true}).press('Enter');
   await gm.getByRole('button',{name:'Close'+label,exact:true}).waitFor();
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
-  await gm.locator('#grid .gm-edge.is-open').waitFor();
+  await assertWallOverlay('open');
   await gm.getByRole('list',{name:'GM terrain and walls'}).getByText('Open passage at column 5, row 6, right edge',{exact:true}).waitFor();
   const opened=read();
   assert.deepEqual(opened.maps.waypost.movementOpening,{x:4,y:5,axis:'east'});
@@ -471,10 +482,11 @@ try{
   await close();await restart();
   [gm,p1,p2]=await Promise.all([joinSeat(gmToken,false,'Game Master'),joinSeat(one,true,'Rowan'),joinSeat(two,true,'Briar')]);
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor();
-  await gm.locator('#grid .gm-edge.is-open').waitFor();
+  await assertWallOverlay('open');
   await gm.getByRole('button',{name:'Close'+label,exact:true}).press('Enter');
   await gm.getByRole('button',{name:'Open'+label,exact:true}).waitFor();
   await p2.getByRole('button',{name:'Move east',exact:true}).waitFor({state:'hidden'});
+  await assertWallOverlay('closed');
   assert.equal(read().maps.waypost.movementOpening,undefined);
   assert.deepEqual(read().combat,initial.combat);
   assert.equal(cover(read()).total,true);
