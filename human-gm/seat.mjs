@@ -1,0 +1,167 @@
+const $=id=>document.getElementById(id);
+let token='', view=null, busy=false, polling=false, writeEpoch=0, generation=0, roster='';
+const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text;};
+const message=text=>put('status',text);
+const svgNS='http://www.w3.org/2000/svg';
+function shape(parent,tag,attrs){
+ const node=document.createElementNS(svgNS,tag);
+ for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
+ parent.append(node);return node;
+}
+const directions={north:[0,-1,0],east:[1,0,90],south:[0,1,180],west:[-1,0,270]};
+function drawBoard(board,choices=[],actor,gmMap){
+ const terrain=$('map-terrain');terrain.replaceChildren();terrain.hidden=true;
+ const map=$('grid'),legend=$('map-tokens');
+ map.replaceChildren();legend.replaceChildren();
+ map.hidden=!board;
+ if(!board)return;
+ const {width:w,height:h,tokens}=board;
+ const svg=shape(map,'svg',{viewBox:'0 0 '+w+' '+h,'aria-hidden':'true'});
+ const defs=shape(svg,'defs',{});
+ const pattern=shape(defs,'pattern',{id:'square',width:1,height:1,patternUnits:'userSpaceOnUse'});
+ shape(pattern,'path',{d:'M 1 0 L 0 0 0 1',class:'grid-line'});
+ shape(svg,'rect',{width:w,height:h,fill:'url(#square)'});
+ if(gmMap){
+  const note=text=>{const li=document.createElement('li');li.textContent=text;terrain.append(li);};
+  const cell=({x,y})=>'column '+(x+1)+', row '+(y+1);
+  for(const [key,style,label] of [['difficult','rough','Difficult ground'],['walls','wall','Solid wall']]){
+   for(const p of gmMap[key]??[]){
+    shape(svg,'rect',{x:p.x+.08,y:p.y+.08,width:.84,height:.84,class:'gm-terrain-'+style});
+    note(label+' at '+cell(p));
+   }
+  }
+  const opening=gmMap.movementOpening;
+  for(const edge of gmMap.movementEdges??[]){
+   const {x,y,axis}=edge,east=axis==='east';
+   const open=opening?.x===x&&opening?.y===y&&opening?.axis===axis;
+   shape(svg,'line',{x1:x+Number(east),y1:y+Number(!east),x2:x+1,y2:y+1,class:'gm-edge '+(open?'is-open':'is-closed')});
+   note((open?'Open passage':'Closed wall')+' at '+cell(edge)+', '+(east?'right':'bottom')+' edge');
+  }
+  terrain.hidden=!terrain.childElementCount;
+ }
+ const self=tokens.find(t=>t.kind==='self');
+ if(self&&actor)for(const direction of choices){
+  if(!Object.hasOwn(directions,direction))continue;
+  const [dx,dy,angle]=directions[direction],x=self.x+dx,y=self.y+dy;
+  const group=shape(svg,'g',{'data-step':direction,class:'map-step'});
+  shape(group,'rect',{x:x+.07,y:y+.07,width:.86,height:.86,rx:.1});
+  shape(group,'path',{d:'M -.21 .05 L 0 -.17 L .21 .05 M 0 -.17 V .24',transform:'translate('+(x+.5)+' '+(y+.5)+') rotate('+angle+')'});
+  group.addEventListener('click',()=>operate({type:'step',actor,direction}));
+ }
+ for(const [i,t] of tokens.entries()){
+  shape(svg,'circle',{class:'token '+t.kind,cx:t.x+.5,cy:t.y+.5,r:.36});
+  shape(svg,'text',{x:t.x+.5,y:t.y+.5,class:'marker'}).textContent=i+1;
+  const label=document.createElement('li');label.textContent=t.name+(t.kind==='self'?' (you)':'')+' · Column '+(t.x+1)+', row '+(t.y+1);legend.append(label);
+ }
+}
+function clear(){
+ generation++;token='';view=null;busy=false;polling=false;roster='';
+ $('table').hidden=true;$('join').hidden=false;
+ $('credential').value='';$('reveal').checked=false;
+ for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
+ $('participants').replaceChildren($('participants').firstElementChild);
+ $('encounter').hidden=true;$('board').hidden=true;drawBoard(null);
+}
+async function call(path,action){
+ const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
+  headers:{Authorization:'Bearer '+token,...(action?{'Content-Type':'application/json'}:{})},
+  ...(action?{body:JSON.stringify(action)}:{})});
+ const payload=await res.json();
+ if(!res.ok)throw Object.assign(new Error(payload.error),{status:res.status});
+ return payload;
+}
+function control(label,type,actor,extra={}){
+ const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.direction??'');
+ button.onclick=()=>operate({type,actor,...extra});$('controls').append(button);
+}
+function stepControls(actor,steps){
+ for(const direction of steps??[])control('Move '+direction,'step',actor,{direction});
+}
+function render(v){
+ if(view?.revision===v.revision)return; // Leave focus and the GM's selections alone on idle polls.
+ const previousFocus=$('controls').contains(document.activeElement)?document.activeElement.dataset.control:null;
+ view=v;$('table').hidden=false;$('join').hidden=true;
+ const gm=v.role==='gm',s=v.state,c=gm?s.combat:v.combat;
+ const available=gm||v.sceneAvailable,a=v.self;
+ put('role',gm?'GM seat':'Player seat');
+ put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
+ put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
+ if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
+ const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
+ drawBoard(v.board,mapSteps,a?.id,gm?(s.maps?.[s.activeMap]??s.map):undefined);
+ if(mapSteps.length)put('map-scope',$('map-scope').textContent+' · Arrows mark available steps. Tap an arrow or use the Move buttons.');
+ put('seat',gm?'Game Master':a?.name??'Player');
+ const loc=gm?s.location:v.location;
+ put('scene',available?(typeof loc==='string'?loc:loc?.name??'Current scene'):'Your actor is not in this scene.');
+ put('revision','Campaign revision '+v.revision);
+ $('board').hidden=!a;
+ put('position',a?'Column '+(a.position.x+1)+', row '+(a.position.y+1):'');
+ $('controls').replaceChildren();
+ $('reveal-label').hidden=!gm||s.localPlayerSeats!=='two-reviewed-pcs-v1';
+ $('encounter').hidden=!gm||!!c;
+ if(gm&&!c){
+  const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
+  const key=JSON.stringify(actors.map(a=>[a.id,a.name]));
+  if(key!==roster){
+   roster=key;$('participants').replaceChildren($('participants').firstElementChild);
+   for(const a of actors){
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';input.value=a.id;label.append(input,' '+a.name);$('participants').append(label);
+   }
+  }
+ }
+ if(gm){
+  const id=c?.pending?.reactors[0]??c?.order[c.index],a=id?s.actors[id]:null;
+  put('turn',a?'Round '+c.round+' · '+a.name:'No active encounter');
+  const active=s.maps?.[s.activeMap],opening=active?.movementOpening;
+  if(!c?.pending&&s.localPlayerSeats==='two-reviewed-pcs-v1'){
+   for(const {x,y,axis} of opening?[opening]:(active?.movementEdges??[])){
+    const side=axis==='east'?'right':'bottom';
+    const key=[x,y,axis].join(',');
+    control((opening?'Close':'Open')+' wall at column '+(x+1)+', row '+(y+1)+', '+side+' edge','set-movement-opening',undefined,{x,y,axis,open:!opening,direction:key});
+   }
+  }
+  if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
+  if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
+  if(a&&a.control!=='player'&&!a.pet){
+   if(c.pending)control('Decline reaction','decline-reaction',id);
+   else {if(c.economy.action)control('Dodge','dodge',id);control('End turn','end-turn',id);stepControls(id,v.steps);}
+  }
+ } else if(a){
+  put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(v.outcome?' · '+v.outcome:''));
+  put('turn',!c?'No active encounter':'Round '+c.round+(c.ownTurn?(c.reaction?' · Your reaction':' · Your turn'):' · Waiting for your turn'));
+  if(c?.ownTurn){
+   if(c.reaction)control('Decline reaction','decline-reaction',a.id);
+   else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);stepControls(a.id,c.steps);}
+  }
+ } else put('turn','Waiting for your actor.');
+ if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
+}
+async function operate(action){
+ if(!token||busy||(action?!view:polling))return;
+ // Keep writes single-flight, but do not let a read-only refresh eat a click.
+ // A poll begun before this write cannot repaint or report an error afterward.
+ const start=generation, epoch=action?++writeEpoch:writeEpoch;
+ if(action)busy=true;else polling=true;
+ const current=()=>start===generation&&epoch===writeEpoch;
+ const joining=!view;
+ try{
+  const r=await call(action?'/act':'/view',action&&{...action,expectedRevision:view.revision,id:crypto.randomUUID()});
+  if(!current())return;
+  render(r);
+  if(joining)$('seat').focus();
+  if(action||joining)message(action?'Action saved.':'Connected to the local table.');
+ }catch(e){
+  if(!current())return;
+  if(e.status===401){clear();message('That credential was not accepted.');return;}
+  if(action&&e.status===409){
+   message('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.');
+   try{const refreshed=await call('/view');if(current())render(refreshed);}catch{/* poll again */}
+  } else message(e.status?e.message:'Could not reach the local table.');
+ }finally{if(start===generation){if(action)busy=false;else polling=false;}}
+}
+$('join').onsubmit=e=>{e.preventDefault();if(busy||polling)return;token=$('credential').value.trim();$('credential').value='';operate();};
+$('leave').onclick=()=>{clear();message('You left the table.');$('credential').focus();};
+$('encounter').onsubmit=e=>{e.preventDefault();const participants=[...$('participants').querySelectorAll('input:checked')].map(i=>i.value);
+ if(participants.length<2){message('Choose at least two participants.');return;}operate({type:'start',participants,revealSentinel:!$('reveal-label').hidden&&$('reveal').checked});};
+setInterval(()=>{if(view)operate();},700);

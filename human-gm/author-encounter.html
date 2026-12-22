@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft a local encounter</title>
+<style>
+ body{font:1rem/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#202332;background:#faf9f4}
+ label,input,textarea{display:block} label{margin-top:.65rem;font-weight:600} input,textarea,select,button{font:inherit;padding:.4rem}
+ input,textarea{box-sizing:border-box;width:100%} form{margin:1rem 0} fieldset{margin-bottom:1rem;border:1px solid #87908f}
+ dd{margin-bottom:.4rem;overflow-wrap:anywhere} code{overflow-wrap:anywhere}
+ .square-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-width:29rem}
+ .square-grid>div{display:contents}
+ .square-grid button{box-sizing:border-box;width:100%;height:2rem;margin:0;padding:0;border:1px solid #87908f;border-radius:3px;background:#fffdf7;color:#202332}
+ .square-grid button[aria-disabled=true]{background:#dedfd9}
+ .square-grid button[data-line-start=true]{box-shadow:inset 0 0 0 2px #b55f15}
+ .square-grid button[aria-pressed=true]{background:#173e55;color:#fff}
+
+ #edge-field{min-inline-size:0}
+ .edge-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));max-width:29rem}
+ .edge-cell{position:relative;box-sizing:border-box;display:grid;place-items:center;min-width:0;height:2rem;border:1px solid #b7b7ac;background:#fffdf7;font-size:.8rem}
+ .edge-cell[data-kind=wall]{background:#dedfd9}
+ .edge-cell[data-kind=rough]{background:#ece4cb}
+ .edge-cell button{position:absolute;z-index:1;display:grid;place-items:center;background:transparent;border:0;margin:0;padding:0;box-sizing:border-box}
+ .edge-cell button[data-axis=east]{width:12px;height:60%;left:100%;transform:translateX(-50%);top:20%}
+ .edge-cell button[data-axis=south]{height:12px;width:60%;top:100%;transform:translateY(-50%);left:20%}
+ .edge-cell button::after{content:"";display:block;border-radius:2px;background:#73817e}
+ .edge-cell button[data-axis=east]::after{width:3px;height:100%}
+ .edge-cell button[data-axis=south]::after{height:3px;width:100%}
+ .edge-cell button:hover::after,.edge-cell button:focus-visible::after,.edge-cell button[aria-pressed=true]::after{background:#173e55}
+ .edge-cell button[aria-pressed=true][data-axis=east]::after{width:7px}
+ .edge-cell button[aria-pressed=true][data-axis=south]::after{height:7px}
+ #rough-field{min-inline-size:0} #rough-selection{margin:.35rem 0}
+ button{margin-top:.65rem} :focus-visible{outline:3px solid #004d7b;outline-offset:2px}
+</style>
+<main>
+ <h1>Draft a local encounter</h1>
+ <p>Write one fight, then a return scene. The map layout is fixed, but you can mark difficult and blocked squares in the opening fight. Opponent actions and the number of scenes are fixed. This page does not open a table or read any saves.</p>
+ <button id="example" type="button">Fill with an example</button>
+ <section aria-labelledby="import-heading">
+  <h2 id="import-heading">Open an existing encounter</h2>
+  <p>Preview an encounter JSON file (up to 8 KiB) before replacing any fields. The file stays in this browser.</p>
+  <label for="import-file">Encounter JSON file</label>
+  <input id="import-file" type="file" accept=".json,application/json" aria-describedby="import-status">
+  <p id="import-status" role="status"></p>
+  <section id="import-review" aria-labelledby="preview-heading" hidden>
+   <h3 id="preview-heading">Import preview</h3>
+   <dl id="import-preview"></dl>
+   <button id="import-apply" type="button">Replace editor fields with this preview</button>
+   <button id="import-cancel" type="button">Discard preview</button>
+  </section>
+ </section>
+ <form id="editor" novalidate>
+  <fieldset id="opening"><legend>Opening and opponent</legend></fieldset>
+  <fieldset id="rough-field" aria-describedby="rough-help"><legend>Opening terrain (optional)</legend>
+   <p id="rough-help">Choose a tool, then activate a square to paint or erase it. You can also enter coordinates and select Apply terrain tool. Up to 16 squares. Difficult ground costs 10 ft to enter instead of 5 ft. A solid wall blocks movement and sight. Columns count from the left and rows from the top. P marks a player start and F marks the foe. Use arrow keys to move between squares and Space or Enter to apply.</p>
+   <details>
+    <summary>Import from Waymark</summary>
+    <p>In Waymark, save editable JSON for a 10-column, 8-row map containing only painted tiles. Paths, rooms and props are not supported. Grid-snapped internal drawn walls have their own preview and replace action. This imports movement rules, not map art. Choose which materials count as difficult or solid wall; all other tiles stay open.</p>
+    <label for="waymark-file">Waymark editable JSON file</label>
+    <input id="waymark-file" type="file" accept=".json,application/json" aria-describedby="waymark-status">
+    <div id="waymark-map" hidden>
+     <div id="waymark-exclusions" hidden>
+      <p id="waymark-excluded-layers"></p>
+      <label><input id="waymark-paint-only" type="checkbox" aria-describedby="waymark-excluded-layers"> Use painted tiles only and leave those layers out</label>
+     </div>
+     <label for="waymark-rough">Material for difficult ground</label><select id="waymark-rough"></select>
+     <label for="waymark-wall">Material for solid wall</label><select id="waymark-wall"></select>
+     <ul id="waymark-preview" aria-label="Terrain preview"></ul>
+     <button id="waymark-apply" type="button" disabled>Replace opening terrain</button>
+     <section id="waymark-edges" hidden>
+      <h4>Drawn movement walls</h4>
+      <p>Only exact internal grid edges are supported. This replaces movement walls only, not painted terrain. Walls block movement and sight when a line crosses them. Partial cover is not modelled.</p>
+      <ul id="waymark-edge-list" aria-label="Movement wall preview"></ul>
+      <p id="waymark-edge-status" role="status"></p>
+      <button id="waymark-edge-apply" type="button" disabled>Replace opening movement walls</button>
+     </section>
+     <button id="waymark-cancel" type="button">Discard Waymark preview</button>
+    </div>
+    <p id="waymark-status" role="status"></p>
+   </details>
+   <label for="terrain-kind">Terrain type</label>
+   <select id="terrain-kind"><option value="rough">Difficult ground</option><option value="wall">Solid wall</option><option value="erase">Erase terrain</option></select>
+   <label for="terrain-shape">Apply to</label>
+   <select id="terrain-shape"><option value="square">One square</option><option value="line">Straight row or column</option></select>
+   <p id="line-help">For a row or column, choose its first and last squares. The whole line is applied at once.</p>
+   <button id="cancel-line" type="button" disabled>Cancel line</button>
+   <button id="undo-terrain" type="button" disabled>Undo terrain edit</button>
+   <div id="rough-grid" class="square-grid" role="group" aria-label="Opening map squares"></div>
+   <p id="rough-selection" role="status">No terrain placed.</p>
+
+   <label for="rough-column">Terrain square column (1–10)</label>
+   <input id="rough-column" type="number" min="1" max="10" step="1">
+   <label for="rough-row">Terrain square row (1–8)</label>
+   <input id="rough-row" type="number" min="1" max="8" step="1">
+   <button id="rough-apply" type="button">Apply terrain tool</button>
+   <p id="rough-action" role="status"></p>
+  </fieldset>
+  <fieldset id="edge-field" aria-describedby="edge-help"><legend>Walls between squares (optional)</legend>
+   <p id="edge-help">Tap a short line between squares to add a wall, or tap a thick wall to remove it. P marks a player start and F marks the foe. You can also use the column, row and side controls below and remove walls from the list. Walls block movement and sight when a line crosses them. Partial cover is not modelled.</p>
+   <label><input id="edge-line" type="checkbox"> Place a straight run of walls</label>
+   <label><input id="edge-erase-run" type="checkbox" disabled> Erase walls along the run</label>
+   <button id="edge-undo" type="button" disabled>Undo wall edit</button>
+   <div class="edge-grid" id="edge-grid" role="group" aria-label="Opening map wall edges"></div>
+   <label for="edge-column">Wall column</label><select id="edge-column"></select>
+   <label for="edge-row">Wall row</label><select id="edge-row"></select>
+   <label for="edge-axis">Wall side</label><select id="edge-axis"><option value="east">Right (east)</option><option value="south">Bottom (south)</option></select>
+   <button id="edge-add" type="button">Add wall between squares</button>
+   <p id="edge-status" role="status"></p>
+   <ul id="edge-list" aria-label="Walls between squares"></ul>
+  </fieldset>
+  <fieldset id="closing"><legend>Return and ending</legend></fieldset>
+  <p id="validation" role="status" aria-live="polite">Enter the encounter details.</p>
+  <button id="download" type="submit" disabled>Download encounter JSON</button>
+ </form>
+ <h2>Start the table</h2>
+ <p>Stop this editor after downloading. With two separately reviewed character saves, run <code>node human-gm/prepare-party.mjs NEW_TABLE FIRST_SAVE SECOND_SAVE --encounter FILE</code>, replacing the placeholders with your private file paths. Use the documented local table launch steps and give each player only their own seat credential.</p>
+</main>
+<script type="module" src="/editor.mjs"></script>
+</html>

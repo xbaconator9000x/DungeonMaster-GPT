@@ -1,0 +1,236 @@
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { engine } from '../engine.mjs';
+import { authoredRoutes, waypostCanReport, quarryScenario } from '../web/waypost-demo.mjs';
+import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
+
+const assets=new Map([
+ ['/', ['text/html', 'seat.html']],
+ ['/seat.css', ['text/css','seat.css']],
+ ['/seat.mjs', ['text/javascript','seat.mjs']],
+].map(([route,[mime,file]])=>[route,[mime,readFileSync(new URL(file,import.meta.url))]]));
+const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
+ 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+const tokenPattern=/^[0-9a-f]{64}$/;
+const actorId=/^[a-z][a-z0-9-]{0,63}$/;
+const receiptId=/^[a-z0-9][a-z0-9-]{0,63}$/;
+const same=(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b));
+function denied(status,message){throw Object.assign(Error(message),{status});}
+const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
+const sameScene=(s,a)=>!s.maps||a.mapId===s.activeMap;
+import { localEncounter } from '../web/local-encounter.mjs';
+const scenario=s=>s.campaign?.id===quarryScenario.id?quarryScenario:s.campaign?.id==='local-encounter-v1'?localEncounter(s.localEncounter):null;
+const hostedWaypost=s=>s.localPlayerSeats==='two-reviewed-pcs-v1'&&['waypost-mini',quarryScenario.id,'local-encounter-v1'].includes(s.campaign?.id);
+const liveSentinel=s=>hostedWaypost(s)&&s.activeMap==='waypost'&&s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp>0;
+const revealedSentinel=s=>{
+ if(!liveSentinel(s))return false;
+ const start=s.events.findLastIndex(event=>event.command?.type==='start');
+ return start>=0&&(s.events[start].command.revealSentinel===true||
+  s.events.slice(start+1).some(event=>event.command?.type==='revealWaypostSentinel'));
+};
+const atCheckpoint=s=>s.events.some(event=>event.command?.type==='sessionCheckpoint');
+const waypostAction=s=>{
+ if(!hostedWaypost(s))return null;
+ if(s.combat?.order.includes('sentinel')&&s.actors.sentinel?.hp===0)return 'finish';
+ if(authoredRoutes(s).some(route=>route.id==='warden'))return 'travel';
+ if(waypostCanReport(s))return 'report';
+ if(!s.combat&&s.activeMap==='warden'&&s.quests.lantern?.status==='completed'&&!atCheckpoint(s))return 'checkpoint';
+ return null;
+};
+// A coordinate grid, not a dungeon reveal: never send terrain, walls, links, hidden features,
+// other player seats, or an unrevealed opponent in this projection.
+function seatBoard(s,actors){
+ const m=s.maps?.[s.activeMap]??s.map;
+ if(!m||![m.width,m.height].every(n=>Number.isInteger(n)&&n>0&&n<=200))return null;
+ return {width:m.width,height:m.height,tokens:actors
+  .filter(([,a])=>a?.pos&&Number.isInteger(a.pos.x)&&Number.isInteger(a.pos.y)&&a.pos.x>=0&&a.pos.y>=0&&a.pos.x<m.width&&a.pos.y<m.height)
+  .map(([kind,a])=>({kind,name:a.name,x:a.pos.x,y:a.pos.y}))};
+}
+const steps={north:[0,-1],east:[1,0],south:[0,1],west:[-1,0]};
+function stepCommand(s,a,dir,base){
+ if(!Object.hasOwn(steps,dir))return null;
+ const [dx,dy]=steps[dir],p={x:a.pos.x+dx,y:a.pos.y+dy};
+ return {...base,type:'move',actor:a.id,path:[p]};
+}
+function seatSteps(e,s,a,gm){
+ const c=s.combat;
+ if(!c||c.pending||c.economy.move<5||current(s)!==a?.id||a.hp<=0)return [];
+ // Player previews are limited to the explicitly shared encounter and discovered cells.
+ if(!gm&&!revealedSentinel(s))return [];
+ const known=gm||s.config?.fogOfWar===false?null:s.maps?.[s.activeMap]?.discovered??[];
+ return Object.keys(steps).filter(dir=>{
+  const cmd=stepCommand(s,a,dir,{id:'table-movement-preview',expectedRevision:s.revision,playerApproved:!gm});
+  const [p]=cmd.path;
+  if(known&&!known.some(q=>q.x===p.x&&q.y===p.y))return false;
+  // A discarded resolution uses the same terrain, budget and reaction rules as a real step.
+  try{e.resolve(s,cmd);return true;}catch{return false;}
+ });
+}
+const viewFor=(e,s,actor)=>{
+ const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
+ if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
+ // Do not use the global DM projection: this seat gets only its own token and turn data.
+ return {revision:s.revision,sceneAvailable:true,location:s.location,
+  ...(revealedSentinel(s)?{notice:'The GM revealed '+s.actors.sentinel.name+' on the map.'}:{}),
+  board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
+  ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
+  self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
+  combat:c?{round:c.round,ownTurn,
+   ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
+  }:null};
+};
+async function body(req){
+ if((req.headers['content-type']??'').split(';')[0]!=='application/json')denied(415,'Use application/json.');
+ let n=0;const parts=[];
+ for await(const chunk of req){n+=chunk.length;if(n>6000)denied(413,'Request is too large.');parts.push(chunk);}
+ let input;try{input=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{denied(400,'Invalid request body.');}
+ if(!input||typeof input!=='object'||Array.isArray(input))denied(400,'Invalid request body.');
+ return input;
+}
+const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
+
+function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}, reviewedOnly=false){
+ if(!Array.isArray(seats)||seats.length!==2)
+  denied(400,'The private credentials file needs exactly two entries in seats, one for each player.');
+ const invalidId=seats.findIndex(x=>!x||typeof x.actor!=='string'||!actorId.test(x.actor));
+ if(invalidId!==-1)
+  denied(400,'Seat '+(invalidId+1)+' needs a valid actor ID. Use the ID from the private save, not the display name.');
+ if(seats[0].actor===seats[1].actor)
+  denied(400,'The two seats use the same actor ID. Assign a different player character to each seat.');
+ if(typeof gmToken!=='string'||!tokenPattern.test(gmToken))
+  denied(400,'gmToken must be 64 lowercase hexadecimal characters. Generate it privately before retrying.');
+ const invalidToken=seats.findIndex(x=>typeof x.token!=='string'||!tokenPattern.test(x.token));
+ if(invalidToken!==-1)
+  denied(400,'Seat '+(invalidToken+1)+' needs a token of 64 lowercase hexadecimal characters. Generate it privately before retrying.');
+ if(new Set([gmToken,...seats.map(x=>x.token)]).size!==3)
+  denied(400,'The GM and both seats must have different tokens. Replace the duplicate in the private credentials file.');
+ const load=()=>readSave(path,e.validate);
+ const opted=seats.map(s=>({token:s.token,actor:s.actor}));
+ function validateSeats(s,startup=false){
+  const out=opted.flatMap((seat,i)=>Object.hasOwn(s.actors,seat.actor)&&e.playerControlled(s.actors[seat.actor])&&
+    (!s.localPlayerSeats||s.actors[seat.actor].control==='player')?[]:[i+1]);
+  if(out.length)denied(409,startup?
+    (out.length===2?'Seats 1 and 2 do not match':'Seat '+out[0]+' does not match')+
+    ' eligible player actors in this save. Check that you paired the right files and copied the actor IDs, not display names.':
+    'This save does not match the configured player seats.');
+ }
+ let saved;
+ try{saved=load();}
+ catch{denied(422,'The private save is missing, unreadable or invalid. Check the save argument or retry with a known-good copy.');}
+ if(reviewedOnly&&saved.localPlayerSeats!=='two-reviewed-pcs-v1')
+  denied(409,'Create a private table from two independently reviewed characters before generating seat credentials.');
+ validateSeats(saved,true);
+ return {path,e,gmToken,opted,load,validateSeats};
+}
+
+export function checkLocalHumanTable(options,{reviewedOnly=false}={}){validateTable(options,reviewedOnly);}
+
+/** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
+export function createLocalHumanTable(options){
+ const {path,e,gmToken,opted,load,validateSeats}=validateTable(options);
+ function auth(req){
+  const header=req.headers.authorization??'';
+  if(!header.startsWith('Bearer '))denied(401,'A local table credential is required.');
+  const token=header.slice(7);
+  if(!tokenPattern.test(token))denied(401,'Invalid table credential.');
+  if(same(token,gmToken))return {gm:true};
+  const seat=opted.find(s=>same(token,s.token));
+  if(!seat)denied(401,'Invalid table credential.');
+  return {gm:false,actor:seat.actor};
+ }
+ function command(s,actor,input){
+  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==s.revision)denied(409,'The shared campaign changed. Load the latest view.');
+  if(typeof input.id!=='string'||!receiptId.test(input.id))denied(400,'A valid action ID is required.');
+  const id='table-'+(actor.gm?'gm':actor.actor)+'-'+input.id;
+  if(s.events.some(event=>event.id===id))denied(409,'That action has already been applied.');
+  const base={id,expectedRevision:s.revision};
+  if(input.type==='start'){
+   if(!actor.gm)denied(403,'Only the GM may start an encounter.');
+   if(s.combat)denied(409,'An encounter is already active.');
+   if(!Array.isArray(input.participants)||input.participants.length<2||input.participants.length>20||
+     !input.participants.every(id=>typeof id==='string'&&Object.hasOwn(s.actors,id)))denied(400,'Choose encounter participants.');
+   if(input.revealSentinel===true&&(!hostedWaypost(s)||!input.participants.includes('sentinel')))denied(400,'Include the sentinel before revealing it.');
+   return {...base,type:'start',participants:input.participants,...(input.revealSentinel===true?{revealSentinel:true}:{})};
+  }
+  if(input.type==='set-movement-opening'){
+   if(!actor.gm)denied(403,'Only the GM may open or close a wall edge.');
+   const {x,y,axis,open}=input;
+   if(!Number.isInteger(x)||!Number.isInteger(y)||!['east','south'].includes(axis)||typeof open!=='boolean')denied(400,'Choose a wall edge and its intended opening state.');
+   return {...base,type:'setLocalMovementOpening',edge:{x,y,axis},open,dmApproved:true};
+  }
+  if(input.type==='reveal-sentinel'){
+   if(!actor.gm)denied(403,'Only the GM may reveal the opponent.');
+   if(!liveSentinel(s)||revealedSentinel(s))denied(409,'That reveal is not available.');
+   return {...base,type:'revealWaypostSentinel',dmApproved:true};
+  }
+  if(['finish','travel','report','checkpoint'].includes(input.type)){
+   if(!actor.gm)denied(403,'Only the GM may advance this scene.');
+   if(waypostAction(s)!==input.type)denied(409,'That Waypost step is not available.');
+   if(input.type==='finish')return {...base,type:'endCombat'};
+   if(input.type==='travel'){
+    const route=authoredRoutes(s).find(r=>r.id==='warden');
+    return {...base,type:'enterMap',mapId:route.id,minutes:route.minutes,positions:route.positions,dmApproved:true};
+   }
+   if(input.type==='report')return {...base,type:'quest',quest:'lantern',status:'completed',progress:1};
+   return {...base,type:'sessionCheckpoint',summary:scenario(s)?.summary??'Both adventurers returned the lantern to the road warden.',nextStep:scenario(s)?.end??'The Waypost adventure is complete.',dmApproved:true};
+  }
+  if(typeof input.actor!=='string'||!Object.hasOwn(s.actors,input.actor))denied(403,'That actor is not assigned to this seat.');
+  const a=s.actors[input.actor];
+  if(actor.gm?e.playerControlled(a):input.actor!==actor.actor)denied(403,'That actor is not assigned to this seat.');
+  if(!s.combat||current(s)!==a.id)denied(409,'Wait for this actor’s turn or reaction.');
+  const turn={...base,actor:a.id,playerApproved:!actor.gm};
+  if(s.combat.pending){
+   if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first. This proof supports declining it.');
+   return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
+  }
+  if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
+  if(input.type==='step'){
+   if(typeof input.direction!=='string'||!seatSteps(e,s,a,actor.gm).includes(input.direction))denied(409,'That step is unavailable.');
+   return stepCommand(s,a,input.direction,turn);
+  }
+  if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
+  // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
+  if(input.type==='attack'&&!actor.gm){
+   if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
+   return {...turn,type:'attack',target:'sentinel'};
+  }
+  if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target))return {...turn,type:'attack',target:input.target};
+  denied(400,'That action is not available in this local prototype.');
+ }
+ const server=createServer(async(req,res)=>{
+  try{
+   // Only the exact bound loopback origin may use this interface. Never grant CORS.
+   const host='127.0.0.1:'+server.address().port;
+   if(req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host)||
+      ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site']))denied(403,'Only this local table origin is accepted.');
+   const asset=assets.get(req.url);
+   if(req.method==='GET'&&asset){
+    res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
+   }
+   const actor=auth(req);
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   if(req.method==='GET'&&req.url==='/view'){
+    const s=load();validateSeats(s);return send(res,200,project(s));
+   }
+   if(req.method==='POST'&&req.url==='/act'){
+    const input=await body(req);
+    const result=withSaveLock(path,()=>{
+     const s=load();validateSeats(s);const cmd=command(s,actor,input);
+     let next;try{next=e.resolve(s,cmd).state;}catch{denied(409,'The engine rejected this action. Refresh and choose a legal action.');}
+     writeSave(path,next);
+     const checked=load();
+     if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
+     return {saved:true,...project(checked)};
+    });
+    return send(res,200,result);
+   }
+   denied(404,'Unknown local table operation.');
+  }catch(error){
+   if(!res.headersSent)send(res,error.status??500,{error:error.status?error.message:'The local table could not complete this request.'});
+  }
+ });
+ return {server,listen:(port=0,onReady)=>server.listen(port,'127.0.0.1',onReady)};
+}

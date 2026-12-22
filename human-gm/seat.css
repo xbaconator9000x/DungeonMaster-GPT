@@ -1,0 +1,39 @@
+:root{color-scheme:dark;background:#171b21;color:#f4f0e8;font:100%/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:66rem;margin:auto;padding:clamp(1rem,3vw,2rem)}
+:focus-visible{outline:3px solid #ffc779;outline-offset:3px}
+h1,h2,h3,p{margin:0 0 .65rem}
+h2{font-size:1.75rem}h3{font-size:1.125rem}
+.eyebrow{color:#ffd18b;font-size:.875rem;font-weight:700}
+form,section{min-width:0}
+.table-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:'map actions';gap:1rem;margin:1rem 0}
+.table-layout>section{background:#212832;border:1px solid #697384;border-radius:.75rem;padding:1rem}
+#action-panel{grid-area:actions} #map-panel{grid-area:map}
+#grid{max-width:32rem;margin-top:1rem}
+svg{display:block;width:100%;height:auto;background:#111822}
+.map-step{cursor:pointer}
+.map-step rect{fill:#26485b;stroke:#85ddee;stroke-width:.06}
+.map-step path{fill:none;stroke:#f4f0e8;stroke-width:.09;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.map-step:hover rect{fill:#3a6073}
+.grid-line{fill:none;stroke:#678097;stroke-width:.04}
+.token{stroke:#111822;stroke-width:.07}
+.token.self,.token.party{fill:#85ddee}.token.opponent{fill:#ffd18b}
+.marker{text-anchor:middle;dominant-baseline:central;font:bold .44px system-ui;fill:#111822}
+#map-tokens{padding-left:1.6rem}
+#participants{margin:0 0 .75rem}
+#participants label{display:block}
+#controls{display:flex;flex-wrap:wrap;gap:.6rem}
+input,button{font:inherit}
+input[type=password]{width:min(100%,28rem);display:block;margin:.4rem 0 .75rem;padding:.65rem}
+button{min-height:44px;padding:.5rem .85rem;border:1px solid #94a5bc;border-radius:.4rem;background:#39485c;color:#fff;font-weight:650;cursor:pointer;text-align:left}
+#encounter button{margin:.65rem 0}
+#revision{color:#c1ccda;font-size:.875rem}
+[hidden]{display:none!important}
+@media(max-width:640px){.table-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:'actions' 'map'} #controls button{flex:1 1 auto}}
+
+.gm-terrain-rough{fill:#72552b;stroke:#ffc779;stroke-width:.04;stroke-dasharray:.12 .08}
+.gm-terrain-wall{fill:#525e6f;stroke:#e3e8ed;stroke-width:.09}
+.gm-edge{stroke-width:.13}
+.gm-edge.is-closed{stroke:#e3e8ed}
+.gm-edge.is-open{stroke:#86e6b0;stroke-dasharray:.14 .15}

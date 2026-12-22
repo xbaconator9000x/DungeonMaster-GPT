@@ -1,22 +1,32 @@
+import {localOpening,localTerrainSquares} from './local-encounter.mjs';
 // An original, self-contained two-scene campaign, with no private saves or sourcebook prose.
-export function waypostDemo(engine) {
- const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:9,height:8,scaleFeet:5,walls:[],difficult:[],features:[],discovered:[]});
+export const quarryScenario={
+ id:'quarry-mini',title:'The Bell at Slate Quarry',site:'Slate Quarry',returnSite:'Quarry Office',
+ premise:'Recover the shift bell from the loose slate construct before the quarry reopens.',
+ opponent:'Slate Construct',goal:'Return the shift bell',travel:'Return to the quarry office',report:'Hand over the bell',
+ outcome:'Bell returned',summary:'Both adventurers returned the shift bell to the quarry keeper.',
+ end:'The quarry adventure is complete.'
+};
+export function waypostDemo(engine, scenario=null) {
+ const cells=localTerrainSquares(scenario);
+ const points=kind=>cells.filter(p=>p.kind===kind).map(p=>({x:p.column-1,y:p.row-1}));
+ const map=(id,name,kind,links,terrain)=>({id,name,kind,links,terrain,width:scenario?localOpening.width:9,height:localOpening.height,scaleFeet:5,...(id==='waypost'&&scenario?.movementEdges?{movementEdges:scenario.movementEdges}:{}),walls:id==='waypost'?points('wall'):[],difficult:id==='waypost'?points('rough'):[],features:[],discovered:[]});
  const state=engine.newCampaign({
-  id:'waypost-mini',title:'A Light at the Waypost',premise:'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
-  startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{x:3,y:5}},companions:[],
+  id:scenario?.id??'waypost-mini',title:scenario?.title??'A Light at the Waypost',premise:scenario?.premise??'The road warden sent you to recover the waypost lantern from a scrap sentinel.',
+  startMap:'waypost',config:{...engine.defaultConfig(),fogOfWar:false},player:{name:'Waypost runner',pos:{...localOpening.first}},companions:[],
   maps:[
-   map('waypost','Old Waypost','battlefield',[{to:'warden',label:'Return to the road warden',hidden:false,arrival:[{x:3,y:6},{x:2,y:6},{x:4,y:6}],requiresDefeat:'sentinel',minutes:10}],[{x:3,y:4,type:'rubble'},{x:2,y:4,type:'stone'}]),
-   map('warden','Warden’s Shelter','settlement',[],[{x:3,y:4,type:'wood'},{x:3,y:5,type:'road'}])
+   map('waypost',scenario?.site??'Old Waypost','battlefield',[{to:'warden',label:scenario?.travel??'Return to the road warden',hidden:false,arrival:[{x:3,y:6},{x:2,y:6},{x:4,y:6}],requiresDefeat:'sentinel',minutes:10}],scenario?[{x:4,y:3,type:'stone'},{x:5,y:3,type:'rubble'}]:[{x:3,y:4,type:'rubble'},{x:2,y:4,type:'stone'}]),
+   map('warden',scenario?.returnSite??'Warden’s Shelter','settlement',[],[{x:3,y:4,type:'wood'},{x:3,y:5,type:'road'}])
   ],
  });
  // This objective is part of the authored starting scenario, not a player grant.
- state.quests.lantern={title:'Return the waypost lantern',status:'active',progress:0,target:1};
+ state.quests.lantern={title:scenario?.goal??'Return the waypost lantern',status:'active',progress:0,target:1};
  return engine.resolve(state,{type:'spawnEncounter',id:'waypost-setup',expectedRevision:state.revision,dmApproved:true,enemies:[
-  {id:'sentinel',name:'Scrap Sentinel',pos:{x:3,y:4},hp:6,ac:10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
+  {id:'sentinel',name:scenario?.opponent??'Scrap Sentinel',pos:{...localOpening.opponent},hp:scenario?.hp??6,ac:scenario?.ac??10,speed:0,initiativeModifier:0,ability:{str:0,dex:0,con:0,int:0,wis:0,cha:0},attack:{name:'Scrap claw',bonus:0,dice:1,sides:4,mod:0,range:5,type:'slashing'}}
  ]}).state;
 }
 export function waypostCanReport(s) {
- return s.campaign?.id==='waypost-mini'&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
+ return ['waypost-mini',quarryScenario.id,'local-encounter-v1'].includes(s.campaign?.id)&&s.activeMap==='warden'&&!s.combat&&s.actors.pc?.hp>0&&s.actors.sentinel?.hp===0&&s.quests.lantern?.status==='active';
 }
 
 // An authored, optional helper. Not built from any character class, summon or feat.

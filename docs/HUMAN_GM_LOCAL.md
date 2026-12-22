@@ -1,0 +1,141 @@
+# Private local human-GM proof
+
+This is a separate experimental operator interface, not the ChatGPT DM mode. It uses the same engine and private save on the same computer. A human GM and two authenticated actor seats can read different views and commit permitted turns against a single revision-checked campaign.
+
+**Engine scope:** the private Waypost can seat two independently created SRD level-one PCs. The older demo can still seat a PC and an assigned companion. The ChatGPT DM entry point still requires one PC. This is not remote multiplayer, browser accounts, public hosting, invitation delivery, or a finished tabletop client. GM/operator access is local and trusted; keep the save and role credentials outside source control.
+
+## Quick start: run and reopen your own encounter
+
+This is for one GM and two players using separate browser profiles on the **same computer**. Run the commands from the repository root with Node.js 20 or later.
+
+1. Run `node human-gm/author-encounter.mjs`. Open the printed local address, fill in the encounter, choose **Download encounter JSON**, then stop the editor with Ctrl+C.
+2. Create and review two separate characters using the [guided creator](CHAT_PLAY.md). Finalise each character and stop before taking any adventure turns. Use a private folder outside the checkout for the encounter, character saves, table save and credentials.
+3. Set the five paths below to your actual files. Use new filenames for the table and seat files. The first command checks your inputs without writing a save; only continue if each command succeeds.
+
+   ```sh
+   (
+   set -eu
+   ENCOUNTER="/path/to/private/encounter.json"
+   FIRST="/path/to/private/first-character.json"
+   SECOND="/path/to/private/second-character.json"
+   TABLE="/path/to/private/table.json"
+   SEATS="/path/to/private/seats.json"
+
+   node human-gm/prepare-party.mjs --check "$TABLE" "$FIRST" "$SECOND" --encounter "$ENCOUNTER"
+   node human-gm/prepare-party.mjs "$TABLE" "$FIRST" "$SECOND" --encounter "$ENCOUNTER"
+   node human-gm/local-cli.mjs --generate-seats "$TABLE" "$SEATS"
+   node human-gm/local-cli.mjs "$TABLE" "$SEATS"
+   )
+   ```
+
+4. Open [the local table](http://127.0.0.1:8788) in three separate browser profiles. The GM enters `gmToken` from the private seat file. Give each player only the token for their own seat: `pc` is the first character, `pc-two` is the second. Enter tokens in the join form, not the address bar.
+
+**Stop and return later.** Wait for the current action to save, note the location and revision shown at the table, then press Ctrl+C in the server terminal. Keep both the table save and its seat file. To reopen, substitute the **same** paths and run:
+
+```sh
+TABLE="/path/to/private/table.json"
+SEATS="/path/to/private/seats.json"
+node human-gm/local-cli.mjs --check "$TABLE" "$SEATS" &&
+  node human-gm/local-cli.mjs "$TABLE" "$SEATS"
+```
+
+Rejoin with the same three tokens and check the location and revision match. Don't run preparation or seat generation again, even if a browser asks you to re-enter a token. Don't tunnel the local address or share the seat file. See [Start the local server](#start-the-local-server) for seat mismatch troubleshooting.
+
+## Play with two independently created PCs
+
+1. Create each character in its own private guided SRD save using `node chat-cli.mjs new-campaign PRIVATE_SAVE` and the review and approval flow in [CHAT_PLAY.md](CHAT_PLAY.md). Stop immediately after finalising each character. Do not use an existing adventure save to transfer progress.
+2. On the GM’s computer, run `node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE`. This creates a new fictional Waypost table, never overwrites your files, and rebuilds the selected characters through the same reviewed creator; no source notes, adventure events or old inventory gains are transferred.
+3. Generate a private credentials file for that table:
+
+   ```sh
+   node human-gm/local-cli.mjs --generate-seats NEW_PRIVATE_TABLE NEW_PRIVATE_CREDENTIALS_FILE
+   ```
+
+   Choose a fresh filename in a private folder outside the checkout. The command assigns the first character to `pc` and the second to `pc-two`, writes three different random credentials (file mode `0600` on Unix-like systems), and prints none of them. It will not replace an existing file, change the save or start a server. It only accepts a private table prepared from two reviewed PCs; the older companion demo uses manual setup below. Use the same save and credentials files to restart the table.
+
+### Check the setup before making a save
+
+Put `--check` before the new table path. For example, to check your authored encounter:
+
+```sh
+node human-gm/prepare-party.mjs --check NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE --encounter MY_ENCOUNTER.json
+```
+
+The check uses the same encounter validation, reviewed-character replay and
+engine setup as creation. It also checks that the destination folder exists
+and that the filename is free. It does not create a save or lock, start the
+server, or need seat credentials. Remove `--check` to create the table.
+Creation validates again and takes the normal lock; another process can
+still take the filename between the two commands.
+
+## Play the local Waypost through to the end
+
+Start the encounter with both PCs and the Scrap Sentinel. Leave **Reveal Scrap Sentinel to players** unticked to try a delayed reveal. On the same computer, join as GM and as both players in three separate browser profiles. Start the encounter and confirm each player sees only their own token and has no attack target. In the GM window, press **Reveal Scrap Sentinel to players** under Turn controls. Both players get a short notice and see the Sentinel token; the active player can now target it without the reveal costing their Action. Restart the server with the same files and rejoin to check that the encounter remains revealed. You can still tick the checkbox before starting to reveal it immediately. After it is down, the GM chooses **Record victory**, **Return to the warden**, **Hand over the lantern**, and **Save completed session**. These controls appear only when their corresponding step is available. Every successful action already persists locally; the final checkpoint records the completed outcome. Close and restart with the same private table and credential files, then have each browser seat join again.
+
+## Start the local server
+
+1. Use the new private two-character table above, or a private copy of fictional `campaign/companion-demo.json` for the original PC and companion demo (`pc` and `clockwork-demo`). Do not use the same file concurrently with the chat DM.
+2. Use the generated private credentials file for a reviewed two-PC table. For the older companion demo or an explicitly configured table, create a private credentials file readable only by the operator. Required keys are `gmToken` and `seats`; seats must have distinct `actor` and `token` values. Generate each token independently with Node’s `randomBytes(32).toString('hex')`. Never put these credentials in URLs, logs, public examples, GitHub or player-facing narration.
+3. When reopening a table, optionally run `node human-gm/local-cli.mjs --check PRIVATE_SAVE PRIVATE_CREDENTIALS_FILE` first. This checks that the existing save loads and both configured seats match it, using the same checks as startup. It prints no credentials or campaign details, changes neither file and starts no listener. It does not check port availability or future write access. Then run `node human-gm/local-cli.mjs PRIVATE_SAVE PRIVATE_CREDENTIALS_FILE`. It listens only on `127.0.0.1:8788` by default. Do not expose/tunnel that port. Open that exact address in Chromium or another browser. Use separate local browser profiles for GM and seats where appropriate. Give each player only their credential. Type or paste the credential into the form, never into the address bar. Credentials stay in page memory; leaving or reloading requires entering them again.
+   If the check names a seat number, it means that entry's position in the private `seats` array, starting at 1. For a seat mismatch, confirm that the save and credentials belong to the same table, then check that each entry uses an eligible actor's ID from that save, not its display name. Correct the private credentials or select the right save and run `--check` again. Do not edit the campaign save just to make the check pass. Neither the check nor its errors print IDs or token values.
+
+
+The page refreshes the shared revision automatically. The GM chooses the encounter participants; each player sees and acts for their own actor only. The scene grid shows only authorised marker positions. It does not publish the dungeon layout or other players’ tokens to a player seat. In the authored two-PC Waypost only, the GM may explicitly reveal its sentinel when starting or during its active encounter; that is the only player attack target exposed. You can act while an automatic refresh is in progress. If the table has already changed, the action is refused and the seat refreshes without resubmitting.
+
+Local calls use an `Authorization: Bearer TOKEN` header, not session cookies. `GET /view` returns full authoritative state to the GM; **never send that raw response to a player**. A player seat sees its own token, public location, campaign revision, combat round, and only its own action, movement or reaction. It does not receive the other seat’s stats, hidden features, notes, raw events or global map projection.
+
+`POST /act` accepts application/json and a unique action ID, the observed `expectedRevision` and the requested `type`. The GM can start an encounter with an explicit `participants` list, then direct its NPC only. In the first proof, players choose only `dodge`, `end-turn` or `decline-reaction` on their own current actor. An unapproved target or hidden map query is not an action. GM-controlled active NPCs can also move or attack. The engine applies the command, the interface stores and verifies the shared private revision, and it returns only the caller’s authorised projection. On conflict, refresh; do not replay the old command.
+
+`node human-gm/local-table-test.mjs` performs actual independent local HTTP requests with ephemeral fictional credentials and saves. It checks role separation, shared-turn progression, wrong actor denial, stale and replayed requests, privacy of hidden map content and private notes, and persisted revision agreement. `node human-gm/browser-test.mjs` requires the repository’s pinned Playwright Chromium. It exercises the real page with three isolated browser contexts. `node human-gm/two-pc-test.mjs` replays independent Fighter and Rogue creations, checks both initiative turns, and closes and restarts the local server against the same save. `node human-gm/waypost-browser-test.mjs` runs the real two-PC Waypost UI through a player attack, victory, travel, report, checkpoint and cold browser/server restart. A general target publisher, authoring, terrain and interactive tactical maps, remote security and campaigns beyond this authored scenario remain separate work.
+
+### Reading the table
+
+The scene map shows numbered tokens and a text list with their column and row. The GM sees active-scene actors, difficult ground (dotted squares), solid wall squares, and wall edges (solid when closed, dashed when open). The GM-only list names each feature and its coordinates; a player sees their own token and the Waypost opponent only while the GM has explicitly revealed it in a live encounter. The player map does not draw terrain, hidden features, or the other seat’s token. The grid is for orientation, not an editor or a movement control.
+
+Each window shows its seat and current turn. Use Tab to reach controls and Enter or Space to activate a button. If the action you used disappears after it is saved, focus moves to the Turn controls heading instead of resetting to the top of the page. On a narrow screen turn controls appear above the map. Sharing the map view does not change the requirement to run all browser seats on the same local computer.
+
+During the revealed Waypost encounter, the active player can choose a **Move north/east/south/west** button with touch or Tab then Enter. The scene map follows the token after the engine saves the step; the turn panel shows remaining movement. Each step uses the existing terrain, movement cost and reaction rules, not the main Action. Unavailable directions are omitted. The GM can step the active opponent, not a player’s token. This is one-square tactical movement, not drag-to-path, exploration, a terrain reveal, or a live visibility editor.
+
+### Choose a different original scenario
+
+Append `quarry` to the preparation command to open **The Bell at Slate Quarry** with the same two reviewed seats and a new private save path. Start the Slate Construct encounter, reveal it when ready, then return the bell to the Quarry Office. Omit the selector or pass `waypost` for the original table. These are two bundled examples using the same local encounter pattern, not arbitrary campaign import or authoring.
+
+### Reopen an encounter draft
+
+Choose an encounter JSON file in the authoring page. A valid file shows a preview of every field. Select **Replace editor fields with this preview** to load it, or **Discard preview** to leave your draft alone. An invalid file does not change the draft. Edit the fields and use **Download encounter JSON** to save a new copy. This does not overwrite the selected file, start a table or change an existing session. To play the new version, prepare a new private table with the downloaded copy.
+
+### Use your own scenario labels
+
+On the GM computer, run `node human-gm/author-encounter.mjs` and open the printed local address. Start from the example or fill in the fields yourself. Invalid entries block **Download encounter JSON**. The editor does not read character saves, start a table or collect seat credentials. Stop it with Ctrl+C after downloading the file.
+
+**Bring in painted terrain from Waymark:** In Waymark, set the map to 10 columns by 8 rows, paint tiles, then choose **Import & export → Save editable JSON**. In the encounter editor, open **Import from Waymark** and select that file. Choose one painted material for difficult ground or solid wall, or one different material for each. If the file also contains drawn walls, rooms, paths or props, the preview lists their counts. Tick **Use painted tiles only and leave those layers out** if you want to continue. Drawn walls are edges, not blocked squares; they use a separate preview and action. The original Waymark file stays unchanged. Check the coordinates before selecting **Replace opening terrain**. All other tiles become open ground, and the encounter's words and stats stay as they were. **Undo terrain edit** restores the previous terrain.
+
+Use a tile-only map or export a copy without paths, rooms, drawn walls or props; those elements are rejected rather than turned into collision by guesswork. The import does not transfer visuals or lighting. The same 16-square cap, protected starting locations and connected route check apply. The JSON is read in the browser, not uploaded.
+
+If you prefer to edit JSON directly, copy `human-gm/examples/glasshouse.json` to a private file and edit its eleven text fields and two numbers, then run:
+
+```sh
+node human-gm/prepare-party.mjs NEW_PRIVATE_TABLE FIRST_FINALIZED_SAVE SECOND_FINALIZED_SAVE --encounter MY_ENCOUNTER.json
+```
+
+This uses the same two-scene encounter rules and layout as Quarry, with your own names, premise, objective, route and ending. It does not import maps, custom abilities, scripting, additional enemies or saves. Set enemy HP to 1–30 and AC to 8–18. All label, HP and AC fields are required; unknown fields are rejected. Paint up to 16 opening terrain squares. Choose **Difficult ground**, **Solid wall**, or **Erase terrain**, then tap a square. With a keyboard, Tab to the grid, use the arrow keys, and press Space or Enter. Alternatively, enter the column (1–10 from the left) and row (1–8 from the top), then choose **Apply terrain tool**. Painting an existing square replaces its terrain. Choose **Straight row or column** and activate both endpoints to paint or erase a full line in one edit. **Cancel line** discards the first endpoint; **Undo terrain edit** restores the grid before the last completed edit. A line through a start or past the 16-square cap makes no changes. The three starting squares are unavailable. Difficult ground costs 10 ft to enter instead of 5 ft; walls block movement and sight. Leave all open squares connected and a route to the opponent, without relying on walking through its square. You can edit a disconnected draft but can’t export it until the route is fixed. Downloaded terrain is stored as a list in map order, with one type per square; the import preview shows each entry. Older files with one difficult square, one wall, or no terrain still open. The opening grid size, starts and return scene are still fixed. The table still does not disclose terrain layouts to player seats. Keep most labels to 60 characters and premise/summary/ending to 180; input is plain UTF-8 JSON up to 8 KiB. Start with the example and use the same private local server steps above.
+
+### Walls between squares in encounter JSON
+
+Advanced local setup: add optional `"movementEdges": [{"x":4,"y":5,"axis":"east"}]` to an encounter JSON file and pass it to the existing `--encounter FILE` setup command. Coordinates are **zero-based**. East blocks movement between column 5 and 6 of row 6; south would block between row 6 and 7 of column 5. Each entry is one internal edge, not a blocked square, and applies in both directions. At most 16 unique boundaries are supported. Leave all walkable cells connected and a route to the opponent, or setup will reject the file.
+
+These boundaries also block sight and targeting when the line between the centres of the two squares crosses a wall, including at an angle. A line that passes exactly through a grid corner is blocked only when walls close both sides of that corner. Brushing one exposed wall end does not block the shot. A blocked attack is denied before a roll or spending the Action. Wall heights and partial cover from these edges are not modelled; move around the wall to get a clear shot. This does not change the GM’s explicit opponent reveal, publish wall locations to either player, or add a fog-of-war system. In Waymark, enable **Snap to grid**, draw straight walls on internal grid lines, and save editable JSON. In **Import from Waymark**, review **Drawn movement walls**, then select **Replace opening movement walls**. This replaces all movement walls, not terrain, and does not change the original file. Each segment becomes one wall per crossed square edge, up to 16 unique edges. Off-grid, diagonal, perimeter and oversized wall layers are not imported or rounded. Paths, rooms and props do not transfer.
+
+In the encounter editor, use **Walls between squares** to tap a short line between squares and place a wall. Tap the thick line again to remove it. For keyboard entry, choose a column, row and side, then select **Add wall between squares**. You can also remove any wall with its labelled button in the list. These edits only change the draft, not an existing table. Reopening encounter JSON previews its edges before replacing the draft, and downloading makes a new copy. The existing 16-wall limit and route validation still apply.
+
+On your turn, arrows on your local player map mark one-square steps the rules allow right now. Tap an arrow or use its keyboard-accessible Move button. The arrows use the same current choices as the buttons and do not reveal why a square is unavailable.
+
+To place several walls at once, enable **Place a straight run of walls** and choose two internal edges on the same grid line. The whole run counts as one edit, and **Undo wall edit** restores the previous walls. Turn the option off to cancel a pending run. To cut an opening before the session, enable **Erase walls along the run** and pick two edges on the same line. You can undo the whole cut at once. This edits the map; it does not create a door that can be opened or closed during play.
+
+**Open one wall edge during a session:** The GM seat lists **Open wall at
+column …, row …** for the active battlefield’s authored wall edges. Open
+one edge to let players move and see through it. Choose **Close wall** to
+restore the boundary. This does not spend anyone’s turn or movement, and
+saving and reopening the table keeps that opening. The player seats cannot
+toggle it and still do not receive the wall layout. This is one temporary
+opening per battlefield, not an interactable, locked or animated door.

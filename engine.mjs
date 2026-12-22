@@ -1,7 +1,8 @@
+import { edgeBlocksStep, validGridEdges } from './web/local-encounter.mjs';
 import { srdStep, buildSRDCharacter } from './srd-character.mjs';
 import { nextCharacterStep } from './chat-character.mjs';
 // Pure engine: inject RNG for tests; default Math.random for gameplay.
-export function engine(random=Math.random){
+export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function sourceCatalog(){
  return {
   hgtmh1:{title:"Heliana's Guide to Monster Hunting: Part 1",kind:"third-party",access:"reference",scope:["monster hunts","harvesting","crafting"],url:"https://www.dndbeyond.com/sources/dnd/hgtmh1"},
@@ -230,7 +231,12 @@ export function engine(random=Math.random){
  function validate(s){
   check(s.schema===1&&int(s.revision,0,Number.MAX_SAFE_INTEGER),"invalid schema/revision");if(s.rules)policy.validateProfile(s.rules);if(s.adventure)adventureStateSpec(s.adventure);if(s.config)validateConfig(s.config);if(s.maps){check(Object.hasOwn(s.maps,s.activeMap),"active map missing");for(const [id,m] of Object.entries(s.maps)){mapSpec(m);check(id===m.id&&m.links.every(l=>Object.hasOwn(s.maps,l.to)),"invalid map registry")}const m=s.maps[s.activeMap];check(m.scaleFeet===5&&s.map.width===m.width&&s.map.height===m.height&&JSON.stringify(s.map.walls)===JSON.stringify(m.walls)&&JSON.stringify(s.map.difficult)===JSON.stringify(m.difficult),"active geometry mismatch");}if(s.progress){check(Array.isArray(s.progress.awards)&&Array.isArray(s.progress.milestones)&&s.progress.pendingLevels&&new Set(s.progress.awards.map(a=>a.id)).size===s.progress.awards.length,"invalid progress ledger");}if(s.characterDraft)check(s.characterDraft.status==="draft"&&s.characterDraft.readyForPlay===false,"invalid character draft");
   check(s.map&&int(s.map.width,1,200)&&int(s.map.height,1,200)&&Array.isArray(s.map.walls)&&Array.isArray(s.map.difficult),"invalid map");
-  check(Object.values(s.actors).filter(a=>a.control==="player").length===1,"exactly one player");
+  const playerIds=Object.values(s.actors).filter(a=>a.control==="player").map(a=>a.id);
+  if(s.localPlayerSeats!==undefined){
+   check(localPlayerSeats===true&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&playerIds.length===2&&
+    playerIds.includes("pc")&&playerIds.includes("pc-two")&&playerIds.every(id=>s.actors[id]?.characterFinalized===true&&!s.actors[id]?.pet),
+    "invalid private human-GM player seats");
+  }else check(playerIds.length===1,"exactly one player");
   for(const [id,a] of Object.entries(s.actors)){
    check(a.id===id&&["player","companion","enemy"].includes(a.control),"invalid actor");if(a.pet){check(a.control==="companion"&&s.actors[a.pet.owner]?.control==="player"&&["steel-defender","custom"].includes(a.pet.kind)&&["free","owner-bonus","no-attack"].includes(a.pet.actionPolicy)&&Array.isArray(a.pet.upgrades),"invalid owned companion");if(a.pet.kind==="steel-defender")check(a.pet.actionPolicy==="owner-bonus"&&int(a.resources?.repair?.current,0,3)&&a.resources.repair.max===3,"invalid Steel Defender resources");check(a.inventory.filter(i=>i.attuned&&i.qty>0).length<=3,"pet attunement limit")}
    check(int(a.hp,0,a.maxHp)&&int(a.maxHp,1,100000)&&int(a.tempHp,0,100000),"invalid HP");
@@ -332,12 +338,15 @@ export function engine(random=Math.random){
   s.maps[s.activeMap]=compiled;return {assets:compiled.assets.length,edits:cmd.edits.length}
  }
 
+ const sameMovementEdge=(a,b)=>a.x===b?.x&&a.y===b?.y&&a.axis===b?.axis;
  function mapSpec(m){
   check(m&&key(m.id)&&words(m.name,100)&&["world","region","settlement","interior","dungeon","battlefield"].includes(m.kind)&&int(m.width,1,120)&&int(m.height,1,120),"invalid map identity or dimensions");
   check([5,10,30,100,500,5280].includes(m.scaleFeet)&&(["interior","dungeon","battlefield"].includes(m.kind)?m.scaleFeet===5:true),"invalid map scale");
   const at=p=>p&&int(p.x,0,m.width-1)&&int(p.y,0,m.height-1);
   for(const k of ["walls","difficult","terrain","features","discovered"]){check(Array.isArray(m[k])&&m[k].length<=14400&&m[k].every(at),"invalid map layer "+k)}
   for(const k of ["walls","difficult","terrain","discovered"])check(new Set(m[k].map(cellKey)).size===m[k].length,"duplicate map cell: "+k);
+  if(m.movementEdges!==undefined)check(localPlayerSeats&&m.kind==="battlefield"&&validGridEdges(m.movementEdges,m.width,m.height),"invalid local movement edges");
+  if(m.movementOpening!==undefined)check(localPlayerSeats&&m.kind==="battlefield"&&validGridEdges([m.movementOpening],m.width,m.height)&&m.movementEdges?.some(e=>sameMovementEdge(e,m.movementOpening)),"invalid local movement opening");
   check(m.terrain.every(t=>terrainTypes.includes(t.type)),"invalid terrain type");
   check(m.features.every(f=>key(f.id)&&words(f.label,100)&&["door","stairs","tree","pillar","water","furniture","landmark","trap","chest","light","cover","bridge","exit"].includes(f.kind)&&typeof f.hidden==="boolean"),"invalid map feature");
   check(new Set(m.features.map(f=>f.id)).size===m.features.length,"duplicate map feature");
@@ -349,6 +358,7 @@ export function engine(random=Math.random){
  function currentMap(s){return s.maps?.[s.activeMap]??null}
  function onMap(s,a){return !s.maps||a.mapId===s.activeMap}
  function geometry(s){return currentMap(s)??s.map}
+ function activeMovementEdges(s){const m=geometry(s);return m.movementOpening?m.movementEdges.filter(e=>!sameMovementEdge(e,m.movementOpening)):m.movementEdges}
  function elevation(s,pos){return geometry(s).elevation?.find(p=>p.x===pos.x&&p.y===pos.y)?.z??0}
  function distance3(s,a,b){return Math.max(distance(a,b),Math.abs(elevation(s,a)-elevation(s,b)))}
  function physical(s){const m=geometry(s);return !!(m.elevation||m.obstacles||m.visionRadius)}
@@ -528,11 +538,40 @@ export function engine(random=Math.random){
    if((m.obstacles??[]).some(o=>o.x===x&&o.y===y&&o[channel]&&z<ground+o.height-1e-7))return true;
   }return false
  }
+ // Trace the centre-to-centre line through grid edges. Compare the next x/y
+ // crossing times by integer cross-products so exact corners stay exact.
+ function boundaryOccludes(s,a,b){
+  const edges=activeMovementEdges(s);
+  if(!edges?.length)return false;
+  const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y),sx=Math.sign(b.x-a.x),sy=Math.sign(b.y-a.y);
+  const between=(x,y,nx,ny)=>edgeBlocksStep(edges,x,y,nx,ny);
+  let x=a.x,y=a.y,ix=0,iy=0;
+  while(ix<dx||iy<dy){
+   const tx=ix<dx?(2*ix+1)*dy:Infinity,ty=iy<dy?(2*iy+1)*dx:Infinity;
+   if(tx<ty){
+    if(between(x,y,x+sx,y))return true;
+    x+=sx;ix++;
+   }else if(ty<tx){
+    if(between(x,y,x,y+sy))return true;
+    y+=sy;iy++;
+   }else{
+    // One corner-touching endpoint leaves a side open. Two walls only
+    // occlude if they block both local routes around the vertex.
+    const nx=x+sx,ny=y+sy;
+    if((between(x,y,nx,y)||between(nx,y,nx,ny))&&
+       (between(x,y,x,ny)||between(x,ny,nx,ny)))return true;
+    x=nx;y=ny;ix++;iy++;
+   }
+  }
+  return false;
+ }
  function sight(s,a,b){
+  if(boundaryOccludes(s,a,b))return false;
   if(!physical(s)){const dx=b.x-a.x,dy=b.y-a.y,steps=Math.max(Math.abs(dx),Math.abs(dy));for(let i=1;i<steps;i++)if(blocked(s,{x:Math.round(a.x+dx*i/steps),y:Math.round(a.y+dy*i/steps)}))return false;return true}
   return !rayBlocked(s,{x:a.x+.5,y:a.y+.5,z:elevation(s,a)+5},{x:b.x+.5,y:b.y+.5,z:elevation(s,b)+5},"blocksSight")
  }
  function coverBetween(s,a,b){
+  if(boundaryOccludes(s,a,b))return {cover:0,visible:false,total:true};
   if(!physical(s))return sight(s,a,b)?{cover:0,visible:true,total:false}:{cover:0,visible:false,total:true};
   const from={x:a.x+.5,y:a.y+.5,z:elevation(s,a)+5};let blocked=0,total=0,seen=0;
   for(const x of [.2,.5,.8])for(const y of [.2,.5,.8])for(const h of [1,3,5,6]){const target={x:b.x+x,y:b.y+y,z:elevation(s,b)+h};total++;if(rayBlocked(s,from,target,"blocksEffect"))blocked++;if(!rayBlocked(s,from,target,"blocksSight"))seen++}
@@ -564,7 +603,7 @@ export function engine(random=Math.random){
   if(hit){dice=attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
   return {...r,attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
  }
- function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
+ function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");const edges=activeMovementEdges(s),between=(a,b)=>edgeBlocksStep(edges,a.x,a.y,b.x,b.y);if(p.x!==from.x&&p.y!==from.y){const h={x:p.x,y:from.y},v={x:from.x,y:p.y};check(!blocked(s,h)&&!blocked(s,v),"blocked corner");check(!between(from,h)&&!between(from,v)&&!between(h,p)&&!between(v,p),"movement boundary blocks step");}else check(!between(from,p),"movement boundary blocks step");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
   validate(s);const a=entity(s,id);check(onMap(s,a)&&capable(a)&&point(s,destination),"invalid path actor/destination");const budget=s.combat?(s.combat.order[s.combat.index]===id&&!s.combat.pending?s.combat.economy.move:0):speed(a);const max=Math.min(budget,options.budget??budget);check(int(max,0,1000),"invalid path budget");
   const known=s.maps&&settings(s).fogOfWar&&options.knownOnly!==false?new Set(currentMap(s).discovered.map(cellKey)):null;
@@ -732,7 +771,7 @@ export function engine(random=Math.random){
     const trust=Math.min(100,Math.max(-100,old.trust+cmd.delta));a.relationships[cmd.target]={trust,history:[...old.history,{revision:s.revision+1,delta:trust-old.trust,reason:cmd.reason}]};details.trust=trust;break
    }
    case "sessionCheckpoint":{
-    check(!c&&cmd.playerApproved===true,"finish combat before recording a player-approved session checkpoint");
+    check(!c&&(cmd.playerApproved===true||(localPlayerSeats&&s.localPlayerSeats&&cmd.dmApproved===true)),"finish combat before recording a player-approved session checkpoint");
     check(words(cmd.summary,1000)&&words(cmd.nextStep,500),"enter a session summary and next step");
     const start=s.events.findLastIndex(event=>event.command?.type==="sessionCheckpoint")+1;
     const encounter=s.events.slice(start).findLast(event=>event.command?.type==="endCombat");
@@ -753,7 +792,20 @@ export function engine(random=Math.random){
    case "spawnEncounter":{check(!c&&s.maps&&cmd.dmApproved===true&&Array.isArray(cmd.enemies)&&cmd.enemies.length>=1&&cmd.enemies.length<=20,"invalid encounter spawn");const ids=[];for(const enemy of cmd.enemies){if(enemy.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),enemy.ruleRef,"monster:"+optionSlug(enemy.name));if(enemy.catalogueRef)check(enemy.catalogueRef.source==="srd-5.2.1"&&policy.replacement(enemy.catalogueRef.id).catalogueId===enemy.catalogueRef.id,"invalid revised monster catalogue reference");check(key(enemy.id)&&!Object.hasOwn(s.actors,enemy.id)&&words(enemy.name,100)&&point(s,enemy.pos)&&!blocked(s,enemy.pos)&&!occupied(s,enemy.pos,enemy.id)&&int(enemy.hp,1,10000)&&int(enemy.ac,1,40)&&int(enemy.speed,0,120)&&int(enemy.level??1,1,20)&&enemy.ability&&["str","dex","con","int","wis","cha"].every(k=>int(enemy.ability[k],-10,20))&&enemy.attack&&words(enemy.attack.name,100)&&int(enemy.attack.bonus,-10,25)&&int(enemy.attack.dice,1,20)&&int(enemy.attack.sides,2,20)&&int(enemy.attack.mod,-10,25)&&int(enemy.attack.range,5,300)&&words(enemy.attack.type,40),"invalid enemy stat block");s.actors[enemy.id]=actor(enemy.id,enemy.name,"enemy",enemy.pos.x,enemy.pos.y,{mapId:s.activeMap,hp:enemy.hp,maxHp:enemy.hp,ac:enemy.ac,speed:enemy.speed,level:enemy.level??1,ability:copy(enemy.ability),attack:copy(enemy.attack),...(enemy.resistances?{resistances:copy(enemy.resistances)}:{}),...(enemy.immunities?{immunities:copy(enemy.immunities)}:{}),...(enemy.vulnerabilities?{vulnerabilities:copy(enemy.vulnerabilities)}:{}),...(enemy.conditionImmunities?{conditionImmunities:copy(enemy.conditionImmunities)}:{}),...(enemy.attackOptions?{attackOptions:copy(enemy.attackOptions)}:{}),...(enemy.saveModifiers?{saveModifiers:copy(enemy.saveModifiers)}:{}),...(enemy.initiativeModifier!==undefined?{initiativeModifier:enemy.initiativeModifier}:{}),...(enemy.catalogueRef?{catalogueRef:copy(enemy.catalogueRef)}:{}),...(enemy.ruleRef?{ruleRefs:[referenceSpec(enemy.ruleRef)]}:{})});ids.push(enemy.id)}details.spawned=ids;break}
    case "registerMap":{check(!c&&s.maps&&cmd.dmApproved===true,"map registration requires a mapped campaign");const m=mapSpec(cmd.map.assets?compileAssets(cmd.map):copy(cmd.map));check(!Object.hasOwn(s.maps,m.id)&&m.links.every(l=>l.to===m.id||Object.hasOwn(s.maps,l.to)),"duplicate map or unknown link");s.maps[m.id]=m;break}
    case "linkMaps":{check(!c&&s.maps&&cmd.dmApproved===true&&Object.hasOwn(s.maps,cmd.from)&&Object.hasOwn(s.maps,cmd.to)&&cmd.from!==cmd.to&&words(cmd.label,100)&&typeof cmd.hidden==="boolean","invalid map link");const a=s.maps[cmd.from];check(!a.links.some(l=>l.to===cmd.to),"duplicate link");a.links.push({to:cmd.to,label:cmd.label,hidden:cmd.hidden});break}
-   case "enterMap":{check(!c&&s.maps&&Object.hasOwn(s.maps,cmd.mapId)&&cmd.playerApproved===true&&int(cmd.minutes,0,10080),"invalid map entry");const m=s.maps[cmd.mapId],old=currentMap(s);check(m.scaleFeet===5&&(m.id===old.id||old.links.some(l=>l.to===m.id&&!l.hidden)),"map must be connected and local");const pc=Object.values(s.actors).find(a=>a.control==="player");check(cmd.positions&&Object.hasOwn(cmd.positions,pc.id)&&Object.keys(cmd.positions).every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])&&s.actors[id].control!=="enemy"),"invalid travelling party");s.activeMap=m.id;s.map={width:m.width,height:m.height,walls:copy(m.walls),difficult:copy(m.difficult)};for(const [id,pos] of Object.entries(cmd.positions)){const a=entity(s,id);a.mapId=m.id;a.pos=copy(pos);if(!m.discovered.some(p=>cellKey(p)===cellKey(pos)))m.discovered.push(copy(pos))}s.location=m.name;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.scene={present:Object.keys(cmd.positions),summary:"Arrived at "+m.name};s.world.locations[m.name]={visited:true};break}
+   case "enterMap":{check(!c&&s.maps&&Object.hasOwn(s.maps,cmd.mapId)&&(cmd.playerApproved===true||(localPlayerSeats&&s.localPlayerSeats&&cmd.dmApproved===true))&&int(cmd.minutes,0,10080),"invalid map entry");const m=s.maps[cmd.mapId],old=currentMap(s);check(m.scaleFeet===5&&(m.id===old.id||old.links.some(l=>l.to===m.id&&!l.hidden)),"map must be connected and local");const pc=Object.values(s.actors).find(a=>a.control==="player");check(cmd.positions&&Object.hasOwn(cmd.positions,pc.id)&&Object.keys(cmd.positions).every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])&&s.actors[id].control!=="enemy"),"invalid travelling party");s.activeMap=m.id;s.map={width:m.width,height:m.height,walls:copy(m.walls),difficult:copy(m.difficult)};for(const [id,pos] of Object.entries(cmd.positions)){const a=entity(s,id);a.mapId=m.id;a.pos=copy(pos);if(!m.discovered.some(p=>cellKey(p)===cellKey(pos)))m.discovered.push(copy(pos))}s.location=m.name;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.scene={present:Object.keys(cmd.positions),summary:"Arrived at "+m.name};s.world.locations[m.name]={visited:true};break}
+   case "setLocalMovementOpening":{
+    const m=currentMap(s);
+    check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&m?.kind==="battlefield"&&cmd.dmApproved===true&&typeof cmd.open==="boolean","invalid local movement opening command");
+    const edge=m.movementEdges?.find(e=>sameMovementEdge(e,cmd.edge));
+    check(edge&&(cmd.open?!m.movementOpening:sameMovementEdge(edge,m.movementOpening)),"opening state changed or edge missing");
+    if(cmd.open)m.movementOpening=copy(edge);else delete m.movementOpening;
+    details.open=cmd.open;break;
+   }
+   case "revealWaypostSentinel":{
+    check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&["waypost-mini","quarry-mini","local-encounter-v1"].includes(s.campaign?.id)&&
+     s.activeMap==="waypost"&&c?.order.includes("sentinel")&&s.actors.sentinel?.hp>0&&cmd.dmApproved===true,"invalid Waypost reveal");
+    break;
+   }
    case "revealMap":{check(s.maps&&cmd.dmApproved===true&&Array.isArray(cmd.cells)&&cmd.cells.length<=14400,"invalid discovery");const m=currentMap(s);for(const pos of cmd.cells){check(int(pos.x,0,m.width-1)&&int(pos.y,0,m.height-1),"invalid discovery cell");if(!m.discovered.some(p=>cellKey(p)===cellKey(pos)))m.discovered.push(copy(pos))}break}
    case "revealFeature":{check(s.maps&&cmd.dmApproved===true,"invalid feature reveal");const f=currentMap(s).features.find(f=>f.id===cmd.feature);check(f&&currentMap(s).discovered.some(p=>cellKey(p)===cellKey(f)),"feature location not discovered");f.hidden=false;break}
    case "npcProfile":{check(cmd.dmApproved===true&&key(cmd.npcId)&&words(cmd.name,100)&&cmd.npcId!=="pc","invalid NPC profile");profileSpec(cmd.profile);s.world.npcs??={};const prev=s.world.npcs[cmd.npcId];check(!prev||words(cmd.reason),"personality change requires reason");const target=s.actors[cmd.npcId];check(!target||target.control!=="player","player personality is theirs");s.world.npcs[cmd.npcId]={name:cmd.name,profile:copy(cmd.profile),history:[...(prev?.history??[]),{revision:s.revision+1,reason:cmd.reason??"introduced",previous:prev?.profile??null}]};if(target)target.profile=copy(cmd.profile);break}
