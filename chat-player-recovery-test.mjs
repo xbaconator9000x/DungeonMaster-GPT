@@ -51,7 +51,7 @@ try{
  const same=readFileSync(path,'utf8');const altered=JSON.parse(same);altered.actors.pc.hp--;
  writeFileSync(path,JSON.stringify(altered));reject('resume',{expect:receipt});writeFileSync(path,same);
  const cold=cli('resume',{expect:receipt});
- const reported=action(cold,{kind:'report'});assert(reported.view.waypostCompleted);
+ const reported=action(cold,{kind:'report'});assert(reported.view.waypostCompleted);assert.equal(reported.outcome.xp,100);assert.equal(reported.outcome.gold,35);assert.equal(reported.view.sheet.xp,100);assert.equal(cli('resume').sheet.xp,100);
  const durable=JSON.parse(readFileSync(path,'utf8'));assert(durable.actors.sentinel.hp>0);assert.equal(durable.actors.pc.inventory.find(x=>x.id==='waypost-lantern').qty,0);
  assert(cli('resume').waypostCompleted);
  console.log('Fictional CLI: custom rolled creation, selected SRD feat, exact player dice, no replay, peaceful living guardian, checkpoint fingerprint and cold report passed.');

@@ -12,8 +12,10 @@ try{
  assert.equal(handover.view.encounters.length,0);assert.deepEqual(handover.view.destinations,[{id:'warden',label:'Return to the road warden'}]);
  const saved=readSave(path,e.validate);assert.equal(saved.actors.sentinel.hp,6);assert.equal(saved.actors.pc.inventory.find(i=>i.id==='waypost-lantern').qty,1);
  const w=play(handover.revision,{kind:'travel',destination:'warden'});assert(w.view.canReport);
- const report=play(w.revision,{kind:'report'});assert(report.view.waypostCompleted);
+ const beforeReport=readSave(path,e.validate);const report=play(w.revision,{kind:'report',xp:99999,gold:99999});assert(report.view.waypostCompleted);assert.deepEqual(report.outcome,{returnedLantern:true,peaceful:true,xp:100,gold:35,totalXP:beforeReport.actors.pc.xp+100,totalGold:beforeReport.actors.pc.gold+35});
+ const final=readSave(path,e.validate);assert.equal(final.progress.awards.filter(a=>a.id==='waypost-lantern-completion').length,1);assert.throws(()=>g.preview(report.revision,{kind:'report'}),/no Waypost objective/i);
  assert.equal(readSave(path,e.validate).actors.pc.inventory.find(i=>i.id==='waypost-lantern').qty,0);
  assert(g.resume().waypostCompleted);
+ const milestone=structuredClone(beforeReport);milestone.config.progression='milestone';const mpath=join(dir,'milestone.json');writeSave(mpath,milestone,{create:true});const mg=chatGateway(mpath,e);const mp=mg.preview(milestone.revision,{kind:'report'});const mr=mg.commit(mp.requestId,'player-intent');assert.equal(mr.outcome.xp,0);assert.equal(mr.outcome.gold,35);const ms=readSave(mpath,e.validate);assert.equal(ms.actors.pc.xp,milestone.actors.pc.xp);assert.deepEqual(ms.progress.pendingLevels,milestone.progress.pendingLevels);assert.equal(ms.world.waypostReward.gold,35);assert.throws(()=>mg.commit(mp.requestId,'player-intent'),/already been applied/);
 }finally{rmSync(dir,{recursive:true,force:true});}
 console.log('Peaceful original quest path: successful persuasion proof, living sentinel, travel, handoff, cold reload.');

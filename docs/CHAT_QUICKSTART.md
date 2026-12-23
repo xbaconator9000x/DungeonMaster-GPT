@@ -54,3 +54,7 @@ node chat-cli.mjs resume "$SAVE" "$VERIFY" && node chat-cli.mjs recap "$SAVE"
 ```
 
 If the checkpoint receipt command fails, the redirect can leave an empty file; don't hand off that file. The old session should use a fresh private receipt filename after recording a valid checkpoint. The new session must not use unchecked `resume` to work around a mismatch. This repo does not supply a hosted chat bot, account authentication, shared storage or a live connection to a regular ChatGPT conversation.
+
+### Completing the original Waypost quest
+
+Reporting at the shelter now atomically completes the authored quest and awards 35 gp and 100 XP in XP mode, regardless of combat or negotiated resolution. Milestone mode receives gold but no XP or automatic level. The engine chooses the reward, not player-supplied amounts, and a completed quest cannot pay twice. The commit outcome includes awarded and total gold/XP. Existing completed saves are not retroactively paid. Other adventures still require a separately reviewed reward rule.

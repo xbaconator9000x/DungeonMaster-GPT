@@ -8,7 +8,7 @@ export function formatCharacterSheet(sheet) {
  const list=items=>items?.map(text).join(', ')||'None';
  const attack=sheet.attack;
  return [
-  '**'+text(sheet.name)+'** · Level '+sheet.level+' '+text(sheet.class)+' · '+text(sheet.species)+' / '+text(sheet.background),
+  '**'+text(sheet.name)+'** · Level '+sheet.level+' '+text(sheet.class)+' · '+text(sheet.species)+' / '+text(sheet.background)+(Number.isInteger(sheet.xp)?' · '+sheet.xp+' XP':''),
   'HP '+sheet.hp+'/'+sheet.maxHp+' · AC '+sheet.ac+' · Speed '+sheet.speed+' ft · Proficiency +'+sheet.proficiency,
   ['str','dex','con','int','wis','cha'].map(k=>k.toUpperCase()+' '+sheet.scores[k]).join(' · '),
   '**Saves:** '+list(sheet.saves)+' · **Skills:** '+list(sheet.skills),
@@ -42,6 +42,7 @@ export function formatChatHud(view) {
   if(c.targets?.length)lines.push('Visible: '+c.targets.slice(0,6).map(t=>text(t.name)).join(', '));
  }
  for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}
+ if(view.sheet&&Number.isInteger(view.sheet.xp))lines.push('**Progress:** Level '+view.sheet.level+' · '+view.sheet.xp+' XP · '+view.sheet.gold+' gp');
  if(view.objective)lines.push('**Goal:** '+text(view.objective.title)+(view.objective.complete?' · Complete':''));
  if(!view.combat&&view.checkpoint?.nextStep)lines.push('**Pick up here:** '+text(view.checkpoint.nextStep));
  return lines.join('\n');

@@ -558,13 +558,36 @@ export function engine(random=Math.random){
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
+ // Shared geometry and condition calculation: the preview and resolver use the same mode.
+ function weaponRollContext(s,a,t,cmd,attack,deflected=false){
+  const dist=distance3(s,a.pos,t.pos),geometryCover=coverBetween(s,a.pos,t.pos);
+  check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
+  check([0,2,5].includes(cmd.cover??0),"invalid cover");
+  const ranged=attack.melee===false||(attack.range>10&&!attack.melee);
+  return {cover:Math.max(geometryCover.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,ranged),mode:attackMode(s,a,t,cmd.mode??0,ranged,!!a.sapUntil||!geometryCover.visible||dist>attack.range||deflected)};
+ }
+ function playerWeaponRequest(s,cmd){
+  const a=active(s,cmd.actor),t=entity(s,cmd.target),c=s.combat;
+  check(cmd.type==="attack"&&cmd.rollMode==="player"&&a.control==="player"&&!a.pet&&cmd.playerApproved===true&&!c.pending&&cmd.attackId===undefined&&cmd.cover===undefined&&cmd.mode===undefined,"player dice supported only for reviewed default weapon attacks");
+  petActionAllowed(s,a,"attack");attackReady(s,a,t,cmd);
+  check(c.economy.action||smithExtra(a)&&c.economy.attacksRemaining>0,"resource unavailable: action");
+  check(!deflectors(s,a,t).length&&!Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(a.id))&&!(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")),"this attack requires automatic roll or manual ruling");
+  const attack=attackSpec(a.attack),{mode,heightBonus}=weaponRollContext(s,a,t,cmd,attack);
+  return {kind:"weapon-attack",d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",modifier:attack.bonus+heightBonus,damageCount:attack.fixedDamage===undefined?attack.dice:0,damageSides:attack.fixedDamage===undefined?attack.sides:null,damageModifier:attack.mod+(attack.fixedDamage??0)};
+ }
+ function suppliedWeaponDice(request,supplied){
+  check(supplied&&typeof supplied==="object"&&Object.keys(supplied).length===2&&Object.keys(supplied).every(k=>["d20","damage"].includes(k))&&Array.isArray(supplied.d20)&&supplied.d20.length===request.d20Count&&supplied.d20.every(n=>int(n,1,20)),"submit exactly the requested attack dice");
+  const dice=copy(supplied.d20),value=request.mode==="advantage"?Math.max(...dice):request.mode==="disadvantage"?Math.min(...dice):dice[0];
+  check(Array.isArray(supplied.damage)&&supplied.damage.length===request.damageCount*(value===20?2:1)&&supplied.damage.every(n=>int(n,1,request.damageSides)),"submit exactly the requested damage dice");
+  return {dice,value,damage:copy(supplied.damage)};
+ }
  function weaponAttack(s,a,t,cmd,deflected=false){
   const attack=cmd.type==="opportunity"?meleeOption(a):cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);check(attack,"unknown or unavailable attack");if(cmd.type==="opportunity"&&cmd.attackId!==undefined)check(cmd.attackId===attack.id,"invalid opportunity attack selection");const dist=distance3(s,a.pos,t.pos);
-  const geometryCover=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
-  check([0,2,5].includes(cmd.cover??0),"invalid cover");const ranged=attack.melee===false||(attack.range>10&&!attack.melee),cover=Math.max(geometryCover.cover,cmd.cover??0),heightBonus=highGround(s,a.pos,t.pos,ranged);const mode=attackMode(s,a,t,cmd.mode??0,ranged,!!a.sapUntil||!geometryCover.visible||dist>attack.range||deflected);delete a.sapUntil;
-  const r=d20(mode),blessBonus=bless(s,a.id),total=r.value+attack.bonus+blessBonus+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);const critical=hit&&(r.value===20||(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));let dealt=0,raw=0,dice=[],concentration=null;
-  if(hit){dice=attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
-  return {...r,attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
+  const {cover,heightBonus,mode}=weaponRollContext(s,a,t,cmd,attack,deflected);delete a.sapUntil;
+  const supplied=cmd.rollMode==="player"?suppliedWeaponDice(cmd.weaponRollRequest,cmd.playerDice):null;
+  const r=supplied?{dice:supplied.dice,value:supplied.value}:d20(mode),blessBonus=bless(s,a.id),total=r.value+attack.bonus+blessBonus+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);const critical=hit&&(r.value===20||(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));let dealt=0,raw=0,dice=[],concentration=null;
+  if(hit){dice=supplied?supplied.damage:attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
+  return {...r,...(supplied?{roller:"player",submittedDamage:supplied.damage}:{}),attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
  }
  function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
@@ -676,7 +699,7 @@ export function engine(random=Math.random){
     else{const path=pending.path;c.pending=null;Object.assign(details,advancePath(s,mover,path,true))}
     break
    }
-   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
+   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedWeaponDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,q.attack,true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,q.attack))}}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
    case "dodge":{active(s,a.id);spend(c,"action");a.dodging=true;break}
@@ -710,6 +733,20 @@ export function engine(random=Math.random){
     a.inventory.push({id:"waypost-lantern",qty:1});
     s.world.waypostPeaceful={checkRevision:cmd.checkRevision,terms:cmd.terms,lanternOwner:a.id};
     details.lanternReleased=true;break;
+   }
+   case "reportWaypost":{
+    check(!c&&s.campaign?.id==="waypost-mini"&&s.activeMap==="warden"&&a?.control==="player"&&a.hp>0&&onMap(s,a)&&s.quests.lantern?.status==="active"&&cmd.playerApproved===true,"invalid lantern report");
+    const peaceful=s.world.waypostPeaceful?.lanternOwner===a.id;
+    if(peaceful){const i=a.inventory.find(i=>i.id==="waypost-lantern"&&i.qty===1);check(i,"the lantern must be carried");i.qty=0;}
+    else check(s.actors.sentinel?.hp===0,"the Sentinel encounter must be resolved");
+    const awardId="waypost-lantern-completion";
+    check(!s.progress?.awards.some(x=>x.id===awardId)&&!s.world.waypostReward,"Waypost already rewarded");
+    const xp=settings(s).progression==="xp"?100:0,gold=35;
+    if(xp)details.recipients=awardXP(s,a.id,xp,awardId,"Completed the Waypost lantern quest");
+    a.gold+=gold;
+    s.quests.lantern.progress=1;s.quests.lantern.status="completed";
+    s.world.waypostReward={awardId,actor:a.id,xp,gold,revision:s.revision+1};
+    Object.assign(details,{returnedLantern:true,peaceful,xp,gold,totalXP:a.xp,totalGold:a.gold});break;
    }
    case "reportPeacefulWaypost":{
     check(!c&&s.campaign?.id==="waypost-mini"&&s.activeMap==="warden"&&s.world.waypostPeaceful?.lanternOwner===a?.id&&a.hp>0&&s.quests.lantern?.status==="active"&&cmd.playerApproved===true,"invalid lantern report");
@@ -854,5 +891,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,playerWeaponRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

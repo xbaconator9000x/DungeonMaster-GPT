@@ -12,7 +12,7 @@ const check=(ok,message)=>{if(!ok)throw Error(message)};
 const narrow=b=>b?.identity?.class==='fighter'&&b.identity.species==='human'&&b.identity.background==='soldier';
 const limits='The playable builder currently supports the level-one Human Soldier Fighter with Defense, Tough, and a longsword and shield. Other listed combinations can be drafted, not played through this builder.';
 const cleanRecord=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
-export const characterSheetData=(p)=>({name:p.name,class:p.class,species:p.species,background:p.background,level:p.level,scores:p.scores,
+export const characterSheetData=(p)=>({name:p.name,class:p.class,species:p.species,background:p.background,level:p.level,xp:p.xp,scores:p.scores,
  hp:p.hp,maxHp:p.maxHp,ac:p.ac,speed:p.speed,proficiency:p.proficiency,skills:p.skills,languages:p.languages,size:p.size,
  saves:p.saveProficiencies,toolProficiencies:p.toolProficiencies,feats:p.feats,
  inventory:p.inventory.map(i=>({id:i.id,quantity:i.qty})),gold:p.gold,copper:Number.isInteger(p.startingCopper)?p.gold*100+p.startingCopper%100:undefined,secondWind:p.resources?.secondWind??null,

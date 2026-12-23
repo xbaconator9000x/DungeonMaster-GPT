@@ -86,8 +86,10 @@ try {
  const old=active;active=join(dir,'fresh-session-private.json');copyFileSync(old,active);
  assert.deepEqual(run('resume'),s);
  assert.deepEqual(raw(),readFileSync(old,'utf8'));
- s=play(s,{kind:'report'});
+ const beforeReward=JSON.parse(raw()).actors.pc;
+ s=play(s,{kind:'report',xp:999999,gold:999999});
  assert.equal(s.waypostCompleted,true);
+ const postReward=JSON.parse(raw());assert.equal(postReward.actors.pc.xp,beforeReward.xp+100);assert.equal(postReward.actors.pc.gold,beforeReward.gold+35);assert.equal(postReward.world.waypostReward.xp,100);
  assert.match(recap(),/Return the waypost lantern · Complete/);
  assert.equal(run('resume').waypostCompleted,true);
  reject('preview',{revision:s.revision,intent:{kind:'report'}},/no Waypost objective/i);

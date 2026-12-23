@@ -91,7 +91,7 @@ export function chatGateway(path,e=engine()) {
     return cmd('start',{participants:[pc.id,input.target]});
    case 'attack':
     available();requireThat(a.pet?.actionPolicy!=='no-attack','This companion does not attack.');requireThat(c&&view(s).combat.targets.some(x=>x.id===input.target),'Choose a visible target in the active combat.');
-    return cmd('attack',{actor:a.id,target:input.target,playerApproved:true});
+    return cmd('attack',{actor:a.id,target:input.target,playerApproved:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
    case 'peaceful-waypost-handover': {
     available();requireThat(!c&&a.control==='player'&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&!s.world.waypostPeaceful,'No peaceful handover is available.');
     return cmd('waypostPeacefulHandover',{actor:a.id,checkRevision:input.checkRevision,terms:input.terms,dmApproved:true,playerApproved:true});
@@ -145,7 +145,7 @@ export function chatGateway(path,e=engine()) {
    }
    case 'report':
     requireThat(waypostCanReport(s),'There is no Waypost objective ready to report.');
-    return s.world.waypostPeaceful?cmd('reportPeacefulWaypost',{actor:a.id,playerApproved:true}):cmd('quest',{quest:'lantern',status:'completed',progress:1});
+    return cmd('reportWaypost',{actor:pc.id,playerApproved:true});
    case 'checkpoint':
     requireThat(!c&&words(input.summary,1000)&&words(input.nextStep,500),'Finish combat and supply a public recap and next step.');
     return cmd('sessionCheckpoint',{summary:input.summary,nextStep:input.nextStep,playerApproved:true});
@@ -204,6 +204,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
     ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{}),
+    ...(cmd.type==='attack'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerWeaponRequest(s,cmd)}}:{}),
     ...(cmd.type==='guidedSkillCheck'&&cmd.rollMode==='player'?{rollRequest:{requestId,skill:cmd.skill,d20Count:s.actors[cmd.actor].conditions.includes('poisoned')?2:1,mode:s.actors[cmd.actor].conditions.includes('poisoned')?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:s.actors[cmd.actor].ability[SKILL_ABILITIES[cmd.skill]]+(s.actors[cmd.actor].skills?.includes(cmd.skill)?s.actors[cmd.actor].proficiency:0)}}:{})};
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval});
    return preview;
@@ -217,7 +218,7 @@ export function chatGateway(path,e=engine()) {
    signature(s,staged.revision);
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=staged.cmd.type==='guidedSkillCheck'&&staged.cmd.rollMode==='player';
+   const playerRoll=['guidedSkillCheck','attack'].includes(staged.cmd.type)&&staged.cmd.rollMode==='player';
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
    const next=settle(applied.state);
@@ -227,9 +228,10 @@ export function chatGateway(path,e=engine()) {
    try{rmSync(pendingPath,{force:true});}catch{ /* replay still rejected by committed event ID */ }
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
-   const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{})}):
+   const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level})}:
+    staged.cmd.type==='reportWaypost'?{returnedLantern:d.returnedLantern,peaceful:d.peaceful,xp:d.xp,gold:d.gold,totalXP:d.totalXP,totalGold:d.totalGold}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
     staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};
    return {saved:true,revision:verified.revision,outcome,view:view(verified)};

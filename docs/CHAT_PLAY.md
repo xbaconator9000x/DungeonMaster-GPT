@@ -156,3 +156,6 @@ Start the fictional owned-companion fixture with `node chat-cli.mjs new-companio
 This is a small operator interface, not a natural-language parser or a complete D&D implementation. The engine still validates actions on commit and may decline them. Other attacks, abilities, character building, private companion knowledge, general encounter setup and unsupported rulings are not automatically exposed. There is no hidden online service, chat bot deployment, or persistent context bridge to other people or devices.
 
 Run `npm test` (including `chat-player-recovery-test.mjs` and the dice-tray logic regression), plus `npm run test:dice-browser` where Playwright is installed. `chat-gateway-test.mjs` is a fictional transcript executed through the actual CLI in separate processes. It uses deterministic test rolls solely for reproducibility. It verifies the encounter, ruling approval, private projection, and a fresh-session resume; it does not simulate the reliability of model intent interpretation.
+
+### Optional player-supplied weapon dice
+Use the revision-bound default weapon attack path in [DICE_TRAY.md](DICE_TRAY.md#player-supplied-weapon-attack-experimental). The operator accepts raw d20 and damage dice only; no client-reported modifier or total. This is not general player-supplied combat dice support.
