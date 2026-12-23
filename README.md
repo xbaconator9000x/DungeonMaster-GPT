@@ -134,4 +134,4 @@ verify the supported slice; they do not establish a completed live-player
 campaign or hosted chat-service integration. Private campaigns stay outside
 the repository.
 
-Experimental chat-first player-trusted default weapon attacks now use revision-bound raw d20 and damage dice (see [dice tray guide](docs/DICE_TRAY.md)). General spell, reaction, initiative and saving throw receipts remain outside this path.
+Experimental chat-first player-trusted default weapon attacks, Fire Bolt and single-beam Eldritch Blast now use revision-bound raw d20 and damage dice (see [dice tray guide](docs/DICE_TRAY.md)). Multi-beam spells, other spell effects, reactions, initiative and saving throw receipts remain outside this path.

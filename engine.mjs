@@ -575,7 +575,7 @@ export function engine(random=Math.random){
   const attack=attackSpec(a.attack),{mode,heightBonus}=weaponRollContext(s,a,t,cmd,attack);
   return {kind:"weapon-attack",d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",modifier:attack.bonus+heightBonus,damageCount:attack.fixedDamage===undefined?attack.dice:0,damageSides:attack.fixedDamage===undefined?attack.sides:null,damageModifier:attack.mod+(attack.fixedDamage??0)};
  }
- function suppliedWeaponDice(request,supplied){
+ function suppliedAttackDice(request,supplied){
   check(supplied&&typeof supplied==="object"&&Object.keys(supplied).length===2&&Object.keys(supplied).every(k=>["d20","damage"].includes(k))&&Array.isArray(supplied.d20)&&supplied.d20.length===request.d20Count&&supplied.d20.every(n=>int(n,1,20)),"submit exactly the requested attack dice");
   const dice=copy(supplied.d20),value=request.mode==="advantage"?Math.max(...dice):request.mode==="disadvantage"?Math.min(...dice):dice[0];
   check(Array.isArray(supplied.damage)&&supplied.damage.length===request.damageCount*(value===20?2:1)&&supplied.damage.every(n=>int(n,1,request.damageSides)),"submit exactly the requested damage dice");
@@ -584,10 +584,34 @@ export function engine(random=Math.random){
  function weaponAttack(s,a,t,cmd,deflected=false){
   const attack=cmd.type==="opportunity"?meleeOption(a):cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);check(attack,"unknown or unavailable attack");if(cmd.type==="opportunity"&&cmd.attackId!==undefined)check(cmd.attackId===attack.id,"invalid opportunity attack selection");const dist=distance3(s,a.pos,t.pos);
   const {cover,heightBonus,mode}=weaponRollContext(s,a,t,cmd,attack,deflected);delete a.sapUntil;
-  const supplied=cmd.rollMode==="player"?suppliedWeaponDice(cmd.weaponRollRequest,cmd.playerDice):null;
+  const supplied=cmd.rollMode==="player"?suppliedAttackDice(cmd.weaponRollRequest,cmd.playerDice):null;
   const r=supplied?{dice:supplied.dice,value:supplied.value}:d20(mode),blessBonus=bless(s,a.id),total=r.value+attack.bonus+blessBonus+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);const critical=hit&&(r.value===20||(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));let dealt=0,raw=0,dice=[],concentration=null;
   if(hit){dice=supplied?supplied.damage:attack.fixedDamage===undefined?roll(attack.dice*(critical?2:1),attack.sides):[];raw=Math.max(0,sum(dice)+(attack.fixedDamage??0)+attack.mod);dealt=mitigate(t,raw,attack.type);concentration=harm(s,t,dealt,critical);if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
   return {...r,...(supplied?{roller:"player",submittedDamage:supplied.damage}:{}),attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,concentration,targetHp:t.hp};
+ }
+ function spellCastContext(s,cmd){
+    const a=active(s,cmd.actor),c=s.combat;check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","eldritch-blast","bless"].includes(cmd.spell),"spell unsupported");
+    const spell=cmd.spell,cantrip=["fire-bolt","eldritch-blast"].includes(spell),level=cmd.level??(cantrip?0:1),mod=a.ability[a.spellAbility??"int"];check(Number.isInteger(mod),"invalid spell ability");
+    check(spell!=="eldritch-blast"||a.level<5,"Eldritch Blast multi-beam scaling is not yet reviewed");
+    check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
+    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
+    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(cantrip||cov.visible),"target invalid/out of range or total cover")}
+    return {a,c,spell,cantrip,level,mod,ids,ts};
+ }
+ function spellAttackContext(s,a,t,cmd){
+  const cov=coverBetween(s,a.pos,t.pos);
+  check([0,2,5].includes(cmd.cover??0),"invalid cover");
+  return {cover:Math.max(cov.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,true),mode:attackMode(s,a,t,cmd.mode??0,true,!cov.visible),damageCount:1+[5,11,17].filter(x=>a.level>=x).length};
+ }
+ function playerSpellRequest(s,cmd){
+  const {a,c,spell,cantrip,mod,ts}=spellCastContext(s,cmd);
+  check(cmd.type==="cast"&&cmd.rollMode==="player"&&cantrip&&a.control==="player"&&!a.pet&&cmd.playerApproved===true&&!c.pending&&cmd.cover===undefined&&cmd.mode===undefined,"player dice supported only for reviewed single-target spell attacks");
+  check(ts.length===1&&ts[0].id!==a.id&&c.order.includes(ts[0].id)&&hostile(a,ts[0]),"choose one hostile combat target");
+  check(c.economy.action,"resource unavailable: action");
+  const t=ts[0];
+  check(!deflectors(s,a,t).length&&!a.sapUntil&&!Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(a.id))&&!(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")),"this spell attack requires automatic roll or manual ruling");
+  const {mode,heightBonus,damageCount}=spellAttackContext(s,a,t,cmd);
+  return {kind:"spell-attack",spell,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",modifier:a.proficiency+mod+heightBonus,damageCount,damageSides:10,damageModifier:0};
  }
  function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
@@ -699,7 +723,7 @@ export function engine(random=Math.random){
     else{const path=pending.path;c.pending=null;Object.assign(details,advancePath(s,mover,path,true))}
     break
    }
-   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedWeaponDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
+   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,q.attack,true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,q.attack))}}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
    case "dodge":{active(s,a.id);spend(c,"action");a.dodging=true;break}
@@ -768,15 +792,18 @@ export function engine(random=Math.random){
     details.ac=a.ac;details.expiresMinute=a.mageArmor.expiresMinute;break;
    }
    case "cast":{
-    active(s,a.id);check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","eldritch-blast","bless"].includes(cmd.spell),"spell unsupported");
-    const spell=cmd.spell,cantrip=["fire-bolt","eldritch-blast"].includes(spell),level=cmd.level??(cantrip?0:1),mod=a.ability[a.spellAbility??"int"];check(Number.isInteger(mod),"invalid spell ability");
-    check(spell!=="eldritch-blast"||a.level<5,"Eldritch Blast multi-beam scaling is not yet reviewed");
-    check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
-    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
-    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(cantrip||cov.visible),"target invalid/out of range or total cover")}
+    const {spell,cantrip,level,mod,ids,ts}=spellCastContext(s,cmd);
+    const supplied=cmd.rollMode==="player"?suppliedAttackDice(playerSpellRequest(s,cmd),cmd.playerDice):null;
+    if(!supplied)check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");
     spend(c,spell==="healing-word"?"bonus":"action");if(!cantrip){a.slots[level]--;c.economy.slotSpent=true}details.spell=spell;details.level=level;
     if(spell==="cure-wounds"||spell==="healing-word"){check(ts.length===1,"one target");const dice=roll(2*level,spell==="cure-wounds"?8:4),t=ts[0];heal(t,Math.max(0,sum(dice)+mod));Object.assign(details,{dice,target:t.id,hp:t.hp})}
-    if(cantrip){check(ts.length===1&&!ts[0].death.dead,"one living target");const t=ts[0],cov=coverBetween(s,a.pos,t.pos),cover=Math.max(cov.cover,cmd.cover??0),heightBonus=highGround(s,a.pos,t.pos,true),r=d20(attackMode(s,a,t,cmd.mode??0,true,!cov.visible)),extra=bless(s,a.id),total=r.value+a.proficiency+mod+extra+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);check([0,2,5].includes(cmd.cover??0),"invalid cover");const critical=hit&&(r.value===20||(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));const dice=hit?roll((1+[5,11,17].filter(x=>a.level>=x).length)*(critical?2:1),10):[];const raw=sum(dice),n=mitigate(t,raw,spell==="eldritch-blast"?"force":"fire");Object.assign(details,{...r,extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,concentration:hit?harm(s,t,n,critical):null,targetHp:t.hp})}
+    if(cantrip){
+     check(ts.length===1&&!ts[0].death.dead,"one living target");
+     const t=ts[0],{cover,heightBonus,mode,damageCount}=spellAttackContext(s,a,t,cmd),r=supplied?{dice:supplied.dice,value:supplied.value}:d20(mode),extra=bless(s,a.id),total=r.value+a.proficiency+mod+extra+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);
+     const critical=hit&&(r.value===20||(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));
+     const dice=hit?(supplied?supplied.damage:roll(damageCount*(critical?2:1),10)):[],raw=sum(dice),n=mitigate(t,raw,spell==="eldritch-blast"?"force":"fire");
+     Object.assign(details,{...r,extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,concentration:hit?harm(s,t,n,critical):null,targetHp:t.hp,...(supplied?{roller:"player",attackDice:supplied.dice,submittedDamage:supplied.damage}:{})})
+    }
     if(spell==="magic-missile"){check(ids.length===level+2,"assign every dart");const die=roll(1,4)[0],group={};for(const t of ts)group[t.id]=(group[t.id]??0)+die+1;details.die=die;details.hits=Object.entries(group).map(([id,n])=>{const t=entity(s,id),dealt=mitigate(t,n,"force");return {id,rawDamage:n,damage:dealt,concentration:harm(s,t,dealt),hp:t.hp}})}
     if(spell==="bless"){check(new Set(ids).size===ids.length&&ids.length<=level+2,"invalid bless targets");a.concentration={spell,targets:ids,expiresRound:c.round+10};details.targets=ids}
     break
@@ -891,5 +918,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,playerWeaponRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

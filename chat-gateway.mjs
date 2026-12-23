@@ -122,7 +122,7 @@ export function chatGateway(path,e=engine()) {
     const targets=input.targets??[input.target];
     const publicTargets=hostile?view(s).combat.targets:view(s).party;
     requireThat(Array.isArray(targets)&&targets.length>0&&targets.length<=11&&targets.every(id=>publicTargets.some(t=>t.id===id)),'Choose supported visible spell targets.');
-    return cmd('cast',{actor:a.id,spell:input.spell,targets,playerApproved:true});
+    return cmd('cast',{actor:a.id,spell:input.spell,targets,playerApproved:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
    }
    case 'move': {
     available();
@@ -205,6 +205,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
     ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{}),
     ...(cmd.type==='attack'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerWeaponRequest(s,cmd)}}:{}),
+    ...(cmd.type==='cast'&&cmd.rollMode==='player'?{target:projected.combat.targets.find(t=>t.id===cmd.targets[0])?.name,rollRequest:{requestId,...e.playerSpellRequest(s,cmd)}}:{}),
     ...(cmd.type==='guidedSkillCheck'&&cmd.rollMode==='player'?{rollRequest:{requestId,skill:cmd.skill,d20Count:s.actors[cmd.actor].conditions.includes('poisoned')?2:1,mode:s.actors[cmd.actor].conditions.includes('poisoned')?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:s.actors[cmd.actor].ability[SKILL_ABILITIES[cmd.skill]]+(s.actors[cmd.actor].skills?.includes(cmd.skill)?s.actors[cmd.actor].proficiency:0)}}:{})};
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval});
    return preview;
@@ -218,7 +219,7 @@ export function chatGateway(path,e=engine()) {
    signature(s,staged.revision);
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=['guidedSkillCheck','attack'].includes(staged.cmd.type)&&staged.cmd.rollMode==='player';
+   const playerRoll=['guidedSkillCheck','attack','cast'].includes(staged.cmd.type)&&staged.cmd.rollMode==='player';
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
    const next=settle(applied.state);
@@ -230,7 +231,7 @@ export function chatGateway(path,e=engine()) {
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
-    staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level})}:
+    staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
     staged.cmd.type==='reportWaypost'?{returnedLantern:d.returnedLantern,peaceful:d.peaceful,xp:d.xp,gold:d.gold,totalXP:d.totalXP,totalGold:d.totalGold}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
     staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};

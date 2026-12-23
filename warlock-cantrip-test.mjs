@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {writeSave} from './save-store.mjs';
@@ -46,6 +46,19 @@ try {
  const result=g.commit(cast.requestId,'player-intent');
  assert.deepEqual(result.outcome,{spell:'eldritch-blast',hit:true,damage:4,level:0});
  assert.equal(g.resume().revision,result.revision);
+ // The same reviewed SRD character can choose the new player roll pathway.
+ const playerPath=join(dir,'player-roll.json');writeSave(playerPath,precombat,{create:true});
+ const playerG=chatGateway(playerPath,e);
+ const pBegin=playerG.preview(precombat.revision,{kind:'begin',target:'sentinel'});
+ const pBegun=playerG.commit(pBegin.requestId,'player-intent');
+ const pCast=playerG.preview(pBegun.revision,{kind:'cast',spell:'eldritch-blast',target:'sentinel',rollByPlayer:true});
+ assert.equal(pCast.rollRequest.kind,'spell-attack');
+ assert.equal(pCast.rollRequest.mode,'disadvantage'); // a conscious hostile is adjacent
+ const pResult=playerG.commit(pCast.requestId,'player-intent',{d20:[18,17],damage:[9]});
+ assert.equal(pResult.outcome.kept,17);assert.equal(pResult.outcome.damage,4);
+ assert.equal(JSON.parse(readFileSync(playerPath,'utf8')).actors.pc.characterPlan.pactSlots,1);
+ assert.deepEqual(playerG.resume(),pResult.view);
+
 }finally{rmSync(dir,{recursive:true,force:true});}
 console.log('Private chat gateway cast and verified reload passed.');
 

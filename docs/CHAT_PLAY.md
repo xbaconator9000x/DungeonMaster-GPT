@@ -86,8 +86,8 @@ pending request ID and `playerDice`, not a new preview or reroll:
 The gateway detects missing, unexpected, out-of-range, duplicate and stale
 receipts; it computes totals independently of any client-provided total.
 Player rolls are trusted table input, not cryptographic proof of randomness.
-Only exploration skill checks accept player-supplied dice at this point.
-Attack, initiative, damage and saving-throw intake is still manual/general
+Exploration skill checks accept this check-specific receipt. The separate attack receipts below use raw d20 and damage dice instead.
+Initiative, general saving throws and other unreviewed rolls remain manual/general
 dice-tray support.
 
 ### Other supported actions
@@ -157,5 +157,5 @@ This is a small operator interface, not a natural-language parser or a complete 
 
 Run `npm test` (including `chat-player-recovery-test.mjs` and the dice-tray logic regression), plus `npm run test:dice-browser` where Playwright is installed. `chat-gateway-test.mjs` is a fictional transcript executed through the actual CLI in separate processes. It uses deterministic test rolls solely for reproducibility. It verifies the encounter, ruling approval, private projection, and a fresh-session resume; it does not simulate the reliability of model intent interpretation.
 
-### Optional player-supplied weapon dice
-Use the revision-bound default weapon attack path in [DICE_TRAY.md](DICE_TRAY.md#player-supplied-weapon-attack-experimental). The operator accepts raw d20 and damage dice only; no client-reported modifier or total. This is not general player-supplied combat dice support.
+### Optional player-supplied attack dice
+Use the revision-bound [default weapon attack](DICE_TRAY.md#player-supplied-weapon-attack-experimental) or [single-target spell attack](DICE_TRAY.md#player-supplied-spell-attack-experimental) (Fire Bolt or Eldritch Blast below character level 5). The operator accepts raw d20 and damage dice only; no client-reported modifier or total. This is not general player-supplied combat dice support. Other spells, multi-beam spells, reactions, initiative and saving throws remain automatic where already implemented or require manual rulings. Never ask a player for an unsupported receipt.
