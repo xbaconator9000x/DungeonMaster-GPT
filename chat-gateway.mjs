@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','drink-potion','shop-price-adjustment','skill-check','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','drink-potion','shop-price-adjustment','skill-check','saving-throw','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -99,6 +99,10 @@ export function chatGateway(path,e=engine()) {
    case 'minor-illusion': {
     available();requireThat(!c&&a.control==='player'&&a.characterPlan?.casting?.cantrips?.includes('minor-illusion')&&view(s).encounters.some(t=>t.id===input.target)&&words(input.description,160),'Choose a visible object position for the known Minor Illusion cantrip.');
     return cmd('minorIllusion',{actor:a.id,target:input.target,description:input.description,sizeFeet:input.sizeFeet,playerApproved:true});
+   }
+   case 'saving-throw': {
+    available();requireThat(input.rollByPlayer===true&&a.control==='player'&&input.dmReviewed===true,'Review the actual saving throw trigger before requesting player dice.');
+    return cmd('savingThrow',{actor:a.id,ability:input.ability,dc:input.dc,reason:input.reason,saveId:input.saveId,dmApproved:true,playerApproved:true,rollMode:'player',...(input.mode===undefined?{}:{mode:input.mode}),...(input.origin===undefined?{}:{origin:input.origin})});
    }
    case 'skill-check': {
     available();requireThat(!c&&a.control==='player'&&Object.hasOwn(SKILL_ABILITIES,input.skill)&&Number.isInteger(input.dc)&&words(input.reason,200),'Only reviewed exploration skill checks are allowed.');
@@ -206,6 +210,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{}),
     ...(cmd.type==='attack'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerWeaponRequest(s,cmd)}}:{}),
     ...(cmd.type==='cast'&&cmd.rollMode==='player'?{target:projected.combat.targets.find(t=>t.id===cmd.targets[0])?.name,rollRequest:{requestId,...e.playerSpellRequest(s,cmd)}}:{}),
+    ...(cmd.type==='savingThrow'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerSavingRequest(s,cmd)}}:{}),
     ...(cmd.type==='guidedSkillCheck'&&cmd.rollMode==='player'?{rollRequest:{requestId,skill:cmd.skill,d20Count:s.actors[cmd.actor].conditions.includes('poisoned')?2:1,mode:s.actors[cmd.actor].conditions.includes('poisoned')?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:s.actors[cmd.actor].ability[SKILL_ABILITIES[cmd.skill]]+(s.actors[cmd.actor].skills?.includes(cmd.skill)?s.actors[cmd.actor].proficiency:0)}}:{})};
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval});
    return preview;
@@ -219,10 +224,10 @@ export function chatGateway(path,e=engine()) {
    signature(s,staged.revision);
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=['guidedSkillCheck','attack','cast'].includes(staged.cmd.type)&&staged.cmd.rollMode==='player';
+   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
-   const next=settle(applied.state);
+   const next=staged.cmd.type==='savingThrow'?applied.state:settle(applied.state);
    writeSave(path,next);
    const verified=load();
    requireThat(digest(verified)===digest(next),'The saved turn could not be verified.');
@@ -231,6 +236,7 @@ export function chatGateway(path,e=engine()) {
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
+    staged.cmd.type==='savingThrow'?{ability:staged.cmd.ability,success:d.success,automaticFailure:d.automaticFailure===true,...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total}:{})}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
     staged.cmd.type==='reportWaypost'?{returnedLantern:d.returnedLantern,peaceful:d.peaceful,xp:d.xp,gold:d.gold,totalXP:d.totalXP,totalGold:d.totalGold}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:

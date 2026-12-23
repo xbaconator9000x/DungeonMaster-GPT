@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test.mjs && node board-test.mjs && node catalogue-test.mjs && node source-locator-test.mjs && node save-store-test.mjs && node adjudication-test.mjs && node campaign-store-test.mjs && node chat-gateway-test.mjs && node tools/build-creation-catalogue.mjs --check && node creation-origins-test.mjs && node srd-creation-test.mjs && node playtest-origins-test.mjs && node custom-roll-test.mjs && node warlock-cantrip-test.mjs && node shop-offer-test.mjs && node healing-potion-test.mjs && node shop-price-correction-test.mjs && node guided-skill-check-test.mjs && node minor-illusion-test.mjs && node peaceful-waypost-test.mjs && node dice-tray-logic-test.cjs && node chat-player-recovery-test.mjs && node chat-player-combat-test.mjs && node chat-player-spell-dice-test.mjs",
+    "test": "node test.mjs && node board-test.mjs && node catalogue-test.mjs && node source-locator-test.mjs && node save-store-test.mjs && node adjudication-test.mjs && node campaign-store-test.mjs && node chat-gateway-test.mjs && node tools/build-creation-catalogue.mjs --check && node creation-origins-test.mjs && node srd-creation-test.mjs && node playtest-origins-test.mjs && node custom-roll-test.mjs && node warlock-cantrip-test.mjs && node shop-offer-test.mjs && node healing-potion-test.mjs && node shop-price-correction-test.mjs && node guided-skill-check-test.mjs && node minor-illusion-test.mjs && node peaceful-waypost-test.mjs && node dice-tray-logic-test.cjs && node chat-player-recovery-test.mjs && node chat-player-combat-test.mjs && node chat-player-spell-dice-test.mjs && node chat-player-save-dice-test.mjs",
     "test:dice-browser": "node dice-tray-browser-test.cjs"
   }
 }

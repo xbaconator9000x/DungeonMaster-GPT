@@ -87,8 +87,7 @@ The gateway detects missing, unexpected, out-of-range, duplicate and stale
 receipts; it computes totals independently of any client-provided total.
 Player rolls are trusted table input, not cryptographic proof of randomness.
 Exploration skill checks accept this check-specific receipt. The separate attack receipts below use raw d20 and damage dice instead.
-Initiative, general saving throws and other unreviewed rolls remain manual/general
-dice-tray support.
+Initiative and other unreviewed rolls remain manual/general dice-tray support.
 
 ### Other supported actions
 
@@ -158,4 +157,9 @@ This is a small operator interface, not a natural-language parser or a complete 
 Run `npm test` (including `chat-player-recovery-test.mjs` and the dice-tray logic regression), plus `npm run test:dice-browser` where Playwright is installed. `chat-gateway-test.mjs` is a fictional transcript executed through the actual CLI in separate processes. It uses deterministic test rolls solely for reproducibility. It verifies the encounter, ruling approval, private projection, and a fresh-session resume; it does not simulate the reliability of model intent interpretation.
 
 ### Optional player-supplied attack dice
-Use the revision-bound [default weapon attack](DICE_TRAY.md#player-supplied-weapon-attack-experimental) or [single-target spell attack](DICE_TRAY.md#player-supplied-spell-attack-experimental) (Fire Bolt or Eldritch Blast below character level 5). The operator accepts raw d20 and damage dice only; no client-reported modifier or total. This is not general player-supplied combat dice support. Other spells, multi-beam spells, reactions, initiative and saving throws remain automatic where already implemented or require manual rulings. Never ask a player for an unsupported receipt.
+Use the revision-bound [default weapon attack](DICE_TRAY.md#player-supplied-weapon-attack-experimental) or [single-target spell attack](DICE_TRAY.md#player-supplied-spell-attack-experimental) (Fire Bolt or Eldritch Blast below character level 5). The operator accepts raw d20 and damage dice only; no client-reported modifier or total. This is not general player-supplied combat dice support. Other spells, multi-beam spells, reactions and initiative remain automatic where already implemented or require manual rulings. Never ask a player for an unsupported receipt.
+
+
+### Optional DM-requested player saving throws
+
+Use the [reviewed saving throw receipt](DICE_TRAY.md#dm-requested-player-saving-throw-experimental) for an actual known hazard/effect. The DM owns the trigger ID, DC and ability, not the dice client. Accept exactly the requested raw d20s and optional Bless d4; if the engine determines automatic failure, do not request any dice. The gateway verifies the private state and applies no further effects automatically. Do not reuse a resolved trigger ID or invent a fresh ID solely to reroll. This path is not yet available during NPC turns/pending reactions, for automatic concentration checks or for death saving throws.

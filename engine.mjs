@@ -491,7 +491,8 @@ export function engine(random=Math.random){
   const old=a.hp;a.hp=Math.max(0,a.hp-n);
   if(!a.hp){a.concentration=null;if(n-old>=a.maxHp||a.control==="enemy"||a.pet?.kind==="steel-defender")a.death.dead=true;else {a.conditions=[...new Set([...a.conditions,"prone"])]}}
  }
- function bless(s,id){return Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(id))?roll(1,4)[0]:0}
+ function blessActive(s,id){return Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(id))}
+ function bless(s,id){return blessActive(s,id)?roll(1,4)[0]:0}
  function harm(s,a,n,critical=false){const was=a.concentration;damage(a,n,critical);if(n>0&&was&&a.concentration){const dc=Math.min(30,Math.max(10,Math.floor(n/2))),die=d20().value,extra=bless(s,a.id),total=die+extra+(a.saveModifiers?.con??a.ability.con+(a.saveProficiencies?.includes("con")?a.proficiency:0));if(total<dc)a.concentration=null;return {dc,die,extra,total,maintained:!!a.concentration}}return null}
  function mitigate(a,n,type){if(a.immunities?.includes(type))return 0;if(a.resistances?.includes(type))n=Math.floor(n/2);if(a.vulnerabilities?.includes(type))n*=2;return n}
  function heal(a,n){check(int(n,0,100000)&&!a.death.dead,"invalid healing");a.hp=Math.min(a.maxHp,a.hp+n);if(a.hp)a.death={success:0,failure:0,dead:false,stable:false}}
@@ -612,6 +613,33 @@ export function engine(random=Math.random){
   check(!deflectors(s,a,t).length&&!a.sapUntil&&!Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(a.id))&&!(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")),"this spell attack requires automatic roll or manual ruling");
   const {mode,heightBonus,damageCount}=spellAttackContext(s,a,t,cmd);
   return {kind:"spell-attack",spell,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",modifier:a.proficiency+mod+heightBonus,damageCount,damageSides:10,damageModifier:0};
+ }
+ // Shared save geometry, modifiers and condition logic. No random calls during preview.
+ function savingRollContext(s,a,cmd){
+  check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");
+  if(["str","dex"].includes(cmd.ability)&&has(a,"stunned","paralyzed","unconscious"))return {automaticFailure:true};
+  check(!cmd.origin||point(s,cmd.origin),"invalid save origin");
+  const cover=cmd.ability==="dex"&&cmd.origin?coverBetween(s,cmd.origin,a.pos).cover:0,mode=modeWith(cmd.mode??0,cmd.ability==="dex"&&dodgeActive(a),cmd.ability==="dex"&&has(a,"restrained"));
+  const proficiency=a.saveProficiencies?.includes(cmd.ability)?a.proficiency:0,modifier=(a.saveModifiers?.[cmd.ability]??a.ability[cmd.ability]+(a.pet?.kind==="steel-defender"?a.proficiency:proficiency))+cover;
+  return {automaticFailure:false,mode,proficiency,cover,modifier,blessed:blessActive(s,a.id)};
+ }
+ function playerSavingRequest(s,cmd){
+  const a=entity(s,cmd.actor),c=s.combat;
+  check(cmd.type==="savingThrow"&&cmd.rollMode==="player"&&cmd.dmApproved===true&&cmd.playerApproved===true&&a.control==="player"&&onMap(s,a)&&a.hp>0&&!a.death.dead&&!s.srdCreation&&!s.chatCharacter&&(!c||!c.pending&&c.order[c.index]===a.id),"player save requires a reviewed trigger at a stable player decision");
+  check(key(cmd.saveId)&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode??0),"invalid reviewed saving throw");
+  check(!s.events.some(e=>e.command?.type==="savingThrow"&&e.command.actor===a.id&&e.command.saveId===cmd.saveId),"this saving throw trigger was already resolved");
+  if(cmd.origin!==undefined){
+   check(cmd.ability==="dex"&&point(s,cmd.origin)&&Object.keys(cmd.origin).length===2&&Object.hasOwn(cmd.origin,"x")&&Object.hasOwn(cmd.origin,"y"),"invalid reviewed save origin");
+   check(!coverBetween(s,cmd.origin,a.pos).total,"total cover requires a manual ruling");
+  }
+  const ctx=savingRollContext(s,a,cmd);
+  if(ctx.automaticFailure)return {kind:"saving-throw",ability:cmd.ability,automaticFailure:true,d20Count:0,bless:false};
+  return {kind:"saving-throw",ability:cmd.ability,automaticFailure:false,d20Count:ctx.mode===0?1:2,mode:ctx.mode===0?"normal":ctx.mode===1?"advantage":"disadvantage",modifier:ctx.modifier,bless:ctx.blessed};
+ }
+ function suppliedSavingDice(request,supplied){
+  check(supplied&&typeof supplied==="object"&&Object.keys(supplied).length===(request.bless?2:1)&&Object.keys(supplied).every(k=>k==="d20"||request.bless&&k==="bless")&&Array.isArray(supplied.d20)&&supplied.d20.length===request.d20Count&&supplied.d20.every(n=>int(n,1,20))&&(!request.bless||int(supplied.bless,1,4)),"submit exactly the requested saving throw dice");
+  const dice=copy(supplied.d20),value=request.mode==="advantage"?Math.max(...dice):request.mode==="disadvantage"?Math.min(...dice):dice[0];
+  return {dice,value,extra:request.bless?supplied.bless:0};
  }
  function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");if(p.x!==from.x&&p.y!==from.y)check(!blocked(s,{x:p.x,y:from.y})&&!blocked(s,{x:from.x,y:p.y}),"blocked corner");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
@@ -735,7 +763,14 @@ export function engine(random=Math.random){
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");item.qty-=cmd.qty;const target=t.inventory.find(i=>i.id===cmd.item);if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
 
-   case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");if(["str","dex"].includes(cmd.ability)&&has(a,"stunned","paralyzed","unconscious")){details.success=false;details.automaticFailure=true;break}check(!cmd.origin||point(s,cmd.origin),"invalid save origin");const cover=cmd.ability==="dex"&&cmd.origin?coverBetween(s,cmd.origin,a.pos).cover:0;const mode=modeWith(cmd.mode??0,cmd.ability==="dex"&&dodgeActive(a),cmd.ability==="dex"&&has(a,"restrained")),r=d20(mode),extra=bless(s,a.id),proficiency=a.saveProficiencies?.includes(cmd.ability)?a.proficiency:0,total=r.value+(a.saveModifiers?.[cmd.ability]??a.ability[cmd.ability]+(a.pet?.kind==="steel-defender"?a.proficiency:proficiency))+extra+cover;Object.assign(details,{...r,mode,extra,proficiency,cover,total,success:total>=cmd.dc});break}
+   case "savingThrow":{
+    const player=cmd.rollMode==="player",request=player?playerSavingRequest(s,cmd):null;
+    if(!player)check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice")&&!Object.hasOwn(cmd,"saveId"),"unexpected player dice or reviewed save trigger");
+    const ctx=savingRollContext(s,a,cmd);
+    if(ctx.automaticFailure){check(!Object.hasOwn(cmd,"playerDice"),"automatic failure does not take a roll");details.success=false;details.automaticFailure=true;break}
+    const r=player?suppliedSavingDice(request,cmd.playerDice):d20(ctx.mode),extra=player?r.extra:bless(s,a.id),total=r.value+ctx.modifier+extra;
+    Object.assign(details,{dice:r.dice,value:r.value,mode:ctx.mode,extra,proficiency:ctx.proficiency,cover:ctx.cover,total,success:total>=cmd.dc,...(player?{roller:"player",modifier:ctx.modifier}:{})});break
+   }
    case "shopPriceAdjustment":{
     check(!c&&a?.control==="player"&&a.characterFinalized&&a.characterPlan?.profile==="private-playtest-level-one"&&cmd.dmApproved===true&&cmd.playerApproved===true,"price correction requires approved private playtest");
     const final=s.events.at(-1);
@@ -918,5 +953,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,playerSavingRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
