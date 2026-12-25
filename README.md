@@ -28,7 +28,7 @@ Desktop and touch-browser checks cover editing, wall and door placement, local s
 
 Run `node demo.mjs` for a randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs the engine, catalogue, board, save and adjudication regression checks.
 
-For the DM/operator command contract, see [Play in a chat](docs/CHAT_PLAY.md). The original Waypost adventure runs without a browser. A different tool session needs the exact private save plus its matching handoff receipt.
+For the DM/operator command contract, see [Play in a chat](docs/CHAT_PLAY.md). The original Waypost adventure runs without a browser. A different tool session needs the exact private save plus its matching handoff receipt. If a player roll is already pending, [transfer the pending stage too](docs/CHAT_PLAY.md#pause-while-waiting-for-a-player-roll) to keep the same dice request.
 
 For a short original browser adventure, serve the repository with `python3 -m http.server 8000`, open [the 3D tabletop](http://localhost:8000/web/board.html), and choose **Play the waypost adventure**. Fight, travel, save a session checkpoint and report back. You can [download and restore a private save](docs/ADJUDICATION_AND_SHARED_SAVE.md); no account or cloud sync is required or provided.
 

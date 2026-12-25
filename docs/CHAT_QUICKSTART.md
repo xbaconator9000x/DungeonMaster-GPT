@@ -20,7 +20,7 @@ Before leaving the old tool session, say: “Let’s stop here. Save a checkpoin
 
 > Continue my existing DungeonMaster GPT campaign, **not** a new game. I am giving you authorised access to the exact private save and its matching handoff receipt. Read `docs/CHAT_PLAY.md`. Run the checked `resume` call using that receipt as `expect` before claiming anything loaded. If the file or receipt isn't accessible, or verification fails, stop and tell me what is missing; don't reset, repair or replace the save. On success, show the safe recap and ask what I do next. Keep both files and private campaign details out of player-facing messages.
 
-This is a manual handoff, not automatic cloud sync. If a tool workspace is temporary, transfer an approved checkpoint before leaving it.
+If you need to switch sessions while waiting for a roll, tell your DM to preserve that exact roll using the [pending-roll handoff](CHAT_PLAY.md#pause-while-waiting-for-a-player-roll); the normal checkpoint command would replace it. This is a manual handoff, not automatic cloud sync. If a tool workspace is temporary, transfer an approved checkpoint before leaving it.
 
 ## Operator command reference
 

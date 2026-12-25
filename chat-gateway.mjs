@@ -244,6 +244,15 @@ export function chatGateway(path,e=engine()) {
   requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
   return staged;
  }
+ function verifiedPendingRoll(s) {
+  const staged=verifiedStage(s);
+  const rollRequest=publicRollRequest(s,staged.cmd,staged.requestId);
+  requireThat(rollRequest,'The staged action is not a player roll.');
+  return {staged,rollRequest};
+ }
+ function pendingReceipt(s,staged) {
+  return {...receipt(s),type:'dmgpt-chat-pending-handoff-1',requestId:staged.requestId,stageFingerprint:digest(staged)};
+ }
  return {
   newSRDCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.srdCreation={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
@@ -273,10 +282,21 @@ export function chatGateway(path,e=engine()) {
    return preview;
   }),
   pendingRoll:()=>withSaveLock(path,()=>{
-   const s=load(),staged=verifiedStage(s);
-   const rollRequest=publicRollRequest(s,staged.cmd,staged.requestId);
-   requireThat(rollRequest,'The staged action is not a player roll.');
+   const {rollRequest}=verifiedPendingRoll(load());
    return {rollRequest};
+  }),
+  // Emergency pause with an outstanding roll: no new checkpoint command,
+  // no reroll, and no modification to either authoritative private file.
+  pendingHandoff:()=>withSaveLock(path,()=>{
+   const s=load(),{staged}=verifiedPendingRoll(s);
+   return pendingReceipt(s,staged);
+  }),
+  resumePending:(expected)=>withSaveLock(path,()=>{
+   const s=load(),{staged,rollRequest}=verifiedPendingRoll(s);
+   const exact=pendingReceipt(s,staged);
+   requireThat(expected&&Object.keys(exact).every(k=>expected[k]===exact[k]),
+    'This save and pending roll do not match the exact private handoff. Do not advance play.');
+   return {view:view(s),rollRequest};
   }),
   commit:(requestId,authorization,playerDice,requirePlayerRoll=false)=>withSaveLock(path,()=>{
    const s=load();

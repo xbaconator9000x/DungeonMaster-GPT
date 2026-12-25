@@ -88,6 +88,7 @@ try {
  reject('commit',{requestId:p.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
  reject('commit-roll','Roll '+p.requestId+' | d20: 20',/Unexpected dice/);
  assert.deepEqual(cli('pending-roll'),{rollRequest:p.rollRequest});
+ const handoff=cli('pending-handoff');assert.deepEqual(cli('resume-pending',{expect:handoff}),{view:v,rollRequest:p.rollRequest});
  const before=JSON.parse(raw()),failed=cli('commit-roll','Roll '+p.requestId+' | no dice');
  assert.deepEqual(failed.outcome,{ability:'dex',success:false,automaticFailure:true});
  reject('commit-roll','Roll '+p.requestId+' | no dice',/already been applied/);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync,rmSync,copyFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -32,10 +33,11 @@ try{
  v=action(v,{kind:'finalize-character'},'approved').view;
  assert.equal(v.sheet.name,'Rowan Fixture');assert.equal(v.sheet.class,'barbarian');
  const rollIntent={kind:'skill-check',skill:'persuasion',dc:15,reason:'Private fictional waypost agreement',guidance:true,rollByPlayer:true};
- const pendingPath=path+'.chat-pending',pendingText=()=>readFileSync(pendingPath,'utf8');
+ let pendingPath=path+'.chat-pending';const pendingText=()=>readFileSync(pendingPath,'utf8');
  const nonRoll=cli('preview',{revision:v.revision,intent:{kind:'checkpoint',summary:'Private checkpoint draft',nextStep:'Private next step'}});
  assert(nonRoll.requestId);
  assert.throws(()=>cli('pending-roll'),/not a player roll/);
+ assert.throws(()=>cli('pending-handoff'),/not a player roll/);
  const superseded=cli('preview',{revision:v.revision,intent:rollIntent});
  const pending=cli('preview',{revision:v.revision,intent:rollIntent});
  assert.notEqual(pending.requestId,superseded.requestId);
@@ -66,8 +68,37 @@ try{
  reject('commit',{requestId:pending.requestId,authorization:'player-intent'});
  reject('commit',{requestId:pending.requestId,authorization:'player-intent',playerDice:{d20:[12],guidance:2,total:999}});
  assert.equal(readFileSync(path,'utf8'),unchanged);
- const recovered=cli('pending-roll').rollRequest;
+ // Transfer the exact already-staged roll into a different private path.
+ // The real player can reuse the same tray receipt after the DM changes sessions.
+ const rollHandoff=cli('pending-handoff');
+ assert.deepEqual(Object.keys(rollHandoff).sort(),['campaignId','fingerprint','requestId','revision','stageFingerprint','type'].sort());
+ assert.equal(rollHandoff.requestId,pending.requestId);
+ assert.equal(rollHandoff.type,'dmgpt-chat-pending-handoff-1');
+ assert(!JSON.stringify(rollHandoff).includes('Private fictional'));
+ assert.equal(pendingText(),staged);assert.equal(readFileSync(path,'utf8'),saveBefore);
+ const oldPath=path,oldPending=pendingPath;
+ path=join(dir,'cold-pending.json');pendingPath=path+'.chat-pending';copyFileSync(oldPath,path);
+ reject('resume-pending',{expect:rollHandoff}); // missing stage must not be silently recreated
+ copyFileSync(oldPending,pendingPath);
+ reject('resume-pending');reject('resume-pending',{expect:{...rollHandoff,requestId:superseded.requestId}});
+ // Even a self-consistent edited staged action is not the handoff's exact action.
+ const changedStage=JSON.parse(staged);
+ changedStage.cmd.reason='Different fictional check';
+ changedStage.commandFingerprint=createHash('sha256').update(JSON.stringify(changedStage.cmd)).digest('hex');
+ writeFileSync(pendingPath,JSON.stringify(changedStage));
+ assert.throws(()=>cli('resume-pending',{expect:rollHandoff}),/do not match the exact private handoff/);
+ writeFileSync(pendingPath,staged);
+ writeFileSync(path,JSON.stringify(wrong));
+ reject('resume-pending',{expect:rollHandoff});writeFileSync(path,saveBefore);
+ const resumed=cli('resume-pending',{expect:rollHandoff});
+ assert.deepEqual(resumed,{view:v,rollRequest:pending.rollRequest});
+ assert(!Object.hasOwn(resumed.rollRequest,'dc'));
+ assert.equal(pendingText(),staged);assert.equal(readFileSync(path,'utf8'),saveBefore);
+ const recovered=resumed.rollRequest;
  const check=cli('commit-roll','Roll '+recovered.requestId+' | d20: 12 | guidance: 2');
+ // The old copy is intentionally retired, not advanced or synchronised.
+ assert.equal(readFileSync(oldPath,'utf8'),saveBefore);assert.equal(readFileSync(oldPending,'utf8'),staged);
+ reject('resume-pending',{expect:rollHandoff});
  assert(!existsSync(pendingPath));
  assert.throws(()=>cli('pending-roll'),/No turn is staged/);
  writeFileSync(pendingPath,staged); // Simulate a committed stage whose cleanup failed.
@@ -89,5 +120,5 @@ try{
  const reported=action(cold,{kind:'report'});assert(reported.view.waypostCompleted);assert.equal(reported.outcome.xp,100);assert.equal(reported.outcome.gold,35);assert.equal(reported.view.sheet.xp,100);assert.equal(cli('resume').sheet.xp,100);
  const durable=JSON.parse(readFileSync(path,'utf8'));assert(durable.actors.sentinel.hp>0);assert.equal(durable.actors.pc.inventory.find(x=>x.id==='waypost-lantern').qty,0);
  assert(cli('resume').waypostCompleted);
- console.log('Fictional CLI: custom rolled creation, selected SRD feat, exact recovered player dice, no replay, peaceful living guardian, checkpoint fingerprint and cold report passed.');
+ console.log('Fictional CLI: custom rolled creation, selected SRD feat, exact recovered and transferred pending player dice, no replay, peaceful living guardian, checkpoint fingerprint and cold report passed.');
 }finally{rmSync(dir,{recursive:true,force:true});}

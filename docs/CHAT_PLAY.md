@@ -125,6 +125,37 @@ node chat-cli.mjs handoff PRIVATE_SAVE
 
 Give the next trusted tool session access to the exact private save file and its receipt through an authorised file transfer. The receipt is metadata (campaign ID, exact revision, and save fingerprint), not a backup, a login token, or a substitute for the actual file. Do not paste or publish the authoritative save or receipt in player-facing narration. In the new session, pass that receipt under `expect` in the `resume` operator payload. The engine refuses a different campaign, an older or newer revision, or different save contents at the same revision. If this happens, reselect the exact authorised save and receipt; never treat the available file as permission to continue. The checked `resume` now supplies the current sheet, including equipment, hit dice and remaining automated spell slots. Separate local or manually transferred files are not cloud sync.
 
+### Pause while waiting for a player roll
+
+If the DM must change tool sessions before a requested dice result has been
+committed, **do not record another checkpoint or preview the action again**.
+That would replace the outstanding roll. In the original trusted session:
+
+```sh
+node chat-cli.mjs pending-handoff PRIVATE_SAVE
+```
+
+Keep that private receipt together with **both** the exact private save and
+its matching `PRIVATE_SAVE.chat-pending` file. The stage may contain hidden
+difficulty or action details; never send it or the receipt to the player.
+Stop the original DM session from writing either file. The new session must
+receive private copies through an authorised transfer, with the pending file
+named after its new save path. Run:
+
+```sh
+node chat-cli.mjs resume-pending PRIVATE_SAVE '{"expect":PENDING_HANDOFF_RECEIPT}'
+```
+
+Substitute the actual JSON receipt object internally (never the placeholder).
+This verifies the campaign, save revision and fingerprint, original request ID
+and entire staged action fingerprint. It returns only the safe current view
+and the original public roll request. Send only that request to the player's
+existing tray; if they already rolled, ask them to reuse the existing receipt.
+Do not commit anything until they actually provide their result. Missing,
+changed, replaced or applied stages are refused without writing either file.
+This is manual private transfer, not automatic storage sync, and it must
+never be used to maintain two active copies of a campaign.
+
 ## A turn in plain language
 
 1. Hear the player. Interpret one supported action, but do not choose the player’s target, route, reactions or intent for them. Ambiguous intent gets one natural question. A conversation or a question about a possible action is not permission to take it. Do not ask for a second confirmation when the player already clearly requested this exact routine action.
@@ -132,7 +163,7 @@ Give the next trusted tool session access to the exact private save file and its
    ```sh
    node chat-cli.mjs preview /private/campaigns/waypost.json '{"revision":2,"intent":{"kind":"attack","target":"sentinel"}}'
    ```
-   A preview stages the exact action privately. It does not advance the save or roll dice. A newer preview replaces the previous pending receipt. If an outstanding player roll simply needs to be shown again, run `node chat-cli.mjs pending-roll PRIVATE_SAVE` in the same private session and return only its `rollRequest`. Do not preview it again. This checks the private save and staged action without modifying either. This is not cross-chat recovery from the main save alone. If the player asks a follow-up or changes their mind, do not apply the old receipt.
+   A preview stages the exact action privately. It does not advance the save or roll dice. A newer preview replaces the previous pending receipt. If an outstanding player roll simply needs to be shown again, run `node chat-cli.mjs pending-roll PRIVATE_SAVE` in the same private session and return only its `rollRequest`. Do not preview it again. This checks the private save and staged action without modifying either. For a different private tool session, use the pending handoff above; the main save alone cannot recover the staged roll. If the player asks a follow-up or changes their mind, do not apply the old receipt.
 3. Routine authorised action: commit internally with `authorization: "player-intent"`. A new table ruling: tell the player the actual effect, wait for explicit approval of that proposal, and use `authorization: "approved"`. The runtime trusts ChatGPT to derive those authorisation signals from the actual transcript: they are not account authentication, and don't prove approval on their own.
    ```sh
    node chat-cli.mjs commit /private/campaigns/waypost.json '{"requestId":"RECEIPT_FROM_PREVIEW","authorization":"player-intent"}'
