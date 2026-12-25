@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {engine} from './engine.mjs';
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-player-missile-dice-'));
+const rng=join(dir,'rng.mjs');writeFileSync(rng,'Math.random=()=>0.99;\n');
+let path=join(dir,'fixture.json');
+const cli=(verb,payload)=>JSON.parse(execFileSync(process.execPath,['--import',rng,'chat-cli.mjs',verb,path,...(payload===undefined?[]:[JSON.stringify(payload)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+const raw=()=>readFileSync(path,'utf8');
+const e=engine(()=>.99);
+const preview=(v,intent)=>cli('preview',{revision:v.revision,intent});
+const commit=(p,dice)=>cli('commit',{requestId:p.requestId,authorization:'player-intent',...(dice===undefined?{}:{playerDice:dice})});
+const reject=(verb,payload,pattern)=>{const before=raw(),pending=existsSync(path+'.chat-pending')?readFileSync(path+'.chat-pending','utf8'):null;assert.throws(()=>cli(verb,payload),pattern);assert.equal(raw(),before);assert.equal(existsSync(path+'.chat-pending')?readFileSync(path+'.chat-pending','utf8'):null,pending)};
+const intent=(other={})=>({kind:'cast',spell:'magic-missile',targets:['sentinel','other','sentinel'],rollByPlayer:true,...other});
+try{
+ cli('new-demo');let s=JSON.parse(raw());
+ Object.assign(s.actors.pc,{spells:['magic-missile'],slots:{1:2,2:1},maxSlots:{1:2,2:1},spellAbility:'int'});
+ Object.assign(s.actors.sentinel,{hp:50,maxHp:50,resistances:['force']});
+ s.actors.other={...structuredClone(s.actors.sentinel),id:'other',name:'Other Fixture',pos:{x:4,y:5},resistances:[],vulnerabilities:['force']};
+ s=e.resolve(s,{type:'start',id:'start-fixture',expectedRevision:s.revision,participants:['pc','sentinel','other'],playerDeathSaves:true,playerConcentrationSaves:true}).state;
+ assert.equal(s.combat.order[s.combat.index],'pc');writeFileSync(path,JSON.stringify(s));
+ const original=raw(),v=cli('resume');
+ for(const [changes,error] of [[{targets:['sentinel']},/allocate every dart/],[{targets:['sentinel','pc','sentinel']},/visible spell targets/],[{level:2},/allocate every dart/],[{level:3},/slot unavailable/]])reject('preview',{revision:v.revision,intent:intent(changes)},error);
+ for(const adjust of [x=>x.actors.other.spells=['shield'],x=>x.actors.other.concentration={spell:'bless',targets:['other'],expiresRound:100}]){
+  const altered=JSON.parse(original);adjust(altered);writeFileSync(path,JSON.stringify(altered));
+  reject('preview',{revision:v.revision,intent:intent()},/Shield or concentrating targets/);
+ }
+ writeFileSync(path,original);
+ const p=preview(v,intent()),r=p.rollRequest;
+ assert.deepEqual(r,{requestId:p.requestId,kind:'spell-damage',spell:'magic-missile',convention:'grouped-shared-d4',level:1,diceCount:1,diceSides:4,damageModifierPerDart:1,targets:['sentinel','other','sentinel']});
+ const env={requestId:p.requestId,authorization:'player-intent'};
+ reject('commit',env,/Waiting for the player/);
+ for(const dice of [{damage:[5]},{damage:[1,2]},{damage:[1],total:99},{damage:[1],targets:['other']},{d20:[20]}])reject('commit',{...env,playerDice:dice},/exactly one requested Magic Missile d4/);
+ const pendingFile=path+'.chat-pending',pending=readFileSync(pendingFile,'utf8'),tamper=JSON.parse(pending);
+ tamper.cmd.targets=['other','other','other'];writeFileSync(pendingFile,JSON.stringify(tamper));reject('commit',{...env,playerDice:{damage:[3]}},/staged action changed/);writeFileSync(pendingFile,pending);
+ const newer=preview(v,intent());reject('commit',{...env,playerDice:{damage:[3]}},/preview was replaced/);reject('preview',{revision:v.revision-1,intent:intent()},/save changed/);
+ const changed=JSON.parse(original);changed.actors.pc.gold++;writeFileSync(path,JSON.stringify(changed));reject('commit',{requestId:newer.requestId,authorization:'player-intent',playerDice:{damage:[3]}},/exact private save changed/);writeFileSync(path,original);
+ const result=commit(newer,{damage:[3]}),after=JSON.parse(raw());
+ assert.deepEqual(result.outcome,{spell:'magic-missile',level:1,roller:'player',damageDice:[3],hits:[{target:'sentinel',damage:4},{target:'other',damage:8}]});
+ assert.equal(after.actors.sentinel.hp,46);assert.equal(after.actors.other.hp,42);assert.equal(after.actors.pc.slots[1],1);assert.equal(after.actors.pc.slots[2],1);
+ assert.equal(after.combat.economy.action,false);assert.equal(after.combat.economy.slotSpent,true);assert.equal(after.combat.economy.bonus,s.combat.economy.bonus);assert.equal(after.revision,s.revision+1);
+ assert.deepEqual(cli('resume'),result.view);reject('commit',{requestId:newer.requestId,authorization:'player-intent',playerDice:{damage:[3]}},/already been applied/);
+ reject('preview',{revision:result.revision,intent:intent()},/slot unavailable|resource unavailable/);
+ writeFileSync(path,original);
+ const up=commit(preview(v,intent({level:2,targets:['sentinel','other','other','sentinel']})),{damage:[1]});
+ assert.equal(up.outcome.level,2);assert.deepEqual(up.outcome.hits,[{target:'sentinel',damage:2},{target:'other',damage:8}]);assert.equal(JSON.parse(raw()).actors.pc.slots[2],0);
+ const command={type:'cast',actor:'pc',id:'direct',expectedRevision:s.revision,spell:'magic-missile',targets:['sentinel','other','sentinel'],rollMode:'player',playerApproved:true,playerDice:{damage:[3]}};
+ assert.equal(engine(()=>{throw Error('unexpected RNG')}).resolve(s,command).details.die,3);
+ const {rollMode,playerDice,...legacy}=command;let calls=0;const auto=engine(()=>{calls++;return .99}).resolve(s,legacy);assert.equal(calls,1);assert.equal(auto.details.die,4);assert.equal(auto.details.hits[0].damage,5);
+}finally{rmSync(dir,{recursive:true,force:true})}
+console.log('Outgoing grouped Magic Missile CLI: explicit allocation/upcast, one raw d4, mitigation and slot/action ledger, pending command integrity, stale/replay/spoof rejection, zero RNG and legacy auto path passed.');

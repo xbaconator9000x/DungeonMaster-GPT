@@ -1,6 +1,6 @@
 # DungeonMaster GPT
 
-A persistent, solo tabletop campaign engine using the revised 2024 D&D rules (SRD 5.2.1). Formerly the spare Pokemon-d20 repository. This is a first playable mechanical prototype, not a complete 5.5e implementation.
+A ChatGPT-led, persistent solo D&D campaign: the player talks to the DM in chat, and a rules engine tracks the world, rolls, combat, characters, companions, and consequences. The browser board and character screens are optional views of the same campaign, not the primary way to play. Based on the revised 2024 rules family (SRD 5.2.1); this is a playable prototype, not a complete rules implementation or a one-click ChatGPT integration.
 
 ## Quick start
 **Playing in ChatGPT?** Start with [the player quickstart and paste-ready DM cards](docs/CHAT_QUICKSTART.md). You need a private, tool-enabled ChatGPT session with the checkout, Node.js 20+ and a writable private save directory; ordinary chat alone does not connect to the engine.
@@ -12,7 +12,21 @@ For the direct engine CLI (not needed by the player), use Node.js 20+. There are
     node cli.mjs hud "$DUNGEONMASTER_PRIVATE_DIR/private-save.json"
     node cli.mjs apply "$DUNGEONMASTER_PRIVATE_DIR/private-save.json" '{"id":"start-1","expectedRevision":0,"type":"start","participants":["pc","mira","aldric","nyssa","raider"]}'
 
-Run `node demo.mjs` for a live randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs both regression suites.
+The repository is public: never commit real campaign saves, prompts, personal data, commercial sourcebook text, or signing material. The public repository contains code, original examples and attributed open content.
+
+## Waymark map maker
+
+[Waymark](map-maker/README.md) is a standalone overhead battle-map editor. Draw walls, enclosed rooms and paths by dragging. Turn on **Snap** for grid-aligned walls, tile-based paths and doors that snap to tile edges. Add doors where you want them, pinch to zoom, and place, rotate or resize props from [13 original asset packs](map-maker/ASSET_CATALOG.md).
+
+- **Web:** Open `map-maker/index.html` from a local checkout, or serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost:8000/map-maker/](http://localhost:8000/map-maker/). The separate web preview is not hosted on GitHub Pages.
+- **Android:** [Build the standalone offline app](map-maker-android/README.md). Version 0.4.0 source supports an upgrade only with the original signing key; the separate Waymark Preview build can be installed alongside the original on Android 8 and later. This repository contains the build source, not the APK; installation is not claimed.
+- **Custom props:** Use **Assets → Make a prop** to design a reusable textured prop for this map, or export it as a transparent PNG.
+- **Maps:** Save editable JSON to back up or move a map. Export a PNG with the grid off for D&D Beyond Maps or another VTT. Waymark does not open or change a DungeonMaster GPT campaign.
+
+Desktop and touch-browser checks cover editing, wall and door placement, local saves, and PNG and JSON export. Android device installation and a live D&D Beyond upload have not been verified.
+
+
+Run `node demo.mjs` for a randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs the engine, catalogue, board, save and adjudication regression checks.
 
 For the DM/operator command contract, see [Play in a chat](docs/CHAT_PLAY.md). The original Waypost adventure runs without a browser. A different tool session needs the exact private save plus its matching handoff receipt.
 
@@ -21,8 +35,8 @@ For a short original browser adventure, serve the repository with `python3 -m ht
 ## Implemented
 Revision-checked transactional state, event journal, initiative, grid movement with difficult terrain, basic attacks and criticals, HP and death saves, action/bonus tracking, basic checks, five starter spells (Cure Wounds, Healing Word, Magic Missile, Fire Bolt, Bless), spell slots, Bless attack bonuses and concentration saves, basic autonomous NPC tactical proposals, potions, rests (eligibility adjudicated), calendar, quests, rewards, knowledge, companion profiles and HUD projection.
 
-## Not yet implemented
-Full 2024 character builder, full spell catalog and effect interactions, reactions/opportunity attacks, full conditions and class abilities, advanced enemy/companion tactical intelligence, level-up, private cloud persistence, native ChatGPT automatic engine execution, map editor and full adventure. Unimplemented mechanics must be explicitly adjudicated or refused, never silently approximated. See docs/DM_PROTOCOL.md and docs/ROADMAP.md.
+## Current limits
+The browser board, map editor, owner-controlled Steel Defender, reaction windows, local shared browser save and reviewed DM rulings have working subsets. Full legal character building and level-up, complete class/spell/item effects, a complete adventure, authenticated multiplayer, private cross-device persistence, and automatic ChatGPT execution/resume remain unfinished. Unsupported mechanics require an explicit DM ruling or manual tracking, not a silent approximation. See [adjudication and shared save](docs/ADJUDICATION_AND_SHARED_SAVE.md) and [roadmap](docs/ROADMAP.md).
 
 ## Rules attribution
 Based on System Reference Document 5.2.1 (SRD 5.2.1), Wizards of the Coast LLC, https://www.dndbeyond.com/srd, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This project adapts a subset of the mechanics and is not affiliated with Wizards of the Coast.
@@ -57,7 +71,7 @@ The SVG source is formatted one element per line for readable source views. Use 
 Opt-in map elevation/obstacles/connectors/visionRadius layers, 3D grid distance, ray-sampled cover and independent sight/effect blocking, stairs and ladders, pathfinding and moveTo/exploreTo transactions, optional BG3-inspired ±2 ranged modifiers at 10 ft difference, automatic geometric vision on configured maps. Old maps retain their original behavior. Elevation is one walkable surface per cell, not stacked floors; falling, flying, jumping, destruction, full lighting and spell area geometry are not yet implemented. Cover is a sampled approximation; creature cover and fine-grained physical shapes remain pending.
 
 ## v0.9 — Interactive tactical demo
-Run `python -m http.server 8000` in the repository root and open `http://localhost:8000/web/` in a browser. Drag or tap a destination, confirm the path through the real engine, end turns, resolve attacks/reactions and save/load locally. The demo uses pointer events for touch/mouse and no external JS dependency. It is not connected to the private cloud campaign. Native chat drag integration is still pending. See assets/watchtower-map.svg for a deterministic geometry example. Browser interaction is implemented but requires independent browser testing.
+Run `python -m http.server 8000` in the repository root and open `http://localhost:8000/web/` in a browser. Drag or tap a destination, confirm the path through the real engine, end turns, resolve attacks/reactions and save/load locally. The demo uses pointer events for touch/mouse and no external JS dependency. It is not connected to the private cloud campaign. Native chat drag integration is still pending. See assets/watchtower-map.svg for a deterministic geometry example. Browser interaction has automated Chromium checks; physical touch testing remains pending.
 
 ### Environmental interaction
 Doors have persistent open/closed/locked state and change collision and both occlusion channels. An adjacent actor may open/close an unlocked door using one free object interaction per turn (additional Utilize actions not implemented). `forcedDrop` resolves a DM-confirmed adjacent ledge displacement, typed fall damage and prone per 2024 rules, not an automatic shove or jumping implementation. Source: https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary . The browser now renders a ghost token while dragging before confirmation.
@@ -96,7 +110,7 @@ The local extractor now reads both the document AcroForm registry and page-level
 ## Player-owned companions
 `registerPet` creates a persistent actor linked to its player owner. Steel Defender uses revised 2025 Battle Smith owner-derived HP, AC, attack, repair and proficiency; explicit `syncPet` and combat entry refresh stats, preserving damage and spent hit dice. Generic custom pets use reviewed stats and action policy. Owned pets are excluded from autonomous NPC proposals and require player approval for movement/actions/reactions. Combat currently uses a phase immediately after the owner (shared initiative; not fully interleaved). `commandPet` spends the owner's bonus action, default Dodge if unused; `petRepair` supports Steel Defender healing; `petTransfer`, `petAttune`, `petUpgrade` track separate ownership and manual upgrades. Deflect Attack, Extra Attack substitution, full interleaving, revival, custom item effects and browser token controls remain pending. No real character data is included.
 
-Owned companion sheet: `/web/pets.html` loads private campaign JSON and displays individual owner-linked stats, items, attunement and manual upgrades. Player controls issue revision-checked movement, command, attack, Dodge, Repair, opportunity reaction and end-phase transactions. Download the revised private save to continue elsewhere. The separate interface is not live-synchronized with the board and requires a registered pet in the loaded save. Independent browser QA is pending.
+Owned companion sheet: `/web/pets.html` loads private campaign JSON and displays individual owner-linked stats, items, attunement and manual upgrades. Player controls issue revision-checked movement, command, attack, Dodge, Repair, opportunity reaction and end-phase transactions. Download the revised private save to continue elsewhere. The companion sheet and board can share a local campaign in the same browser origin. It is not authenticated or synchronized across devices; independent physical touch QA remains pending.
 
 ### Shared owner/companion turn
 New combats create a shared turn group for each owner and owned companions. `focusCompanion` with player approval switches between available actors without resetting action, movement, bonus or reaction budgets. Ending an actor's phase closes that actor; the next initiative entry starts only once the group finishes. Existing saves with older sequential combat remain supported. Deflect Attack and attack substitution remain separate work.

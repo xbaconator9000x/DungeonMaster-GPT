@@ -83,7 +83,7 @@ try {
  // Unsupported requests do not stage or consume a turn.
  v=start('unsupported','fire-bolt',1);
  reject('preview',{revision:v.revision,intent:intent('eldritch-blast')},/not prepared/);
- reject('preview',{revision:v.revision,intent:intent('healing-word',{target:'pc'})},/only for reviewed single-target spell attacks/);
+ reject('preview',{revision:v.revision,intent:intent('healing-word',{target:'pc'})},/explicit Healing Word casting source required/);
  reject('preview',{revision:v.revision,intent:intent('fire-bolt',{targets:['sentinel','sentinel']})},/one hostile combat target/);
  reject('preview',{revision:v.revision,intent:intent('fire-bolt',{target:'pc'})},/Choose supported visible spell targets/);
  edit(s=>s.actors.pc.concentration={spell:'bless',targets:['pc'],expiresRound:11});

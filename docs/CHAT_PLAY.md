@@ -92,7 +92,7 @@ Initiative and other unreviewed rolls remain manual/general dice-tray support.
 ### Other supported actions
 
 * One-beam Eldritch Blast below level 5 (tested at level 1), only when known
-  and automated; no Pact Magic slot consumption or multi-beam feature suite.
+  and automated; it cannot spend Pact Magic and is not a multi-beam feature suite.
 * Armor of Shadows on an eligible unarmoured Warlock, at will, with the
   engine's eight-hour expiry and no slot spending; shield/other armour and
   broader invocation effects are not automated here.
@@ -162,4 +162,14 @@ Use the revision-bound [default weapon attack](DICE_TRAY.md#player-supplied-weap
 
 ### Optional DM-requested player saving throws
 
-Use the [reviewed saving throw receipt](DICE_TRAY.md#dm-requested-player-saving-throw-experimental) for an actual known hazard/effect. The DM owns the trigger ID, DC and ability, not the dice client. Accept exactly the requested raw d20s and optional Bless d4; if the engine determines automatic failure, do not request any dice. The gateway verifies the private state and applies no further effects automatically. Do not reuse a resolved trigger ID or invent a fresh ID solely to reroll. This path is not yet available during NPC turns/pending reactions, for automatic concentration checks or for death saving throws.
+Use the [reviewed saving throw receipt](DICE_TRAY.md#dm-requested-player-saving-throw-experimental) for an actual known hazard/effect. The DM owns the trigger ID, DC and ability, not the dice client. Accept exactly the requested raw d20s and optional Bless d4; if the engine determines automatic failure, do not request any dice. The gateway verifies the private state. A plain save applies no further effects automatically; one reviewed incoming level-one Burning Hands target can instead use the bounded [damage effect receipt](DICE_TRAY.md#reviewed-incoming-burning-hands-target), without advancing initiative or simulating the caster. Do not reuse a resolved trigger ID or invent a fresh ID solely to reroll. The reviewed damage-effect path is not available during NPC turns or pending reactions; separately, new chat-started encounters stop immediately after a normal enemy weapon hit (including after an approved Deflect Attack decision) or a supported single-hit Fire Bolt or Eldritch Blast if the player must maintain concentration. Ordinary hostile opportunity damage also pauses before movement resumes. If any of these cases reports a pending concentration save, use the [mandatory follow-up receipt](DICE_TRAY.md#follow-up-concentration-save-reviewed-incoming-burning-hands) before the next action.
+
+For the known Healing Word spell, the [level-one player healing receipt](DICE_TRAY.md#player-healing-word-reviewed-level-one-combat-receipt) now accepts the player's two raw d4s and requires their explicit choice of target and casting source (class slot, feat free use, feat slot where an ordinary slot exists, or feat-pact for a reviewed single-class level-one Warlock with a tracked Pact Magic slot). Do not silently select a source; untracked/other Pact Magic remains manual until a reviewed eligible rest establishes the supported slot.
+
+When a new chat encounter reaches the player’s dying turn, use the [death saving throw receipt](DICE_TRAY.md#player-death-saving-throw-chat-combat) before offering any other action. Do not invent a death roll or advance the turn.
+
+### Incoming Magic Missile: Shield
+
+The chat HUD now pauses for a reviewed main-player Shield choice when the player has the prepared spell, an available ordinary first-level slot and unused reaction. Ask for the explicit choice, then use `{"kind":"shield","choice":"shield"}` or `{"kind":"shield","choice":"decline"}` in the normal preview/commit workflow without dice. Damage, slots, reaction and active Shield are authoritative; no separate narration-side adjustments. See [the Shield receipt and limits](DICE_TRAY.md#shield-reaction-to-incoming-magic-missile-reviewed).
+
+Ordinary incoming hostile weapon hits can use the same player-controlled Shield decision in a chat-started encounter. The attack is committed before the reaction; it may still hit, and neither the attack nor potential damage is rerolled. See [ordinary incoming weapon Shield](DICE_TRAY.md#shield-reaction-to-an-ordinary-incoming-weapon-hit-reviewed) for its exact scope and concentration handoff.

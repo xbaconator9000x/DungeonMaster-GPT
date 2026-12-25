@@ -18,7 +18,8 @@ export function formatCharacterSheet(sheet) {
   '**Pack:** '+(sheet.inventory?.map(i=>text(i.id.replace(/-/g,' '))+' ×'+i.quantity).join(', ')||'None')+' · '+(sheet.copper===undefined?sheet.gold+' gp':Math.floor(sheet.copper/100)+' gp '+sheet.copper%100+' cp'),
   ...(sheet.hitDice?['**Hit dice:** '+sheet.hitDice.remaining+'/'+sheet.hitDice.max+' (d'+sheet.hitDice.sides+')']:[]),
   ...(Object.keys(sheet.spellSlots??{}).length?['**Spell slots:** '+Object.entries(sheet.spellSlots).map(([k,v])=>'L'+k+' '+v.remaining+'/'+v.max).join(' · ')]:[]),
-  ...(sheet.classPlan?.pactSlots?['**Pact slots:** '+sheet.classPlan.pactSlots+' planned (reviewed manual tracking)']:[]),
+  ...(sheet.pactMagic?['**Pact Magic:** L'+sheet.pactMagic.slotLevel+' '+sheet.pactMagic.current+'/'+sheet.pactMagic.max+' (short/long rest)']:sheet.classPlan?.pactSlots?['**Pact slots:** '+sheet.classPlan.pactSlots+' planned (reviewed manual tracking)']:[]),
+  ...(sheet.magicInitiateHealingWord?['**Magic Initiate Healing Word (free):** '+sheet.magicInitiateHealingWord.current+'/1']:[]),
   ...(sheet.secondWind?['**Second Wind:** '+sheet.secondWind.current+'/'+sheet.secondWind.max]:[]),
   ...(sheet.classPlan?.features?.length?['**Class and origin:** '+list(sheet.classPlan.features)]:[]),
   ...(sheet.classPlan?.casting?.prepared.length?['**Prepared:** '+list(sheet.classPlan.casting.prepared)+' · **Cantrips:** '+list(sheet.classPlan.casting.cantrips)]:[]),
@@ -36,11 +37,15 @@ export function formatChatHud(view) {
  const time=view.clock?(' · Day '+view.clock.day+', '+String(Math.floor(view.clock.minute/60)).padStart(2,'0')+':'+String(view.clock.minute%60).padStart(2,'0')):'';
  lines.push('**'+(text(view.location)||'Current scene')+'**'+time+' · Save '+view.revision);
  if(view.combat){const c=view.combat;lines.push('**Round '+c.round+'** · '+(text(c.turn)||'Turn resolving'));
-  if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
+  if(view.concentrationSave)lines.push('**Your roll:** Constitution saving throw to maintain concentration.');
+  else if(c.deathSave)lines.push('**Your roll:** Death saving throw.');
+  else if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='shield'?(view.shieldReaction?.trigger==='weapon-attack'?'Shield against the incoming hit':'Shield against Magic Missile'):c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
   else if(c.waitingForPlayer)lines.push('Movement '+c.movement+' ft · Action '+yes(c.action)+' · Bonus '+yes(c.bonus));
   if(c.sharedChoices?.length)lines.push('Shared turn: '+c.sharedChoices.slice(0,4).map(a=>text(a.name)).join(', '));
   if(c.targets?.length)lines.push('Visible: '+c.targets.slice(0,6).map(t=>text(t.name)).join(', '));
  }
+ if(view.shield)lines.push('Shield: +5 AC until the start of your next turn; immune to Magic Missile.');
+ if(!view.combat&&view.concentrationSave)lines.push('**Your roll:** Constitution saving throw to maintain concentration.');
  for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}
  if(view.sheet&&Number.isInteger(view.sheet.xp))lines.push('**Progress:** Level '+view.sheet.level+' · '+view.sheet.xp+' XP · '+view.sheet.gold+' gp');
  if(view.objective)lines.push('**Goal:** '+text(view.objective.title)+(view.objective.complete?' · Complete':''));

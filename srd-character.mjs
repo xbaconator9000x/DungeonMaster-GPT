@@ -260,13 +260,14 @@ export function buildSRDCharacter(g) {
  const hp=Math.max(1,c.hitDie+mods.con)+(s.maximumHitPointBonusPerLevel??0);
  const plans=g.casting??{cantrips:[],prepared:[],spellbook:[]};
  const implemented=[...plans.cantrips,...plans.prepared].filter(id=>SPELL.get(id)?.automated&&(c.casting?.pact!==true||SPELL.get(id)?.level===0));
+ const reviewedHealingWord=g.training.features.feats.some(f=>f.id==='magic-initiate'&&f.selected?.spell==='healing-word'&&f.selected?.spellList==='cleric');
  const slotCount=c.casting?.slots?.[1]??0;
  const slots=slotCount&&!c.casting?.pact?{1:slotCount}:{};
  const training=[...(c.tools??[]),...(b.tools??[]),...(g.training.features.background.tool?[g.training.features.background.tool]:[]),...(Array.isArray(pick.toolProficiencies)?pick.toolProficiencies:pick.toolProficiencies?[pick.toolProficiencies]:[]),...g.training.features.feats.flatMap(x=>(x.selected.proficiencies??[]).filter(id=>!ALL_SKILLS.includes(id)))];
  // This is applied to the reviewed starting AC above, not a manual feature.
  const startingEffects=new Set(['second-wind','spellcasting','barbarian-unarmored-defense']);
- const manual=unique([...(c.manual??[]),...(s.manual??[]),...(b.manual??[]),...featIds.filter(x=>!['tough','alert'].includes(x)).map(id=>id+' effect'),...((c.features??[]).filter(id=>!startingEffects.has(id)).map(id=>id+' effect')),
-  ...((featIds.includes('alert'))?['Alert initiative swap is manual']:[]),...(g.training.features.feats.filter(f=>f.id==='magic-initiate').map(()=> 'Magic Initiate origin casting is manual')), ...((weapon?.ammunition)?['Track ammunition and weapon handling manually']:[]),
+ const manual=unique([...(c.manual??[]),...(s.manual??[]),...(b.manual??[]),...featIds.filter(x=>!['tough','alert'].includes(x)).map(id=>id+' effect'),...((c.features??[]).filter(id=>!startingEffects.has(id)).map(id=>id==='pact-magic'?'Pact Magic: reviewed Healing Word slot tracking only; other spell effects manual':id+' effect')),
+  ...((featIds.includes('alert'))?['Alert initiative swap is manual']:[]),...(g.training.features.feats.filter(f=>f.id==='magic-initiate').map(f=>f.selected?.spell==='healing-word'&&f.selected?.spellList==='cleric'?'Magic Initiate Healing Word: reviewed level-one combat receipt; other origin casting is manual':'Magic Initiate origin casting is manual')), ...((weapon?.ammunition)?['Track ammunition and weapon handling manually']:[]),
   ...([...plans.cantrips,...plans.prepared].filter(x=>!implemented.includes(x)).map(x=>x+' spell effect')),
   'Unimplemented class, origin and equipment effects require a reviewed DM ruling.']);
  return {name:g.identity.name,class:g.identity.class,species:g.identity.species,background:g.identity.background,classes:[{name:g.identity.class,level:1}],level:1,
@@ -276,7 +277,7 @@ export function buildSRDCharacter(g) {
   gold:Math.floor(gear.copper/100),startingCopper:gear.copper,equipment:{armor:gear.armor,shield:!!gear.shield,weapon:gear.weapon},
   resistances:unique([...(s.resistances??[]),...variants.flatMap(v=>v.resistances??[])]),
   spells:implemented,slots,maxSlots:clone(slots),...(c.casting?{spellAbility:c.casting.ability}:{}),
-  ...(g.identity.class==='fighter'?{resources:{secondWind:{current:2,max:2}}}:{}),
+  ...((g.identity.class==='fighter'||reviewedHealingWord||c.casting?.pact===true)?{resources:{...(c.casting?.pact===true?{pactMagic:{current:slotCount,max:slotCount,slotLevel:1}}:{}),...(g.identity.class==='fighter'?{secondWind:{current:2,max:2}}:{}),...(reviewedHealingWord?{magicInitiateHealingWord:{current:1,max:1}}:{})}}:{}),
   ...(featIds.includes('alert')?{initiativeModifier:mods.dex+2}:{}),
   characterPlan:{profile:(own(playtestSpecies,g.identity.species)||own(playtestBackgrounds,g.identity.background))?'private-playtest-level-one':'srd-level-one',features:unique([...(c.features??[]),...(s.features??[]),...variants.flatMap(v=>v.features??[])]),choices:clone(g.training.features),casting:{...clone(plans),alwaysPrepared:c.casting?.alwaysPrepared??[],originSpells:[...(s.spells??[]),...variants.flatMap(v=>v.spells??[])]},pactSlots:c.casting?.pact?slotCount:0,manual,...(g.rollAudit?{rollAudit:clone(g.rollAudit)}:{}),...(g.identity.originName?{originName:g.identity.originName}:{}),...(g.identity.appearance?{appearance:g.identity.appearance}:{}),...(g.gear.reviewedOffer?{reviewedOffer:clone(g.gear.reviewedOffer)}:{})},
   manualFeatures:manual
