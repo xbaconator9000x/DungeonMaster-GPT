@@ -1,12 +1,12 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync('web/dice-tray.html','utf8').match(/<script>([\s\S]+)<\/script>/)[1];
 const saved=new Map();let seed=0;
-function boot(){
+function boot(locks){
  const nodes={};
  function element(){return {value:'',checked:false,hidden:false,disabled:false,attrs:{},children:[],textContent:'',append(...v){this.children.push(...v)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},select(){}};}
  const get=id=>nodes[id]??(nodes[id]=element());
  Object.assign(get('mode'),{value:'normal'});get('modifier').value='6';get('guidance').checked=true;get('sides').value='4';get('count').value='1';get('customModifier').value='0';
- const context=vm.createContext({document:{getElementById:get,createElement:element,createElementNS:element},matchMedia:()=>({matches:true}),crypto:{getRandomValues(a){a[0]=++seed}},localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},navigator:{clipboard:{}},console});
+ const context=vm.createContext({document:{getElementById:get,createElement:element,createElementNS:element},matchMedia:()=>({matches:true}),crypto:{getRandomValues(a){a[0]=++seed}},localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},navigator:{clipboard:{},...(locks?{locks}:{})},console});
  vm.runInContext(source,context);return get;
 }
 let $=boot();$('roll').onclick();const one=JSON.parse($('output').value);assert.deepEqual(one,{d20:[2],guidance:3,modifier:6,total:11});assert($('roll').disabled);$('roll').onclick();assert.equal(JSON.parse($('output').value).total,11);
@@ -36,6 +36,7 @@ try {
  const applied=cliText(chat);assert(applied.saved);assert.equal(applied.outcome.kept,20);assert.deepEqual(applied.outcome.damageDice,bound.playerDice.damage);
  assert.throws(()=>cli('commit',bound));assert.throws(()=>cliText(chat));$=boot();assert.deepEqual(JSON.parse($('output').value),bound);assert.equal($('chatOutput').value,chat);
  $('new').onclick();let originalSeed=seed;load(pending.rollRequest);assert.deepEqual(JSON.parse($('output').value),bound);assert.equal(seed,originalSeed);assert($('roll').disabled);
+ $=boot();assert.deepEqual(JSON.parse($('output').value),bound);assert.equal($('chatOutput').value,chat);
  $('new').onclick();load({...pending.rollRequest,modifier:0});assert.match($('status').textContent,/different roll/);
  const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
  for(const [n,request,expected] of [
@@ -50,5 +51,31 @@ try {
   load({requestId:id(n),...request});$('roll').onclick();const out=JSON.parse($('output').value);assert.equal(out.requestId,id(n));assert.deepEqual(Object.keys(out.playerDice??{}),expected);assert.equal($('chatOutput').value,'Roll '+id(n)+' | '+(expected.length?Object.entries(out.playerDice).map(([k,v])=>k+': '+(Array.isArray(v)?v.join(', ')||'none':v)).join(' | '):'no dice'));$('new').onclick();
  }
  load({requestId:id(8),kind:'weapon-attack',mode:'normal',d20Count:2,modifier:2});assert.match($('status').textContent,/Invalid d20/);
+ // Two independently opened tray contexts load the same fresh request before
+ // either rolls. Rechecking persistent storage on the second click restores
+ // the first receipt without consuming RNG. Altered requests fail closed.
+ const cross={requestId:id(9),kind:'saving-throw',mode:'normal',d20Count:1,modifier:2,bless:false};
+ const a=boot(),b=boot(),changed=boot();
+ for(const [tab,req] of [[a,cross],[b,cross],[changed,{...cross,modifier:4}]]){tab('requestInput').value=JSON.stringify(req);tab('loadRequest').onclick();}
+ a('roll').onclick();const first=a('output').value,afterSeed=seed;
+ b('roll').onclick();assert.equal(b('output').value,first);assert.equal(seed,afterSeed);assert(b('roll').disabled);
+ changed('roll').onclick();assert.match(changed('status').textContent,/different roll/);assert.equal(seed,afterSeed);
+
  console.log('Request-bound tray: actual CLI critical attack receipt, cold restore, no reroll, rejected changed request, all supported roll shapes passed.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
+
+// The browser's per-key lock serialises simultaneous callbacks. A mock lock
+// queue tests our asynchronous branch; the real browser test exercises its API.
+(async()=>{
+ saved.delete("dmgpt-dice-last");
+ const pending=new Map();
+ const locks={request(key,fn){const ready=pending.get(key)??Promise.resolve();const next=ready.then(fn);pending.set(key,next.catch(()=>{}));return next;}};
+ const a=boot(locks),b=boot(locks);
+ const req={requestId:"00000000-0000-0000-0000-000000000099",kind:"saving-throw",mode:"normal",d20Count:1,modifier:2,bless:false};
+ for(const tab of [a,b]){tab("requestInput").value=JSON.stringify(req);tab("loadRequest").onclick();}
+ const start=seed;
+ await Promise.all([a("roll").onclick(),b("roll").onclick()]);
+ assert.equal(seed,start+1);assert.equal(a("output").value,b("output").value);
+ assert(a("roll").disabled&&b("roll").disabled);
+ console.log("Request-bound tray: concurrent Web Lock callbacks share one draw.");
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -38,7 +38,7 @@ function toggle(v){kind=v;$("ability").setAttribute("aria-pressed",v==="ability"
 function preview(){if(phase!=="ready"||request)return;let c=cfg(),count=c.kind==="ability"?(c.mode==="normal"?1:2):c.count;draw(Array(count).fill("–"),c.guidance?"–":0);}
 $("ability").onclick=()=>toggle("ability");$("custom").onclick=()=>toggle("custom");for(const id of ["mode","guidance","sides","count"])$(id).addEventListener("change",preview);
 $("reduce").checked=matchMedia("(prefers-reduced-motion:reduce)").matches;
-$("roll").onclick=()=>{if(phase!=="ready")return;if(request){rollBound();return;}phase="rolling";$("setup").disabled=true;$("roll").disabled=true;$("status").textContent="Rolling…";const c=cfg(),ability=c.kind==="ability",n=ability?(c.mode==="normal"?1:2):c.count,sides=ability?20:c.sides,values=Array.from({length:n},()=>randomDie(sides)),g=c.guidance?randomDie(4):0,kept=ability?(c.mode==="advantage"?values.indexOf(Math.max(...values)):c.mode==="disadvantage"?values.indexOf(Math.min(...values)):0):-1,total=(ability?values[kept]:values.reduce((a,b)=>a+b,0))+g+c.modifier;
+$("roll").onclick=()=>{if(phase!=="ready")return;if(request)return rollBound();phase="rolling";$("setup").disabled=true;$("roll").disabled=true;$("status").textContent="Rolling…";const c=cfg(),ability=c.kind==="ability",n=ability?(c.mode==="normal"?1:2):c.count,sides=ability?20:c.sides,values=Array.from({length:n},()=>randomDie(sides)),g=c.guidance?randomDie(4):0,kept=ability?(c.mode==="advantage"?values.indexOf(Math.max(...values)):c.mode==="disadvantage"?values.indexOf(Math.min(...values)):0):-1,total=(ability?values[kept]:values.reduce((a,b)=>a+b,0))+g+c.modifier;
  receipt=ability?{d20:values,guidance:g,modifier:c.modifier,total}:{sides:c.sides,dice:values,modifier:c.modifier,total};
  const settle=()=>{phase="done";draw(values,g,kept);$("total").textContent=total;$("output").value=JSON.stringify(receipt);$("chatReceipt").hidden=true;$("rawReceipt").open=true;$("receipt").hidden=false;$("new").hidden=false;$("status").textContent="Roll locked. Send the result to your DM.";try{localStorage.setItem("dmgpt-dice-last",JSON.stringify({c,receipt,kept}));}catch{}};
  if($("reduce").checked){settle();return}const start=performance.now();let last=-100;function step(now){if(now-start>=600){settle();return}if(now-last>45){last=now;draw(Array.from({length:n},()=>1+Math.floor(Math.random()*sides)),c.guidance?1+Math.floor(Math.random()*4):0);}requestAnimationFrame(step)}requestAnimationFrame(step);
@@ -71,26 +71,45 @@ function decodeRequest(input){
  return out;
 }
 const requestKey=id=>"dmgpt-request-roll:"+id,requestMemory=new Map();
+// Recheck shared browser storage at the instant of rolling, not only on Load.
+// Web Locks serialises requests across tabs when supported. Without it we
+// still recheck synchronously; offline storage is a convenience, not attestation.
+function remembered(r){
+ const key=requestKey(r.requestId);let saved=requestMemory.get(key);
+ try{saved??=JSON.parse(localStorage.getItem(key));}catch{}
+ if(saved&&JSON.stringify(saved.request)!==JSON.stringify(r))throw Error("This request ID already has a different roll. Ask the DM for a fresh request.");
+ return saved;
+}
+function rememberLast(r){try{localStorage.setItem("dmgpt-dice-last",JSON.stringify({bound:r.requestId}));}catch{}}
 function boundDisplay(r){$("manualOptions").hidden=true;$("requestInfo").textContent=(r.skill??r.spell??r.kind).replaceAll("-"," ")+" · "+(r.automaticFailure?"No dice required":r.d20Count?r.mode+", "+r.d20Count+"d20"+(r.guidance?" + Guidance":r.bless?" + Bless":""):r.diceCount+"d"+r.diceSides);$("roll").textContent=r.automaticFailure?"Confirm automatic failure":"🎲 Roll requested dice";}
 function chatReceiptText(r){
  const values=r.playerDice;const parts=values?Object.entries(values).map(([key,value])=>key+": "+(Array.isArray(value)?value.join(", ")||"none":value)): ["no dice"];
  return "Roll "+r.requestId+" | "+parts.join(" | ");
 }
 function showBound(saved){
- phase="done";receipt=saved.receipt;$("setup").disabled=true;$("roll").disabled=true;
+ phase="done";receipt=saved.receipt;rememberLast(saved.request);$("setup").disabled=true;$("roll").disabled=true;
  draw(saved.values,0,saved.kept,saved.labels);$("total").textContent=saved.total;$("output").value=JSON.stringify(receipt);$("chatOutput").value=chatReceiptText(receipt);$("chatReceipt").hidden=false;$("rawReceipt").open=false;
  $("receipt").hidden=false;$("new").hidden=false;$("status").textContent="Request locked. Copy the result to your DM.";
 }
 function loadBound(input){
- const r=decodeRequest(input),key=requestKey(r.requestId);
- let saved=requestMemory.get(key);try{saved??=JSON.parse(localStorage.getItem(key));}catch{}
- if(saved&&JSON.stringify(saved.request)!==JSON.stringify(r))throw Error("This request ID already has a different roll. Ask the DM for a fresh request.");
+ const r=decodeRequest(input),saved=remembered(r);
  request=r;boundDisplay(r);if(saved){showBound(saved);return;}
  $("status").textContent="Ready for this DM request.";draw(Array(r.d20Count??r.diceCount).fill("–"),0,-1,Array(r.d20Count??r.diceCount).fill(r.d20Count?"D20":"D"+r.diceSides));
 }
 $("loadRequest").onclick=()=>{if(phase!=="ready")return;try{loadBound($("requestInput").value);}catch(e){request=null;$("manualOptions").hidden=false;$("roll").textContent="🎲 Roll dice";$("requestInfo").textContent="";$("status").textContent=e.message;preview();}};
 function rollBound(){
  const r=request;phase="rolling";$("setup").disabled=true;$("roll").disabled=true;
+ const run=()=>{const saved=remembered(r);if(saved){showBound(saved);return;}generateBound(r);};
+ const fail=e=>{phase="ready";request=null;$("setup").disabled=false;$("roll").disabled=false;$("manualOptions").hidden=false;$("roll").textContent="🎲 Roll dice";$("requestInfo").textContent="";$("status").textContent=e.message||"Unable to lock request. Ask the DM for a fresh request.";preview();};
+ try{
+  if(typeof navigator.locks?.request==="function"){
+   $("status").textContent="Checking for a previously locked roll…";
+   return navigator.locks.request(requestKey(r.requestId),run).catch(fail);
+  }
+  run();
+ }catch(e){fail(e);}
+}
+function generateBound(r){
  const raw={},values=[],labels=[];let kept=-1,total="—";
  const pool=(count,sides,label)=>{const a=Array.from({length:count},()=>randomDie(sides));values.push(...a);labels.push(...a.map(()=>label));return a;};
  if(r.automaticFailure)total="No roll";
@@ -102,7 +121,7 @@ function rollBound(){
   if(attackKinds.includes(r.kind))raw.damage=pool(r.damageCount*(raw.d20[kept]===20?2:1),r.damageSides,"Damage D"+r.damageSides);
  }else{const key=r.kind==="healing"?"healing":"damage";raw[key]=pool(r.diceCount,r.diceSides,"D"+r.diceSides);total=raw[key].reduce((a,b)=>a+b,r.modifier);}
  const saved={request:r,receipt:{requestId:r.requestId,authorization:"player-intent",...(r.automaticFailure?{}:{playerDice:raw})},values,labels,kept,total};
- requestMemory.set(requestKey(r.requestId),saved);try{localStorage.setItem(requestKey(r.requestId),JSON.stringify(saved));localStorage.setItem("dmgpt-dice-last",JSON.stringify({bound:r.requestId}));}catch{}
+ requestMemory.set(requestKey(r.requestId),saved);try{localStorage.setItem(requestKey(r.requestId),JSON.stringify(saved));}catch{}rememberLast(r);
  if($("reduce").checked||r.automaticFailure){showBound(saved);return;}
  $("status").textContent="Rolling requested dice…";const started=performance.now();let last=-100;
  function step(now){if(now-started>=600){showBound(saved);return;}if(now-last>45){last=now;draw(labels.map(label=>1+Math.floor(Math.random()*Number(label.match(/D(\d+)/)[1]))),0,-1,labels);}requestAnimationFrame(step);}
