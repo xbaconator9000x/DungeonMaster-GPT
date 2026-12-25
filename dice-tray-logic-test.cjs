@@ -19,10 +19,28 @@ console.log('Dice tray logic: roll lock, reload, guidance, advantage and custom 
 const {execFileSync}=require('node:child_process'),{tmpdir}=require('node:os'),{join}=require('node:path');
 const dir=fs.mkdtempSync(join(tmpdir(),'dmgpt-tray-request-'));
 const path=join(dir,'fictional.json'),cli=(op,input)=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs',op,path,...(input===undefined?[]:[JSON.stringify(input)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
-const cliText=receipt=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs','commit-roll',path,receipt],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+const cliText=(receipt,...flags)=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs','commit-roll',path,receipt,...flags],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
 const load=r=>{$('requestInput').value=JSON.stringify(r);$('loadRequest').onclick()};
 try {
- const v=cli('new-demo'),begin=cli('preview',{revision:v.revision,intent:{kind:'begin',target:'sentinel'}});
+ let v=cli('new-demo');
+ const input=JSON.parse(fs.readFileSync(path,'utf8'));input.actors.pc.hp=1;
+ fs.writeFileSync(path,JSON.stringify(input));
+ const r=cli('preview',{revision:v.revision,intent:{kind:'short-rest',dmReviewed:true,hitDice:1,rollByPlayer:true}});
+ assert.equal(r.needsApproval,true);assert.deepEqual(r.rollRequest,{requestId:r.requestId,kind:'short-rest-healing',diceCount:1,diceSides:input.actors.pc.hitDie,modifier:input.actors.pc.ability.con});
+ assert.deepEqual(cli('pending-roll').rollRequest,r.rollRequest);
+ $('new').onclick();seed=0;load(r.rollRequest);$('roll').onclick();
+ const restText=$('chatOutput').value;
+ assert.equal(restText,'Roll '+r.requestId+' | hitDice: 2');
+ const old=fs.readFileSync(path,'utf8');
+ assert.throws(()=>cliText(restText),/explicitly approve/);
+ assert.throws(()=>cliText('Roll '+r.requestId+' | hitDice: 11','--approved'),/requested Hit Dice/);
+ assert.throws(()=>cliText('Roll '+r.requestId+' | hitDice: 1, 2','--approved'),/requested Hit Dice/);
+ assert.throws(()=>cliText('Roll '+r.requestId+' | hitDice: 2 | guidance: 1','--approved'),/Separate approval/);
+ assert.equal(fs.readFileSync(path,'utf8'),old);
+ const rest=cliText(restText,'--approved');assert.deepEqual(rest.outcome,{minutes:60,hitDice:[2],healing:2+input.actors.pc.ability.con,hp:3+input.actors.pc.ability.con,hitDiceRemaining:0,roller:'player'});
+ assert.throws(()=>cliText(restText,'--approved'));
+ assert.deepEqual(cli('resume'),rest.view);
+ v=rest.view;const begin=cli('preview',{revision:v.revision,intent:{kind:'begin',target:'sentinel'}});
  assert.throws(()=>cliText('Roll '+begin.requestId+' | no dice'));
  const combat=cli('commit',{requestId:begin.requestId,authorization:'player-intent'}).view;
  const pending=cli('preview',{revision:combat.revision,intent:{kind:'attack',target:'sentinel',rollByPlayer:true}});
@@ -61,7 +79,7 @@ try {
  b('roll').onclick();assert.equal(b('output').value,first);assert.equal(seed,afterSeed);assert(b('roll').disabled);
  changed('roll').onclick();assert.match(changed('status').textContent,/different roll/);assert.equal(seed,afterSeed);
 
- console.log('Request-bound tray: actual CLI critical attack receipt, cold restore, no reroll, rejected changed request, all supported roll shapes passed.');
+ console.log('Request-bound tray: actual CLI approved short rest and critical attack receipts, cold restore, no reroll, rejected changed request, all supported roll shapes passed.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
 
 // The browser's per-key lock serialises simultaneous callbacks. A mock lock

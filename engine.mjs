@@ -760,6 +760,12 @@ export function engine(random=Math.random){
   const modifier=a.ability[feat?.castingAbility??a.spellAbility];check(Number.isInteger(modifier),"invalid healing ability");
   return {kind:"healing",spell:"healing-word",source:cmd.source,level:1,diceCount:2,diceSides:4,modifier};
  }
+ function playerShortRestRequest(s,cmd){
+  const a=entity(s,cmd.actor);
+  check(cmd.type==="shortRest"&&cmd.chatRest===true&&cmd.rollMode==="player"&&cmd.playerApproved===true&&cmd.dmApproved===true&&!s.combat&&a.hp>0&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a),"invalid reviewed player short rest");
+  check(int(cmd.dice,1,Math.min(a.hitDice,20))&&[6,8,10,12].includes(a.hitDie)&&int(a.ability.con,-20,30),"invalid reviewed Hit Dice");
+  return {kind:"short-rest-healing",diceCount:cmd.dice,diceSides:a.hitDie,modifier:a.ability.con};
+ }
  function suppliedHealingDice(request,dice){
   check(dice&&typeof dice==="object"&&Object.keys(dice).length===1&&Array.isArray(dice.healing)&&dice.healing.length===request.diceCount&&dice.healing.every(n=>int(n,1,request.diceSides)),"submit exactly the requested healing dice");
   return copy(dice.healing);
@@ -1150,13 +1156,22 @@ export function engine(random=Math.random){
    case "shortRest":{
     check(!c&&a?.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");
     if(cmd.chatRest!==undefined){
-     check(cmd.chatRest===true&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.dmApproved===true&&!Object.hasOwn(cmd,"playerDice"),
+     check(cmd.chatRest===true&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.dmApproved===true,
       "invalid reviewed chat short rest");
      const {day,minute}=s.clock,next=minute+60;
      check(Number.isSafeInteger(day*1440+next)&&Number.isInteger(day)&&day>=1&&int(minute,0,1439),"invalid short rest clock");
      s.clock.day+=Math.floor(next/1440);s.clock.minute=next%1440;details.minutes=60;
     }
-    const before=a.hp,dice=cmd.dice?roll(cmd.dice,a.hitDie):[];
+    let dice;
+    if(cmd.rollMode==="player"){
+     const r=playerShortRestRequest(s,cmd),d=cmd.playerDice;
+     check(d&&typeof d==="object"&&Object.keys(d).length===1&&Array.isArray(d.hitDice)&&d.hitDice.length===r.diceCount&&d.hitDice.every(n=>int(n,1,r.diceSides)),"submit exactly the requested Hit Dice");
+     dice=copy(d.hitDice);details.roller="player";
+    }else{
+     check(!Object.hasOwn(cmd,"playerDice"),"unexpected Hit Dice");
+     dice=cmd.dice?roll(cmd.dice,a.hitDie):[];
+    }
+    const before=a.hp;
     a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));
     if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);
     recoverPactMagic(a,cmd);details.dice=dice;
@@ -1249,5 +1264,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

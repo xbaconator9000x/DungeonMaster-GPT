@@ -19,5 +19,14 @@ else{await page.locator('#roll').click();await page.locator('#chatOutput').waitF
 await Promise.all([page.locator('#chatOutput').waitFor({state:'visible'}),other.locator('#chatOutput').waitFor({state:'visible'})]);
 assert.equal(await page.locator('#output').inputValue(),await other.locator('#output').inputValue());
 assert.equal((await page.evaluate(()=>window.drawCount))+(await other.evaluate(()=>window.drawCount)),1);
-assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt.');
+await page.locator('#new').click();
+const shortRest={requestId:'00000000-0000-0000-0000-000000000014',kind:'short-rest-healing',diceCount:2,diceSides:8,modifier:-2};
+if(!(await page.locator('#requestInput').isVisible()))await page.locator('#requestPanel summary').click();
+await page.locator('#requestInput').fill(JSON.stringify(shortRest));await page.locator('#loadRequest').click();
+await page.evaluate(()=>{let i=0;crypto.getRandomValues=a=>{a[0]=[0,4][i++];return a;};});
+await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({state:'visible'});
+assert.equal(await page.locator('#chatOutput').inputValue(),'Roll '+shortRest.requestId+' | hitDice: 1, 5');
+assert.equal(await page.locator('#total').textContent(),'3');
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})

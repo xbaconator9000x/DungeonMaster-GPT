@@ -67,10 +67,18 @@ many of their remaining Hit Dice to spend, including zero, and preview
 `{"kind":"short-rest","dmReviewed":true,"hitDice":1}` against the current
 revision. Show the one-hour cost and selected dice, then wait for explicit
 player confirmation and commit the receipt with `authorization:"approved"`.
-The player does not submit dice for this action.
+By default, the engine rolls. To let the player use the request-bound dice
+tray instead, add `"rollByPlayer":true` with a positive Hit Dice count. Pass
+them the returned `rollRequest` only after confirming they want this rest
+and dice count. Ask for the raw receipt, not a total. After explicit
+approval, submit `authorization:"approved"` and `playerDice:{hitDice:[…]}`
+in the commit JSON, or use
+`node chat-cli.mjs commit-roll PRIVATE_SAVE 'Roll <id> | hitDice: 5' --approved`.
+Only the DM/operator adds `--approved`; the copied receipt alone cannot
+approve a rest. With zero Hit Dice, there is no roll.
 
-On commit the engine advances the campaign clock by one hour, rolls exactly
-the agreed Hit Dice, adds the Constitution modifier to each (minimum zero
+On commit the engine advances the campaign clock by one hour, uses exactly
+the agreed Hit Dice (engine-rolled or submitted), adds the Constitution modifier to each (minimum zero
 healing per die), and reports actual HP recovered and dice remaining.
 Reviewed Pact Magic and Second Wind recover through the existing short-rest
 rules; a short rest does not refill the Magic Initiate free cast or ordinary

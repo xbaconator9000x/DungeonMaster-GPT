@@ -55,6 +55,10 @@ function decodeRequest(input){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.requestId??""))throw Error("Request ID is missing or invalid.");
  const k=r.kind??(typeof r.skill==="string"?"skill-check":"");
  const out={requestId:r.requestId,kind:k};
+ if(k==="short-rest-healing"){
+  if(![6,8,10,12].includes(r.diceSides)||!isInt(r.diceCount,1,20)||!isInt(r.modifier,-20,30))throw Error("Invalid short-rest Hit Dice.");
+  return {...out,diceCount:r.diceCount,diceSides:r.diceSides,modifier:r.modifier};
+ }
  if(k==="healing"||k==="spell-damage"){
   if((k==="healing"&&r.spell!=="healing-word")||(k==="spell-damage"&&(r.spell!=="magic-missile"||r.convention!=="grouped-shared-d4")))throw Error("This spell needs a manual roll.");
   if(r.diceSides!==4||r.diceCount!==(k==="healing"?2:1))throw Error("Invalid spell dice.");
@@ -119,6 +123,7 @@ function generateBound(r){
   if(r.guidance){raw.guidance=pool(1,4,"D4 · Guidance")[0];total+=raw.guidance;}
   else if(r.bless){raw.bless=pool(1,4,"D4 · Bless")[0];total+=raw.bless;}
   if(attackKinds.includes(r.kind))raw.damage=pool(r.damageCount*(raw.d20[kept]===20?2:1),r.damageSides,"Damage D"+r.damageSides);
+ }else if(r.kind==="short-rest-healing"){raw.hitDice=pool(r.diceCount,r.diceSides,"Hit Die D"+r.diceSides);total=raw.hitDice.reduce((a,b)=>a+Math.max(0,b+r.modifier),0);
  }else{const key=r.kind==="healing"?"healing":"damage";raw[key]=pool(r.diceCount,r.diceSides,"D"+r.diceSides);total=raw[key].reduce((a,b)=>a+b,r.modifier);}
  const saved={request:r,receipt:{requestId:r.requestId,authorization:"player-intent",...(r.automaticFailure?{}:{playerDice:raw})},values,labels,kept,total};
  requestMemory.set(requestKey(r.requestId),saved);try{localStorage.setItem(requestKey(r.requestId),JSON.stringify(saved));}catch{}rememberLast(r);

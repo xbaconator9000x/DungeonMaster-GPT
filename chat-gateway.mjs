@@ -136,7 +136,7 @@ export function chatGateway(path,e=engine()) {
      'A short rest requires a conscious living main character outside combat and a DM-reviewed uninterrupted hour.');
     requireThat(Number.isInteger(input.hitDice)&&input.hitDice>=0&&input.hitDice<=a.hitDice,
      'Choose how many available Hit Dice to spend, including zero.');
-    return cmd('shortRest',{actor:a.id,dice:input.hitDice,chatRest:true,dmApproved:true,playerApproved:true});
+    return cmd('shortRest',{actor:a.id,dice:input.hitDice,chatRest:true,dmApproved:true,playerApproved:true,...(input.rollByPlayer===true&&input.hitDice>0?{rollMode:'player'}:{})});
    }
    case 'drink-potion': {
     available();requireThat(a.control==='player'&&a.hp>0&&a.inventory.some(i=>['healing-potion','potion-of-healing'].includes(i.id)&&i.qty>0),'No Potion of Healing is available.');
@@ -226,6 +226,7 @@ export function chatGateway(path,e=engine()) {
   switch(cmd.type){
    case 'attack':request=e.playerWeaponRequest(s,cmd);break;
    case 'cast':request=e.playerSpellRequest(s,cmd);break;
+   case 'shortRest':request=e.playerShortRestRequest(s,cmd);break;
    case 'playerHealingWord':request=e.playerHealingWordRequest(s,cmd);break;
    case 'playerConcentrationSave':request=e.playerConcentrationRequest(s,cmd);break;
    case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
@@ -311,7 +312,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(requestId!==undefined,'This turn has already been applied or the receipt is invalid.');
    const staged=verifiedStage(s,requestId);
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
+   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
@@ -335,7 +336,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
-    staged.cmd.type==='shortRest'?{minutes:d.minutes,hitDice:d.dice,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining}:
+    staged.cmd.type==='shortRest'?{minutes:d.minutes,hitDice:d.dice,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining,...(d.roller==='player'?{roller:d.roller}:{})}:
     staged.cmd.type==='reportWaypost'?{returnedLantern:d.returnedLantern,peaceful:d.peaceful,xp:d.xp,gold:d.gold,totalXP:d.totalXP,totalGold:d.totalGold}:
     staged.cmd.type==='ruling'?{recorded:true,decision:d.decision,noMechanicalChange:true,...(staged.cmd.reviewedEffect?{rulingId:d.rulingId}:{})}:
     staged.cmd.type==='adjudicate'?{recorded:true,companion:verified.actors[staged.cmd.actor].name,upgrade:staged.cmd.edits[0].name,automatedEffects:false}:{applied:true};
