@@ -103,6 +103,38 @@ try{
  const approved=e.resolve(legacy,{type:'shortRest',id:'approved-short',expectedRevision:legacy.revision,actor:'pc',dice:0,dmApproved:true}).state;assert.deepEqual(approved.actors.pc.resources.pactMagic,{current:1,max:1,slotLevel:1});
  assert.deepEqual(e.resolve(legacy,{type:'longRest',id:'approved-long',expectedRevision:legacy.revision,actor:'pc',dmApproved:true}).state.actors.pc.resources.pactMagic,{current:1,max:1,slotLevel:1});
 
+ // An actual chat short-rest receipt advances exactly one hour and only
+ // restores the reviewed short-rest resources, with no RNG until commit.
+ writeFileSync(path,JSON.stringify(spent));
+ const rv=cli('resume'),rest={kind:'short-rest',dmReviewed:true,hitDice:1};
+ reject('preview',{revision:rv.revision,intent:{...rest,dmReviewed:false}},/DM-reviewed/);
+ reject('preview',{revision:rv.revision,intent:{...rest,actor:'sentinel'}},/not controlled/);
+ for(const hitDice of [undefined,-1,0.5,2])reject('preview',{revision:rv.revision,intent:{...rest,hitDice}},/available Hit Dice/);
+ edit(s=>{s.clock={day:2,minute:1420};s.actors.pc.hp=1;
+  s.actors.pc.mageArmor={baseAc:s.actors.pc.ac,expiresMinute:2*1440+1421};
+  s.actors.pc.ac=13+s.actors.pc.ability.dex;});
+ const beforeRest=raw(),restPreview=preview(rv,rest);
+ assert.equal(raw(),beforeRest);assert.deepEqual(restPreview.rest,{minutes:60,hitDice:1,hitDie:8});assert.equal(restPreview.needsApproval,true);assert.equal(restPreview.rollRequest,undefined);
+ const receipt={requestId:restPreview.requestId};
+ reject('commit',{...receipt,authorization:'player-intent'},/explicitly approve/);
+ reject('commit',{...receipt,authorization:'approved',playerDice:{healing:[8]}},/Unexpected dice/);
+ const restedResult=commit(restPreview,undefined,'approved'),restedSave=JSON.parse(raw());
+ assert.deepEqual(restedResult.outcome,{minutes:60,hitDice:[8],healing:10,hp:11,hitDiceRemaining:0});
+ assert.deepEqual(restedResult.view.clock,{day:3,minute:40});
+ assert.deepEqual(restedResult.view.sheet.pactMagic,{current:1,max:1,slotLevel:1});
+ assert.equal(restedResult.view.sheet.magicInitiateHealingWord.current,0);
+ assert.equal(restedSave.actors.pc.mageArmor,undefined);assert.equal(restedSave.actors.pc.ac,spent.actors.pc.ac);
+ assert.deepEqual(restedSave.actors.sentinel,spent.actors.sentinel);
+ assert.deepEqual(cli('resume'),restedResult.view);
+ reject('commit',{...receipt,authorization:'approved'},/already been applied/);
+ const zero=commit(preview(restedResult.view,{...rest,hitDice:0}),undefined,'approved');
+ assert.deepEqual(zero.outcome,{minutes:60,hitDice:[],healing:0,hp:11,hitDiceRemaining:0});
+ writeFileSync(path,fixture);
+ reject('preview',{revision:v.revision,intent:rest},/outside combat/);
+ writeFileSync(path,JSON.stringify(spent));
+ edit(s=>{s.actors.pc.hp=0;s.actors.pc.death.stable=true});
+ reject('preview',{revision:rv.revision,intent:rest},/conscious living/);
+
  // Reach and cover validation with a living party member (including revival at zero HP).
  s=JSON.parse(fixture);s.maps.waypost.width=s.map.width=21;
  const ally=structuredClone(s.actors.pc);Object.assign(ally,{id:'ally',name:'Ally Fixture',control:'companion',pos:{x:15,y:5},hp:0,death:{success:1,failure:1,dead:false,stable:false},conditions:['prone']});delete ally.resources;delete ally.characterPlan;delete ally.characterFinalized;s.actors.ally=ally;
@@ -111,4 +143,4 @@ try{
  s.actors.ally.pos.x=16;assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
  s.actors.ally.pos.x=15;s.map.walls.push({x:10,y:5});s.maps.waypost.walls.push({x:10,y:5});assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
 }finally{rmSync(dir,{recursive:true,force:true})}
-console.log('Fictional CLI reviewed Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, rest recovery and cold resume passed.');
+console.log('Fictional CLI reviewed Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, explicit one-hour chat short rest, rest recovery and cold resume passed.');

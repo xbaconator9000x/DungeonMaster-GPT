@@ -59,6 +59,26 @@ explicitly approved, single correction immediately after starting purchases:
 the engine rejects arbitrary refunds, repeated corrections and post-start
 price edits. This is not a full merchant AI or general inventory editor.
 
+### Take a short rest in chat
+
+When the player asks to rest, the DM first confirms that the conscious main
+character is out of combat and can rest uninterrupted for an hour. Ask how
+many of their remaining Hit Dice to spend, including zero, and preview
+`{"kind":"short-rest","dmReviewed":true,"hitDice":1}` against the current
+revision. Show the one-hour cost and selected dice, then wait for explicit
+player confirmation and commit the receipt with `authorization:"approved"`.
+The player does not submit dice for this action.
+
+On commit the engine advances the campaign clock by one hour, rolls exactly
+the agreed Hit Dice, adds the Constitution modifier to each (minimum zero
+healing per die), and reports actual HP recovered and dice remaining.
+Reviewed Pact Magic and Second Wind recover through the existing short-rest
+rules; a short rest does not refill the Magic Initiate free cast or ordinary
+spell slots. Timed effects expire normally as the clock advances. This is a
+single-character, fixed-dice-count short rest; interrupted rests, resting
+companions, deciding whether to spend another die after each roll, and long
+rests are not automated through this chat action.
+
 ### Player dice and Guidance
 
 When the player wants to roll, stage a single exploration skill-check with
