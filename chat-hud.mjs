@@ -39,7 +39,7 @@ export function formatChatHud(view) {
  if(view.combat){const c=view.combat;lines.push('**Round '+c.round+'** · '+(text(c.turn)||'Turn resolving'));
   if(view.concentrationSave)lines.push('**Your roll:** Constitution saving throw to maintain concentration.');
   else if(c.deathSave)lines.push('**Your roll:** Death saving throw.');
-  else if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='shield'?(view.shieldReaction?.trigger==='weapon-attack'?'Shield against the incoming hit':'Shield against Magic Missile'):c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
+  else if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='shield'?(view.shieldReaction?.trigger==='weapon-attack'?'Shield against the incoming hit':view.shieldReaction?.trigger==='spell-attack'?'Shield against the incoming spell hit':'Shield against Magic Missile'):c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
   else if(c.waitingForPlayer)lines.push('Movement '+c.movement+' ft · Action '+yes(c.action)+' · Bonus '+yes(c.bonus));
   if(c.sharedChoices?.length)lines.push('Shared turn: '+c.sharedChoices.slice(0,4).map(a=>text(a.name)).join(', '));
   if(c.targets?.length)lines.push('Visible: '+c.targets.slice(0,6).map(t=>text(t.name)).join(', '));

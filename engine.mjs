@@ -256,12 +256,15 @@ export function engine(random=Math.random){
   }
   if(s.events.at(-1)?.details?.attackShieldPending===true)check(s.attackShieldPending!==undefined,"missing pending attack Shield reaction");
   if(s.attackShieldPending!==undefined)validateAttackShield(s);
-  if(["shieldMagicMissile","shieldWeaponAttack"].includes(s.events.at(-1)?.command?.type)&&s.events.at(-1)?.details?.shield===true)check(s.combat?.shield!==undefined,"missing active Shield");
+  if(s.events.at(-1)?.details?.spellShieldPending===true)check(s.spellShieldPending!==undefined,"missing pending spell Shield reaction");
+  if(s.spellShieldPending!==undefined)validateSpellShield(s);
+  if(["shieldMagicMissile","shieldWeaponAttack","shieldSpellAttack"].includes(s.events.at(-1)?.command?.type)&&s.events.at(-1)?.details?.shield===true)check(s.combat?.shield!==undefined,"missing active Shield");
   if(s.combat?.shield!==undefined){
    const c=s.combat,h=c.shield,ev=s.events[h?.revision-1],prior=s.events[h?.revision-2];
    check(h&&Object.keys(h).sort().join(",")==="actor,revision"&&int(h.revision,2,s.revision)&&s.actors[h.actor]?.control==="player"&&c.order.includes(h.actor)&&c.reactions[h.actor]===false&&ev?.command.actor===h.actor&&ev.command.choice==="shield"&&ev.command.playerApproved===true&&ev.details?.shield===true&&(
     ev.command.type==="shieldMagicMissile"&&prior?.details?.missileShieldPending===true&&Array.isArray(prior.command?.targets)&&prior.command.targets.includes(h.actor)||
-    ev.command.type==="shieldWeaponAttack"&&prior?.command.type==="attack"&&prior.command.target===h.actor&&prior.details?.attackShieldPending===true),"invalid active Shield");
+    ev.command.type==="shieldWeaponAttack"&&prior?.command.type==="attack"&&prior.command.target===h.actor&&prior.details?.attackShieldPending===true||
+    ev.command.type==="shieldSpellAttack"&&reviewedSpellShieldTarget(prior?.command,h.actor)&&prior.details?.spellShieldPending===true),"invalid active Shield");
   }
   if(s.events.at(-1)?.details?.concentrationPending===true)check(s.concentrationSavePending!==undefined,"missing pending concentration save");
   if(s.concentrationSavePending!==undefined){
@@ -282,7 +285,8 @@ export function engine(random=Math.random){
    const previous=s.events.at(-2),reaction=previous?.details?.pending;
    const deflectHit=cmd?.type==="deflectAttack"&&reaction?.type==="deflect"&&reaction.attacker===turn&&reaction.target===a?.id&&reaction.reactors[0]===cmd.actor&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice)&&last.details?.reactionAttackSource===turn&&last.details?.reactionAttackTarget===a?.id&&(previous.command.type==="attack"&&previous.command.actor===turn&&previous.command.target===a?.id||previous.command.type==="deflectAttack"&&previous.command.choice==="decline");
    const shieldAttack=cmd?.type==="shieldWeaponAttack"&&cmd.actor===a?.id&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&previous?.command.type==="attack"&&previous.command.actor===turn&&previous.command.target===a?.id&&previous.details?.attackShieldPending===true&&last.details?.reactionAttackSource===turn&&last.details?.reactionAttackTarget===a?.id&&last.details?.value===previous.details.committedAttack?.value&&last.details?.total===previous.details.committedAttack?.total&&last.details?.damage===previous.details.committedAttack?.damage&&JSON.stringify(last.details?.damageDice)===JSON.stringify(previous.details.committedAttack?.damageDice);
-   const enemyAttack=c?.playerConcentrationSaves===true&&s.actors[turn]?.control==="enemy"&&(turn===cmd?.actor&&(cmd.type==="attack"&&cmd.target===a?.id||spellTarget)||deflectHit||shieldAttack)&&last.details?.hit===true&&!c.economy.action;
+   const shieldSpell=cmd?.type==="shieldSpellAttack"&&cmd.actor===a?.id&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&previous?.command.actor===turn&&reviewedSpellShieldTarget(previous.command,a?.id)&&previous.details?.spellShieldPending===true&&last.details?.reactionAttackSource===turn&&last.details?.reactionAttackTarget===a?.id&&last.details?.spell===previous.command.spell&&last.details?.value===previous.details.committedAttack?.value&&last.details?.total===previous.details.committedAttack?.total&&last.details?.damage===previous.details.committedAttack?.damage&&JSON.stringify(last.details?.attackDice)===JSON.stringify(previous.details.committedAttack?.dice)&&JSON.stringify(last.details?.dice)===JSON.stringify(previous.details.committedAttack?.damageDice);
+   const enemyAttack=c?.playerConcentrationSaves===true&&s.actors[turn]?.control==="enemy"&&(turn===cmd?.actor&&(cmd.type==="attack"&&cmd.target===a?.id||spellTarget)||deflectHit||shieldAttack||shieldSpell)&&last.details?.hit===true&&!c.economy.action;
    // An opportunity interruption consumes only the current reaction. Its
    // original movement path and remaining reactors are held until the roll.
    const o=q?.opportunity;
@@ -667,7 +671,7 @@ export function engine(random=Math.random){
  }
  function validateAttackShield(s){
   const q=s.attackShieldPending,c=s.combat,t=s.actors[q?.actor],a=s.actors[q?.attacker],ev=s.events.at(-1),cmd=ev?.command,r=q?.result;
-  const valid=q&&Object.keys(q).sort().join(",")==="actor,attacker,before,result,revision"&&q.revision===s.revision&&c?.playerConcentrationSaves===true&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending&&!s.missileShieldPending&&c.order[c.index]===a?.id&&a?.control==="enemy"&&!c.economy.action&&canShield(s,t)&&cmd?.type==="attack"&&cmd.actor===a.id&&cmd.target===t.id&&ev.details?.attackShieldPending===true&&JSON.stringify(ev.details.committedAttack)===JSON.stringify(r)&&JSON.stringify(ev.details.beforeShield)===JSON.stringify(q.before)&&JSON.stringify(q.before)===JSON.stringify({hp:t.hp,tempHp:t.tempHp,ac:t.ac,slot:t.slots[1],concentration:t.concentration??null})&&ev.details.hit===undefined;
+  const valid=q&&Object.keys(q).sort().join(",")==="actor,attacker,before,result,revision"&&q.revision===s.revision&&c?.playerConcentrationSaves===true&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending&&!s.missileShieldPending&&!s.spellShieldPending&&c.order[c.index]===a?.id&&a?.control==="enemy"&&!c.economy.action&&canShield(s,t)&&cmd?.type==="attack"&&cmd.actor===a.id&&cmd.target===t.id&&ev.details?.attackShieldPending===true&&JSON.stringify(ev.details.committedAttack)===JSON.stringify(r)&&JSON.stringify(ev.details.beforeShield)===JSON.stringify(q.before)&&JSON.stringify(q.before)===JSON.stringify({hp:t.hp,tempHp:t.tempHp,ac:t.ac,slot:t.slots[1],concentration:t.concentration??null})&&ev.details.hit===undefined;
   check(valid,"invalid pending attack Shield reaction");
   const attack=cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);
   attackReady(s,a,t,cmd);const ctx=weaponRollContext(s,a,t,cmd,attack);
@@ -705,6 +709,19 @@ export function engine(random=Math.random){
   const cov=coverBetween(s,a.pos,t.pos);
   check([0,2,5].includes(cmd.cover??0),"invalid cover");
   return {cover:Math.max(cov.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,true),mode:attackMode(s,a,t,cmd.mode??0,true,!cov.visible),damageCount:1+[5,11,17].filter(x=>a.level>=x).length};
+ }
+ function reviewedSpellShieldTarget(cmd,id){
+  return cmd?.type==="cast"&&["fire-bolt","eldritch-blast"].includes(cmd.spell)&&(cmd.level??0)===0&&(cmd.targets===undefined?cmd.target===id:Array.isArray(cmd.targets)&&cmd.targets.length===1&&cmd.targets[0]===id);
+ }
+ function spellShieldBefore(s,a,t){
+  return {hp:t.hp,tempHp:t.tempHp,ac:t.ac,slot:t.slots[1],concentration:t.concentration??null,casterSlots:copy(a.slots),slotSpent:!!s.combat.economy.slotSpent};
+ }
+ function validateSpellShield(s){
+  const q=s.spellShieldPending,c=s.combat,t=s.actors[q?.actor],a=s.actors[q?.caster],ev=s.events.at(-1),cmd=ev?.command,r=q?.result;
+  const valid=q&&Object.keys(q).sort().join(",")==="actor,before,caster,result,revision"&&q.revision===s.revision&&c?.playerConcentrationSaves===true&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending&&!s.missileShieldPending&&!s.attackShieldPending&&c.order[c.index]===a?.id&&a?.control==="enemy"&&!c.economy.action&&canShield(s,t)&&reviewedSpellShieldTarget(cmd,t.id)&&cmd.actor===a.id&&cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice")&&ev.details?.spellShieldPending===true&&ev.details.spell===cmd.spell&&ev.details.level===0&&ev.details.hit===undefined&&JSON.stringify(ev.details.committedAttack)===JSON.stringify(r)&&JSON.stringify(ev.details.beforeShield)===JSON.stringify(q.before)&&JSON.stringify(q.before)===JSON.stringify(spellShieldBefore(s,a,t));
+  check(valid,"invalid pending spell Shield reaction");
+  const x=spellCastContext(s,cmd),ctx=spellAttackContext(s,a,t,cmd),type=x.spell==="eldritch-blast"?"force":"fire";
+  check(x.cantrip&&x.ts.length===1&&x.ts[0]===t&&r&&Object.keys(r).sort().join(",")==="cover,critical,damage,damageDice,dice,extra,heightBonus,mode,rawDamage,total,value"&&r.mode===ctx.mode&&r.cover===ctx.cover&&r.heightBonus===ctx.heightBonus&&Array.isArray(r.dice)&&r.dice.length===(r.mode===0?1:2)&&r.dice.every(n=>int(n,1,20))&&r.value===(r.mode===1?Math.max(...r.dice):r.mode===-1?Math.min(...r.dice):r.dice[0])&&int(r.extra,blessActive(s,a.id)?1:0,blessActive(s,a.id)?4:0)&&r.total===r.value+a.proficiency+x.mod+r.extra+r.heightBonus&&(r.value===20||r.value!==1&&r.total>=t.ac+r.cover)&&r.critical===(r.value===20)&&Array.isArray(r.damageDice)&&r.damageDice.length===ctx.damageCount*(r.critical?2:1)&&r.damageDice.every(n=>int(n,1,10))&&r.rawDamage===sum(r.damageDice)&&r.damage===mitigate(t,r.rawDamage,type),"invalid pending spell Shield reaction");
  }
  // Only Healing Word is reviewed for player-submitted healing dice.
  function healingWordFeat(a){
@@ -839,6 +856,7 @@ export function engine(random=Math.random){
   if(s.concentrationSavePending)check(cmd.type==="playerConcentrationSave","resolve pending concentration save before continuing");
   if(s.missileShieldPending)check(cmd.type==="shieldMagicMissile","resolve pending Shield reaction before continuing");
   if(s.attackShieldPending)check(cmd.type==="shieldWeaponAttack","resolve pending Shield reaction before continuing");
+  if(s.spellShieldPending)check(cmd.type==="shieldSpellAttack","resolve pending Shield reaction before continuing");
   if(c?.deathSavePending)check(cmd.type==="playerDeathSave","resolve pending player death save before continuing");
   if(c?.pending)check(cmd.type===(c.pending.type==="deflect"?"deflectAttack":"opportunity"),"resolve pending reaction before continuing");
   switch(cmd.type){
@@ -951,6 +969,15 @@ export function engine(random=Math.random){
     const concentration=hit?hostileHit(s,attacker,a,r.damage,r.critical):{concentration:null};
     if(hit&&attack.mastery==="sap"&&a.hp>0)a.sapUntil={actor:attacker.id,round:c.round+1};
     Object.assign(details,{...r,hit,critical:hit&&r.critical,damageDice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:attacker.id,reactionAttackTarget:a.id});break
+   }
+   case "shieldSpellAttack":{
+    const q=s.spellShieldPending;check(q&&q.actor===a?.id&&q.revision===s.revision&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&canShield(s,a)&&!Object.hasOwn(cmd,"playerDice"),"invalid Shield reaction");
+    delete s.spellShieldPending;
+    if(cmd.choice==="shield"){a.slots[1]--;c.reactions[a.id]=false;c.shield={actor:a.id,revision:s.revision+1}}
+    const r=q.result,caster=entity(s,q.caster),previous=s.events.at(-1).command;
+    const hit=r.value===20||r.value!==1&&r.total>=effectiveAc(s,a)+r.cover;
+    const concentration=hit?hostileHit(s,caster,a,r.damage,r.critical):{concentration:null};
+    Object.assign(details,{spell:previous.spell,level:0,attackDice:copy(r.dice),value:r.value,extra:r.extra,total:r.total,cover:r.cover,heightBonus:r.heightBonus,hit,critical:hit&&r.critical,dice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:caster.id,reactionAttackTarget:a.id});break
    }
    case "shieldMagicMissile":{
     const q=s.missileShieldPending;check(q&&q.actor===a?.id&&q.revision===s.revision&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&canShield(s,a)&&!Object.hasOwn(cmd,"playerDice"),"invalid Shield reaction");
@@ -1071,6 +1098,14 @@ export function engine(random=Math.random){
      const t=ts[0],{cover,heightBonus,mode,damageCount}=spellAttackContext(s,a,t,cmd),r=supplied?{dice:supplied.dice,value:supplied.value}:d20(mode),extra=bless(s,a.id),total=r.value+a.proficiency+mod+extra+heightBonus,hit=r.value===20||(r.value!==1&&total>=effectiveAc(s,t)+cover);
      const critical=hit&&(r.value===20||(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));
      const dice=hit?(supplied?supplied.damage:roll(damageCount*(critical?2:1),10)):[],raw=sum(dice),n=mitigate(t,raw,spell==="eldritch-blast"?"force":"fire");
+     // Reviewed hostile single-hit attack cantrips only. The action is
+     // already spent; retain both the attack and potential damage privately
+     // and resolve them once after the player's explicit reaction choice.
+     if(hit&&!supplied&&c.playerConcentrationSaves===true&&a.control==="enemy"&&canShield(s,t)){
+      const result={...r,extra,total,cover,heightBonus,mode,critical,damageDice:dice,rawDamage:raw,damage:n},before=spellShieldBefore(s,a,t);
+      s.spellShieldPending={actor:t.id,caster:a.id,result:copy(result),before:copy(before),revision:s.revision+1};
+      Object.assign(details,{spellShieldPending:true,committedAttack:result,beforeShield:before});break
+     }
      Object.assign(details,{...r,extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,...(hit?hostileHit(s,a,t,n,critical):{concentration:null}),targetHp:t.hp,...(supplied?{roller:"player",attackDice:supplied.dice,submittedDamage:supplied.damage}:{})})
     }
     if(spell==="magic-missile"){

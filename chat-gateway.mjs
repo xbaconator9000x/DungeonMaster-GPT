@@ -39,12 +39,12 @@ export function chatGateway(path,e=engine()) {
   return {revision:s.revision,campaign:s.campaign?.title??null,location:s.location,sheet:finalSheet(s),
    ...(Number.isInteger(clock?.day)&&Number.isInteger(clock?.minute)&&clock.minute>=0&&clock.minute<1440?{clock:{day:clock.day,minute:clock.minute}}:{}),objective,
    ...(s.concentrationSavePending?{concentrationSave:{actor:s.concentrationSavePending.actor,needsRoll:true}}:{}),
-   ...(s.missileShieldPending?{shieldReaction:{actor:s.missileShieldPending.actor,spell:"magic-missile",needsChoice:true}}:s.attackShieldPending?{shieldReaction:{actor:s.attackShieldPending.actor,trigger:"weapon-attack",needsChoice:true}}:{}),
+   ...(s.missileShieldPending?{shieldReaction:{actor:s.missileShieldPending.actor,spell:"magic-missile",needsChoice:true}}:s.attackShieldPending?{shieldReaction:{actor:s.attackShieldPending.actor,trigger:"weapon-attack",needsChoice:true}}:s.spellShieldPending?{shieldReaction:{actor:s.spellShieldPending.actor,trigger:"spell-attack",needsChoice:true}}:{}),
    ...(c?.shield?{shield:{actor:c.shield.actor,acBonus:5}}:{}),
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
    canAdoptWaypostPorter:!!waypostPorter(s),
-   combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending),
-    ...((s.missileShieldPending||s.attackShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+   combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending),
+    ...((s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
     ...(waiting&&!c.pending&&!s.concentrationSavePending&&c.group?{sharedChoices:c.group.ids.filter(id=>id!==turn&&!c.group.done.includes(id)&&e.playerControlled(s.actors[id])).map(id=>({id,name:s.actors[id].name}))}:{}),
     ...(waiting&&c.deathSavePending?{deathSave:{successes:s.actors[turn].death.success,failures:s.actors[turn].death.failure,needsRoll:true}}:{}),
     ...(waiting&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
@@ -65,7 +65,7 @@ export function chatGateway(path,e=engine()) {
   const cmd=(type,extra={})=>({type,id,expectedRevision:s.revision,...extra});
   if(s.srdCreation||s.chatCharacter)requireThat(['character-choice','finalize-character'].includes(input.kind),'Finish the reviewed character before starting the adventure.');
   if(s.concentrationSavePending)requireThat(input.kind==="concentration-save","Resolve your pending concentration save first.");
-  if(s.missileShieldPending||s.attackShieldPending)requireThat(input.kind==="shield","Resolve your pending Shield reaction first.");
+  if(s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)requireThat(input.kind==="shield","Resolve your pending Shield reaction first.");
   if(c?.deathSavePending)requireThat(input.kind==="death-save","Resolve your pending death saving throw first.");
   switch(input.kind){
    case 'character-choice': {
@@ -108,8 +108,8 @@ export function chatGateway(path,e=engine()) {
     return cmd('minorIllusion',{actor:a.id,target:input.target,description:input.description,sizeFeet:input.sizeFeet,playerApproved:true});
    }
    case 'shield': {
-    controlled();requireThat((s.missileShieldPending??s.attackShieldPending)?.actor===a.id&&["shield","decline"].includes(input.choice),'Choose whether to cast Shield or decline this incoming attack reaction.');
-    return cmd(s.attackShieldPending?'shieldWeaponAttack':'shieldMagicMissile',{actor:a.id,choice:input.choice,playerApproved:true});
+    controlled();requireThat((s.missileShieldPending??s.attackShieldPending??s.spellShieldPending)?.actor===a.id&&["shield","decline"].includes(input.choice),'Choose whether to cast Shield or decline this incoming attack reaction.');
+    return cmd(s.spellShieldPending?'shieldSpellAttack':s.attackShieldPending?'shieldWeaponAttack':'shieldMagicMissile',{actor:a.id,choice:input.choice,playerApproved:true});
    }
    case 'concentration-save': {
     controlled();requireThat(input.rollByPlayer===true&&s.concentrationSavePending?.actor===a.id,'Choose the pending player concentration save and roll it yourself.');
@@ -202,7 +202,7 @@ export function chatGateway(path,e=engine()) {
  function settle(s) {
   for(let n=0;n<80&&s.combat;n++){
    const c=s.combat;
-   if(c.deathSavePending||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending)return s;
+   if(c.deathSavePending||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)return s;
    if(!c.pending&&!c.order.some(id=>s.actors[id].control==='enemy'&&s.actors[id].hp>0)){
     return e.resolve(s,{type:'endCombat',id:'chat-victory-'+s.revision,expectedRevision:s.revision}).state;
    }
@@ -261,7 +261,7 @@ export function chatGateway(path,e=engine()) {
    // A concentration interrupt on a normal enemy weapon or spell attack (including a resolved Deflect decision) resumes that same spent
    // turn. An opportunity interrupt resumes only its suspended movement.
    // A reviewed independent saving-throw effect does not advance time.
-   const enemyInterrupt=staged.cmd.type==='playerConcentrationSave'&&['attack','cast','deflectAttack','opportunity','shieldMagicMissile','shieldWeaponAttack'].includes(s.events.at(-1)?.command?.type);
+   const enemyInterrupt=staged.cmd.type==='playerConcentrationSave'&&['attack','cast','deflectAttack','opportunity','shieldMagicMissile','shieldWeaponAttack','shieldSpellAttack'].includes(s.events.at(-1)?.command?.type);
    const next=['savingThrow','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)&&!enemyInterrupt?applied.state:settle(applied.state);
    writeSave(path,next);
    const verified=load();
@@ -271,7 +271,7 @@ export function chatGateway(path,e=engine()) {
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
-    ['shieldMagicMissile','shieldWeaponAttack'].includes(staged.cmd.type)?{spell:'shield',used:d.shield===true}:
+    ['shieldMagicMissile','shieldWeaponAttack','shieldSpellAttack'].includes(staged.cmd.type)?{spell:'shield',used:d.shield===true}:
     staged.cmd.type==='playerConcentrationSave'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total,dc:d.dc,maintained:d.maintained}:
     staged.cmd.type==='playerDeathSave'?{roller:d.roller,d20:d.dice,kept:d.value,bless:d.extra,total:d.total,status:d.status,hp:d.hp,successes:d.successes,failures:d.failures,stable:d.stable,dead:d.dead}:
     staged.cmd.type==='savingThrow'?{ability:staged.cmd.ability,success:d.success,automaticFailure:d.automaticFailure===true,...(d.effect?{effect:d.effect,damage:d.damage,hp:d.hp,tempHp:d.tempHp,concentrationPending:d.concentrationPending===true}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total}:{})}:
