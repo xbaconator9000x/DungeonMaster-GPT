@@ -132,7 +132,7 @@ Give the next trusted tool session access to the exact private save file and its
    ```sh
    node chat-cli.mjs preview /private/campaigns/waypost.json '{"revision":2,"intent":{"kind":"attack","target":"sentinel"}}'
    ```
-   A preview stages the exact action privately. It does not advance the save or roll dice. A newer preview replaces the previous pending receipt. If the player asks a follow-up or changes their mind, do not apply the old receipt.
+   A preview stages the exact action privately. It does not advance the save or roll dice. A newer preview replaces the previous pending receipt. If an outstanding player roll simply needs to be shown again, run `node chat-cli.mjs pending-roll PRIVATE_SAVE` in the same private session and return only its `rollRequest`. Do not preview it again. This checks the private save and staged action without modifying either. This is not cross-chat recovery from the main save alone. If the player asks a follow-up or changes their mind, do not apply the old receipt.
 3. Routine authorised action: commit internally with `authorization: "player-intent"`. A new table ruling: tell the player the actual effect, wait for explicit approval of that proposal, and use `authorization: "approved"`. The runtime trusts ChatGPT to derive those authorisation signals from the actual transcript: they are not account authentication, and don't prove approval on their own.
    ```sh
    node chat-cli.mjs commit /private/campaigns/waypost.json '{"requestId":"RECEIPT_FROM_PREVIEW","authorization":"player-intent"}'

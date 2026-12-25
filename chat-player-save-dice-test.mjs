@@ -43,6 +43,7 @@ try {
   const p=preview(v,intent(ability,{dc})),r=p.rollRequest;
   assert.equal(r.kind,'saving-throw');assert.equal(r.ability,ability);assert.equal(r.mode,mode);
   assert.equal(r.modifier,modifier);assert.equal(r.bless,bless!==null);assert.equal(r.automaticFailure,false);
+  assert.deepEqual(cli('pending-roll'),{rollRequest:r});
   assert(!Object.hasOwn(r,'dc')&&!Object.hasOwn(r,'reason')&&!Object.hasOwn(r,'saveId')&&!Object.hasOwn(r,'origin'));
   const d20=mode==='normal'?[chosen]:mode==='advantage'?[5,chosen]:[16,chosen];
   assert.equal(r.d20Count,d20.length);
@@ -86,6 +87,7 @@ try {
  assert.deepEqual(p.rollRequest,{requestId:p.requestId,kind:'saving-throw',ability:'dex',automaticFailure:true,d20Count:0,bless:false});
  reject('commit',{requestId:p.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
  reject('commit-roll','Roll '+p.requestId+' | d20: 20',/Unexpected dice/);
+ assert.deepEqual(cli('pending-roll'),{rollRequest:p.rollRequest});
  const before=JSON.parse(raw()),failed=cli('commit-roll','Roll '+p.requestId+' | no dice');
  assert.deepEqual(failed.outcome,{ability:'dex',success:false,automaticFailure:true});
  reject('commit-roll','Roll '+p.requestId+' | no dice',/already been applied/);

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,copyFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-fictional-player-'));
 let path=join(dir,'fixture.json');
-const cli=(verb,payload)=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs',verb,path,...(payload===undefined?[]:[JSON.stringify(payload)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+const cli=(verb,payload)=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs',verb,path,...(payload===undefined?[]:[verb==='commit-roll'?payload:JSON.stringify(payload)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
 const reject=(verb,payload)=>assert.throws(()=>cli(verb,payload));
 function action(view,intent,authorization='player-intent',playerDice){
  const pending=cli('preview',{revision:view.revision,intent});
@@ -31,13 +31,48 @@ try{
  assert.equal(v.creation.step,'review');
  v=action(v,{kind:'finalize-character'},'approved').view;
  assert.equal(v.sheet.name,'Rowan Fixture');assert.equal(v.sheet.class,'barbarian');
- const pending=cli('preview',{revision:v.revision,intent:{kind:'skill-check',skill:'persuasion',dc:15,reason:'Fictional waypost agreement',guidance:true,rollByPlayer:true}});
+ const rollIntent={kind:'skill-check',skill:'persuasion',dc:15,reason:'Private fictional waypost agreement',guidance:true,rollByPlayer:true};
+ const pendingPath=path+'.chat-pending',pendingText=()=>readFileSync(pendingPath,'utf8');
+ const nonRoll=cli('preview',{revision:v.revision,intent:{kind:'checkpoint',summary:'Private checkpoint draft',nextStep:'Private next step'}});
+ assert(nonRoll.requestId);
+ assert.throws(()=>cli('pending-roll'),/not a player roll/);
+ const superseded=cli('preview',{revision:v.revision,intent:rollIntent});
+ const pending=cli('preview',{revision:v.revision,intent:rollIntent});
+ assert.notEqual(pending.requestId,superseded.requestId);
+ const staged=pendingText(),saveBefore=readFileSync(path,'utf8');
+ // A new CLI process gets precisely the same public tray request, not a new ID.
+ assert.deepEqual(cli('pending-roll'),{rollRequest:pending.rollRequest});
+ assert.deepEqual(cli('pending-roll'),{rollRequest:pending.rollRequest});
+ assert.equal(pendingText(),staged);
+ assert.equal(readFileSync(path,'utf8'),saveBefore);
+ for(const [modify,diagnostic] of [
+  [o=>{o.cmd.reason='Tampered';},/staged action changed/],
+  [o=>{o.requestId=superseded.requestId;},/staged action changed/],
+  [o=>{o.revision--;},/save changed/],
+ ]){
+  const edited=JSON.parse(staged);modify(edited);writeFileSync(pendingPath,JSON.stringify(edited));
+  const bytes=pendingText();
+  assert.throws(()=>cli('pending-roll'),diagnostic);
+  assert.equal(pendingText(),bytes);assert.equal(readFileSync(path,'utf8'),saveBefore);
+ }
+ writeFileSync(pendingPath,staged);
+ const wrong=JSON.parse(saveBefore);wrong.actors.pc.hp--;
+ writeFileSync(path,JSON.stringify(wrong));
+ assert.throws(()=>cli('pending-roll'),/exact private save changed/);
+ assert.equal(pendingText(),staged);
+ writeFileSync(path,saveBefore);
  assert.equal(pending.rollRequest.d20Count,1);assert.equal(pending.rollRequest.modifier,3);assert(!Object.hasOwn(pending.rollRequest,'dc'));
  const unchanged=readFileSync(path,'utf8');
  reject('commit',{requestId:pending.requestId,authorization:'player-intent'});
  reject('commit',{requestId:pending.requestId,authorization:'player-intent',playerDice:{d20:[12],guidance:2,total:999}});
  assert.equal(readFileSync(path,'utf8'),unchanged);
- const check=cli('commit',{requestId:pending.requestId,authorization:'player-intent',playerDice:{d20:[12],guidance:2}});
+ const recovered=cli('pending-roll').rollRequest;
+ const check=cli('commit-roll','Roll '+recovered.requestId+' | d20: 12 | guidance: 2');
+ assert(!existsSync(pendingPath));
+ assert.throws(()=>cli('pending-roll'),/No turn is staged/);
+ writeFileSync(pendingPath,staged); // Simulate a committed stage whose cleanup failed.
+ assert.throws(()=>cli('pending-roll'),/already been applied/);
+ assert.equal(pendingText(),staged);
  assert.deepEqual(check.outcome,{skill:'persuasion',d20:12,modifier:3,guidance:2,total:17,success:true,dice:[12],roller:'player'});
  reject('commit',{requestId:pending.requestId,authorization:'player-intent',playerDice:{d20:[12],guidance:2}});
  const handover=action(check.view,{kind:'peaceful-waypost-handover',checkRevision:check.revision,terms:'Fictional guardian authorises the return of the lamp.'});
@@ -54,5 +89,5 @@ try{
  const reported=action(cold,{kind:'report'});assert(reported.view.waypostCompleted);assert.equal(reported.outcome.xp,100);assert.equal(reported.outcome.gold,35);assert.equal(reported.view.sheet.xp,100);assert.equal(cli('resume').sheet.xp,100);
  const durable=JSON.parse(readFileSync(path,'utf8'));assert(durable.actors.sentinel.hp>0);assert.equal(durable.actors.pc.inventory.find(x=>x.id==='waypost-lantern').qty,0);
  assert(cli('resume').waypostCompleted);
- console.log('Fictional CLI: custom rolled creation, selected SRD feat, exact player dice, no replay, peaceful living guardian, checkpoint fingerprint and cold report passed.');
+ console.log('Fictional CLI: custom rolled creation, selected SRD feat, exact recovered player dice, no replay, peaceful living guardian, checkpoint fingerprint and cold report passed.');
 }finally{rmSync(dir,{recursive:true,force:true});}

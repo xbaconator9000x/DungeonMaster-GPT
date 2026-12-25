@@ -213,6 +213,37 @@ export function chatGateway(path,e=engine()) {
   requireThat(!s.combat||e.playerControlled(s.actors[current(s)]),'NPC resolution could not reach a player decision. No turn was saved.');
   return s;
  }
+ function publicRollRequest(s,cmd,requestId) {
+  if(cmd.rollMode!=='player')return;
+  let request;
+  switch(cmd.type){
+   case 'attack':request=e.playerWeaponRequest(s,cmd);break;
+   case 'cast':request=e.playerSpellRequest(s,cmd);break;
+   case 'playerHealingWord':request=e.playerHealingWordRequest(s,cmd);break;
+   case 'playerConcentrationSave':request=e.playerConcentrationRequest(s,cmd);break;
+   case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
+   case 'savingThrow':request=e.playerSavingRequest(s,cmd);break;
+   case 'guidedSkillCheck':{
+    const actor=s.actors[cmd.actor],poisoned=actor.conditions.includes('poisoned');
+    request={skill:cmd.skill,d20Count:poisoned?2:1,mode:poisoned?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:actor.ability[SKILL_ABILITIES[cmd.skill]]+(actor.skills?.includes(cmd.skill)?actor.proficiency:0)};
+    break;
+   }
+   default:return;
+  }
+  return {requestId,...request};
+ }
+ function verifiedStage(s,requestId) {
+  const checkId=id=>requireThat(typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)&&!s.events.some(x=>x.id==='chat-'+id),'This turn has already been applied or the receipt is invalid.');
+  if(requestId!==undefined)checkId(requestId);
+  requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
+  const staged=readSave(pendingPath,value=>value);
+  if(requestId!==undefined)requireThat(staged.requestId===requestId,'That preview was replaced. Review the current preview first.');
+  else checkId(staged.requestId);
+  requireThat(staged.cmd?.id==='chat-'+staged.requestId&&staged.commandFingerprint===digest(staged.cmd),'The staged action changed. Preview the action again.');
+  signature(s,staged.revision);
+  requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
+  return staged;
+ }
  return {
   newSRDCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.srdCreation={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
@@ -225,7 +256,7 @@ export function chatGateway(path,e=engine()) {
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
    const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
-   const projected=view(s);
+   const projected=view(s),rollRequest=publicRollRequest(s,cmd,requestId);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
     ...(intent.kind==='adopt-waypost-porter'?{companion:{name:cmd.pet.name,hp:cmd.pet.hp,role:'Optional non-attacking porter; the player chooses its movement and Dodge.'}}:{}),
     ...(intent.kind==='finalize-character'?{sheet:projected.creation.sheet}:{}),
@@ -235,25 +266,22 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
     ...(intent.kind==='checkpoint'?{summary:cmd.summary,nextStep:cmd.nextStep}:{}),
-    ...(cmd.type==='attack'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerWeaponRequest(s,cmd)}}:{}),
-    ...(cmd.type==='cast'&&cmd.rollMode==='player'?{target:projected.combat.targets.find(t=>t.id===cmd.targets[0])?.name,rollRequest:{requestId,...e.playerSpellRequest(s,cmd)}}:{}),
-    ...(cmd.type==='playerHealingWord'?{target:projected.party.find(t=>t.id===cmd.target)?.name,rollRequest:{requestId,...e.playerHealingWordRequest(s,cmd)}}:{}),
-    ...(cmd.type==='playerConcentrationSave'?{rollRequest:{requestId,...e.playerConcentrationRequest(s,cmd)}}:{}),
-    ...(cmd.type==='playerDeathSave'?{rollRequest:{requestId,...e.playerDeathSaveRequest(s,cmd)}}:{}),
-    ...(cmd.type==='savingThrow'&&cmd.rollMode==='player'?{rollRequest:{requestId,...e.playerSavingRequest(s,cmd)}}:{}),
-    ...(cmd.type==='guidedSkillCheck'&&cmd.rollMode==='player'?{rollRequest:{requestId,skill:cmd.skill,d20Count:s.actors[cmd.actor].conditions.includes('poisoned')?2:1,mode:s.actors[cmd.actor].conditions.includes('poisoned')?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:s.actors[cmd.actor].ability[SKILL_ABILITIES[cmd.skill]]+(s.actors[cmd.actor].skills?.includes(cmd.skill)?s.actors[cmd.actor].proficiency:0)}}:{})};
+    ...(cmd.type==='cast'&&cmd.rollMode==='player'?{target:projected.combat.targets.find(t=>t.id===cmd.targets[0])?.name}:{}),
+    ...(cmd.type==='playerHealingWord'?{target:projected.party.find(t=>t.id===cmd.target)?.name}:{}),
+    ...(rollRequest?{rollRequest}:{})};
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval,commandFingerprint:digest(cmd)});
    return preview;
   }),
+  pendingRoll:()=>withSaveLock(path,()=>{
+   const s=load(),staged=verifiedStage(s);
+   const rollRequest=publicRollRequest(s,staged.cmd,staged.requestId);
+   requireThat(rollRequest,'The staged action is not a player roll.');
+   return {rollRequest};
+  }),
   commit:(requestId,authorization,playerDice,requirePlayerRoll=false)=>withSaveLock(path,()=>{
    const s=load();
-   requireThat(typeof requestId==='string'&&/^[0-9a-f-]{36}$/.test(requestId)&&!s.events.some(x=>x.id==='chat-'+requestId),'This turn has already been applied or the receipt is invalid.');
-   requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
-   const staged=readSave(pendingPath,value=>value);
-   requireThat(staged.requestId===requestId,'That preview was replaced. Review the current preview first.');
-   requireThat(staged.commandFingerprint===digest(staged.cmd),'The staged action changed. Preview the action again.');
-   signature(s,staged.revision);
-   requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
+   requireThat(requestId!==undefined,'This turn has already been applied or the receipt is invalid.');
+   const staged=verifiedStage(s,requestId);
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
    const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
