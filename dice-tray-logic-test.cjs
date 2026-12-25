@@ -19,16 +19,22 @@ console.log('Dice tray logic: roll lock, reload, guidance, advantage and custom 
 const {execFileSync}=require('node:child_process'),{tmpdir}=require('node:os'),{join}=require('node:path');
 const dir=fs.mkdtempSync(join(tmpdir(),'dmgpt-tray-request-'));
 const path=join(dir,'fictional.json'),cli=(op,input)=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs',op,path,...(input===undefined?[]:[JSON.stringify(input)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+const cliText=receipt=>JSON.parse(execFileSync(process.execPath,['chat-cli.mjs','commit-roll',path,receipt],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
 const load=r=>{$('requestInput').value=JSON.stringify(r);$('loadRequest').onclick()};
 try {
  const v=cli('new-demo'),begin=cli('preview',{revision:v.revision,intent:{kind:'begin',target:'sentinel'}});
+ assert.throws(()=>cliText('Roll '+begin.requestId+' | no dice'));
  const combat=cli('commit',{requestId:begin.requestId,authorization:'player-intent'}).view;
  const pending=cli('preview',{revision:combat.revision,intent:{kind:'attack',target:'sentinel',rollByPlayer:true}});
  $('new').onclick();seed=18;load(pending.rollRequest);$('roll').onclick();
  const bound=JSON.parse($('output').value);assert.equal(bound.requestId,pending.requestId);assert.equal(bound.authorization,'player-intent');assert.equal(bound.playerDice.d20[0],20);
  assert.equal(bound.playerDice.damage.length,pending.rollRequest.damageCount*2);assert.deepEqual(Object.keys(bound.playerDice),['d20','damage']);
- const applied=cli('commit',bound);assert(applied.saved);assert.equal(applied.outcome.kept,20);assert.deepEqual(applied.outcome.damageDice,bound.playerDice.damage);
- assert.throws(()=>cli('commit',bound));$=boot();assert.deepEqual(JSON.parse($('output').value),bound);
+ const chat=$('chatOutput').value;assert.equal(chat,'Roll '+pending.requestId+' | d20: 20 | damage: '+bound.playerDice.damage.join(', '));
+ for(const bad of [' | total: 99',' | d20: 1',' | guidance: 9','\nanything'])assert.throws(()=>cliText(chat+bad));
+ assert.throws(()=>cliText(chat.replace(pending.requestId,'00000000-0000-0000-0000-000000000099')));
+ assert.throws(()=>cliText('Roll '+pending.requestId+' | no dice'));
+ const applied=cliText(chat);assert(applied.saved);assert.equal(applied.outcome.kept,20);assert.deepEqual(applied.outcome.damageDice,bound.playerDice.damage);
+ assert.throws(()=>cli('commit',bound));assert.throws(()=>cliText(chat));$=boot();assert.deepEqual(JSON.parse($('output').value),bound);assert.equal($('chatOutput').value,chat);
  $('new').onclick();let originalSeed=seed;load(pending.rollRequest);assert.deepEqual(JSON.parse($('output').value),bound);assert.equal(seed,originalSeed);assert($('roll').disabled);
  $('new').onclick();load({...pending.rollRequest,modifier:0});assert.match($('status').textContent,/different roll/);
  const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
@@ -41,7 +47,7 @@ try {
   [6,{kind:'spell-damage',spell:'magic-missile',convention:'grouped-shared-d4',diceCount:1,diceSides:4},['damage']],
   [7,{kind:'saving-throw',d20Count:0,automaticFailure:true,bless:false},[]]
  ]){
-  load({requestId:id(n),...request});$('roll').onclick();const out=JSON.parse($('output').value);assert.equal(out.requestId,id(n));assert.deepEqual(Object.keys(out.playerDice??{}),expected);$('new').onclick();
+  load({requestId:id(n),...request});$('roll').onclick();const out=JSON.parse($('output').value);assert.equal(out.requestId,id(n));assert.deepEqual(Object.keys(out.playerDice??{}),expected);assert.equal($('chatOutput').value,'Roll '+id(n)+' | '+(expected.length?Object.entries(out.playerDice).map(([k,v])=>k+': '+(Array.isArray(v)?v.join(', ')||'none':v)).join(' | '):'no dice'));$('new').onclick();
  }
  load({requestId:id(8),kind:'weapon-attack',mode:'normal',d20Count:2,modifier:2});assert.match($('status').textContent,/Invalid d20/);
  console.log('Request-bound tray: actual CLI critical attack receipt, cold restore, no reroll, rejected changed request, all supported roll shapes passed.');

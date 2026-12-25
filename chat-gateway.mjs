@@ -245,7 +245,7 @@ export function chatGateway(path,e=engine()) {
    writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval,commandFingerprint:digest(cmd)});
    return preview;
   }),
-  commit:(requestId,authorization,playerDice)=>withSaveLock(path,()=>{
+  commit:(requestId,authorization,playerDice,requirePlayerRoll=false)=>withSaveLock(path,()=>{
    const s=load();
    requireThat(typeof requestId==='string'&&/^[0-9a-f-]{36}$/.test(requestId)&&!s.events.some(x=>x.id==='chat-'+requestId),'This turn has already been applied or the receipt is invalid.');
    requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
@@ -256,6 +256,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
    const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
+   if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
    // A concentration interrupt on a normal enemy weapon or spell attack (including a resolved Deflect decision) resumes that same spent

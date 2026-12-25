@@ -8,7 +8,7 @@ import {engine} from './engine.mjs';
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-save-dice-fixture-'));
 const rng=join(dir,'fictional-rng.mjs');writeFileSync(rng,'Math.random=()=>0.99;\n');
 let path;
-const cli=(verb,payload)=>JSON.parse(execFileSync(process.execPath,['--import',rng,'chat-cli.mjs',verb,path,...(payload===undefined?[]:[JSON.stringify(payload)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+const cli=(verb,payload)=>JSON.parse(execFileSync(process.execPath,['--import',rng,'chat-cli.mjs',verb,path,...(payload===undefined?[]:[verb==='commit-roll'?payload:JSON.stringify(payload)])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
 const raw=()=>readFileSync(path,'utf8');
 const edit=fn=>{const s=JSON.parse(raw());fn(s);writeFileSync(path,JSON.stringify(s));};
 const reject=(verb,payload,pattern)=>{
@@ -85,8 +85,10 @@ try {
  p=preview(v,intent());
  assert.deepEqual(p.rollRequest,{requestId:p.requestId,kind:'saving-throw',ability:'dex',automaticFailure:true,d20Count:0,bless:false});
  reject('commit',{requestId:p.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
- const before=JSON.parse(raw()),failed=commit(p);
+ reject('commit-roll','Roll '+p.requestId+' | d20: 20',/Unexpected dice/);
+ const before=JSON.parse(raw()),failed=cli('commit-roll','Roll '+p.requestId+' | no dice');
  assert.deepEqual(failed.outcome,{ability:'dex',success:false,automaticFailure:true});
+ reject('commit-roll','Roll '+p.requestId+' | no dice',/already been applied/);
  assert.deepEqual(JSON.parse(raw()).actors,before.actors);assert.deepEqual(cli('resume'),failed.view);
  reject('preview',{revision:failed.revision,intent:intent()},/trigger was already resolved/);
 
