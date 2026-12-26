@@ -53,6 +53,35 @@ for(const cls of names){
  if(c.casting&&cls!=='warlock')assert.equal(pc.slots[1],c.casting.slots[1]);
  const result=e.resolve(state,{id:'finalize-srd-'+cls,type:'finalizeSRDCharacter',expectedRevision:state.revision,playerApproved:true});
  assert.equal(result.state.actors.pc.id,'pc');assert.equal(result.state.actors.pc.class,cls);
+ const gearCmd=(st,id,value)=>e.resolve(st,{type:'chatGear',id,expectedRevision:st.revision,actor:'pc',slot:'weapon',value,dmReviewed:true,playerApproved:true}).state;
+ const unarmed=gearCmd(result.state,'gear-off-'+cls,null);
+ assert.equal(unarmed.actors.pc.attack.id,'unarmed');
+ const rearmed=gearCmd(unarmed,'gear-on-'+cls,'dagger');
+ assert.deepEqual(rearmed.actors.pc.attack,result.state.actors.pc.attack);
+ assert.deepEqual(rearmed.actors.pc.inventory,result.state.actors.pc.inventory);
+ assert.deepEqual(rearmed.actors.pc.resources,result.state.actors.pc.resources);
 }
 assert(levelOneSpells.some(x=>x.id==='find-familiar'&&x.ritual));
 console.log('General creator: all twelve tested SRD class profiles finalize a reviewed level-one actor; training, budget, slots and spellbook invariants pass.');
+
+// Extra class-choice proficiency, heavy armor Strength penalty, and shield/two-hand gate.
+for(const cls of ['fighter','cleric']){
+ let state=waypostDemo(e);state.srdCreation={step:'identity'};
+ const apply=(step,value)=>state.srdCreation=srdStep(state,step,value);
+ apply('identity',{name:'Reviewed armor tester',class:cls,species:'dwarf',background:'criminal'});
+ apply('scores',{method:'standard',scores:standard,boosts:{dex:1,con:2}});
+ const c=classes[cls],trained=c.skills.options.filter(id=>!backgrounds.criminal.skills.includes(id)).slice(0,c.skills.count);
+ apply('training',{size:'medium',skills:trained,languages:['elvish','gnomish'],features:{class:choice[cls]}});
+ apply('gear',{classPackage:'cash',backgroundPackage:'cash',purchases:[{id:'chain-mail',qty:1},{id:'shield',qty:1},{id:'dagger',qty:1},{id:'greatsword',qty:1}],armor:'chain-mail',weapon:'dagger',shield:'shield'});
+ if(cls==='cleric'){const opts=srdCreationProjection(state).options;apply('spells',{cantrips:opts.cantrips.slice(0,opts.cantripCount).map(x=>x.id),prepared:opts.rankOne.slice(0,opts.preparedCount).map(x=>x.id)});}
+ state=e.resolve(state,{id:'reviewed-'+cls,type:'finalizeSRDCharacter',expectedRevision:state.revision,playerApproved:true}).state;
+ const initial=state.actors.pc;assert.equal(initial.speed,20);assert.equal(initial.ac,cls==='fighter'?19:18);
+ const cmd=(slot,value)=>({type:'chatGear',id:'gear-'+state.revision,expectedRevision:state.revision,actor:'pc',slot,value,dmReviewed:true,playerApproved:true});
+ assert.throws(()=>e.resolve(state,cmd('weapon','greatsword')),/two-handed/);
+ state=e.resolve(state,cmd('shield',false)).state;
+ state=e.resolve(state,cmd('weapon','greatsword')).state;
+ assert.equal(state.actors.pc.attack.sides,6);assert.equal(state.actors.pc.attack.dice,2);
+ state=e.resolve(state,cmd('armor',null)).state;
+ assert.equal(state.actors.pc.speed,30);assert.equal(state.actors.pc.ac,12);
+}
+console.log('Reviewed gear across all 12 class profiles, Protector additional training, heavy armor speed and two-handed shield gate PASS');

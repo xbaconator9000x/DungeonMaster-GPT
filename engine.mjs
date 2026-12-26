@@ -1,4 +1,4 @@
-import { srdStep, buildSRDCharacter } from './srd-character.mjs';
+import { srdStep, buildSRDCharacter, reviewedSRDGear } from './srd-character.mjs';
 import { equipment } from "./data/creation/catalogue.mjs";
 import { nextCharacterStep } from './chat-character.mjs';
 export const SKILL_ABILITIES=Object.freeze({acrobatics:"dex","animal-handling":"wis",arcana:"int",athletics:"str",deception:"cha",history:"int",insight:"wis",intimidation:"cha",investigation:"int",medicine:"wis",nature:"int",perception:"wis",performance:"cha",persuasion:"cha",religion:"int","sleight-of-hand":"dex",stealth:"dex",survival:"wis"});
@@ -643,6 +643,7 @@ export function engine(random=Math.random){
  function chatGearReady(s,cmd){
   const a=entity(s,cmd.actor),eq=a.equipment;
   check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.dmReviewed===true,"Gear changes require a conscious player and DM review outside combat");
+  if(a.characterPlan)return reviewedSRDGear(a,cmd);
   check(a.characterFinalized&&a.status==="starter-supported"&&a.class==="fighter"&&a.level===1&&a.species==="human"&&a.background==="soldier"&&a.feats?.includes("defense")&&eq?.armor==="chain-mail"&&typeof eq.shield==="boolean"&&!a.mageArmor&&!a.attackOptions,"Only the reviewed level-one chain-mail Fighter loadout is supported");
   const specs={longsword:{id:"longsword",name:"Longsword",sides:8,type:"slashing",mastery:"sap"},mace:{id:"mace",name:"Mace",sides:6,type:"bludgeoning",mastery:"sap"}};
   const attackFor=id=>{const w=specs[id];return {id:w.id,name:w.name,bonus:a.ability.str+2,dice:1,sides:w.sides,mod:a.ability.str,range:5,type:w.type,melee:true,mastery:w.mastery}};
@@ -656,7 +657,7 @@ export function engine(random=Math.random){
    check(typeof cmd.value==="string"&&Object.hasOwn(specs,cmd.value)&&cmd.value!==eq.weapon&&owns(cmd.value)&&a.masteries.includes(cmd.value),"Choose a different owned reviewed one-handed weapon");
    next.weapon=cmd.value;
   }
-  return {equipment:next,ac:17+(next.shield?2:0),attack:attackFor(next.weapon)};
+  return {equipment:next,ac:17+(next.shield?2:0),speed:a.speed,attack:attackFor(next.weapon)};
  }
  function chatTransferReady(s,cmd){
   const a=entity(s,cmd.actor),t=entity(s,cmd.target);
@@ -1105,7 +1106,7 @@ export function engine(random=Math.random){
     else a.conditions=a.conditions.filter(x=>x!==cmd.condition);details.conditions=a.conditions;break}
    case "secondWind":{active(s,a.id);check(a.class==="fighter"&&a.resources?.secondWind?.current>0,"Second Wind unavailable");spend(c,"bonus");a.resources.secondWind.current--;const dice=roll(1,10),n=dice[0]+a.level;heal(a,n);Object.assign(details,{dice,healing:n,hp:a.hp,remaining:a.resources.secondWind.current});break}
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
-   case "chatGear":{const q=chatGearReady(s,cmd);a.equipment=q.equipment;a.ac=q.ac;a.attack=q.attack;Object.assign(details,q);break}
+   case "chatGear":{const q=chatGearReady(s,cmd);a.equipment=q.equipment;a.ac=q.ac;a.speed=q.speed;a.attack=q.attack;Object.assign(details,q);break}
    case "chatTransferItem":Object.assign(details,chatTransferReady(s,cmd));
    // Share the existing inventory transaction after the stricter chat checks.
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");item.qty-=cmd.qty;const target=t.inventory.find(i=>i.id===cmd.item);if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}

@@ -330,7 +330,20 @@ inventory quantities. A later attack uses the updated damage dice. Equipped
 weapon, armour and shield cannot be given away through the chat handoff,
 even when an inventory record lacks an explicit equipped flag.
 
-Combat equip timing, two-handed weapons, archery/ammunition, other armour,
-magic gear and imported or custom AC/attack snapshots remain DM-reviewed
-manual actions; the gateway refuses them rather than silently recalculating
-unimplemented features.
+For finalized level-one SRD and reviewed private-origin catalogue profiles,
+the same `change-gear` action additionally supports owned proficient armour,
+shields and melee weapons, including class-choice proficiency grants. Use
+`{"kind":"change-gear","slot":"armor","value":"studded-leather-armor","dmReviewed":true}`
+or `value:null` to remove armour or become unarmed (slot `weapon`).
+The preview includes AC, speed and attack; it recomputes exactly the same
+formula used in character creation, including armour Dexterity cap, heavy
+armour Strength requirement, Defense style and finesse modifier. A shield
+cannot coexist with a two-handed weapon. Basic attacks use the updated
+damage dice; special weapon properties and unimplemented masteries stay
+manual. Inventory and gold remain unchanged.
+
+Combat equip timing, ranged/ammunition weapon changes, active Mage Armor,
+magic gear, multiclassing and imported or custom AC/speed/attack snapshots
+remain DM-reviewed manual actions. No class-specific feature beyond the
+existing catalogue formulas is newly automated, and the gateway refuses
+unsupported changes instead of guessing.

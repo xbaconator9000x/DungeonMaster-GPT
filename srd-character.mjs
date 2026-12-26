@@ -240,16 +240,13 @@ export function srdStep(state,step,value) {
  return {...g,step:'review',casting:{cantrips,prepared,spellbook:book}};
 }
 
-export function buildSRDCharacter(g) {
- valid(g?.step==='review','No reviewed SRD character is ready.');
- const {c,s,b}=inputs({srdCreation:g});
- const mods=Object.fromEntries(ABIL.map(a=>[a,Math.floor((g.scores[a]-10)/2)]));
- const gear=g.gear,armor=GEAR.get(gear.armor),weapon=GEAR.get(gear.weapon);
- const pick=g.training.features.class,origins=g.training.features.species,featIds=unique(g.training.features.feats.map(x=>x.id));
- const variants=Object.entries(origins).map(([field,value])=>s.variants?.[field]?.[value]).filter(Boolean);
- const defenses=(g.identity.class==='barbarian'?mods.con:g.identity.class==='monk'?mods.wis:0);
- const ac=armor?armor.base+(armor.addsDex?Math.min(mods.dex,armor.dexCap??99):0):10+mods.dex+(!gear.shield||g.identity.class==='barbarian'?defenses:0);
- const speed=Math.max(0,(variants.find(v=>v.speed)?.speed??s.speed)-(armor?.strength>g.scores.str?10:0));
+// Same catalogue arithmetic is used for initial review and later reviewed gear changes.
+function gearProfile(classId,scores,mods,s,picks,eq){
+ const armor=GEAR.get(eq.armor),weapon=GEAR.get(eq.weapon),pick=picks.class;
+ const variants=Object.entries(picks.species).map(([field,value])=>s.variants?.[field]?.[value]).filter(Boolean);
+ const defenses=(classId==='barbarian'?mods.con:classId==='monk'?mods.wis:0);
+ const baseAc=armor?armor.base+(armor.addsDex?Math.min(mods.dex,armor.dexCap??99):0):10+mods.dex+(!eq.shield||classId==='barbarian'?defenses:0);
+ const speed=Math.max(0,(variants.find(v=>v.speed)?.speed??s.speed)-(armor?.strength>scores.str?10:0));
  const attack=weapon?{id:weapon.id,name:weapon.name,bonus:2+(pick.fightingStyle==='archery'&&weapon.ranged?2:0)+(weapon.finesse?Math.max(mods.str,mods.dex):weapon.ranged?mods.dex:mods.str),
   ...(weapon.flat===undefined?{dice:weapon.dice,sides:weapon.sides}:{fixedDamage:weapon.flat}),
   mod:weapon.finesse?Math.max(mods.str,mods.dex):weapon.ranged?mods.dex:mods.str,
@@ -257,6 +254,47 @@ export function buildSRDCharacter(g) {
   :{id:'unarmed',name:'Unarmed Strike',bonus:2+mods.str,fixedDamage:1,mod:mods.str,range:5,type:'bludgeoning',melee:true};
  const masteries=pick.masteries??[];
  if(masteries.includes(weapon?.id)&&weapon.mastery==='sap')attack.mastery='sap';
+ return {ac:baseAc+(eq.shield?2:0)+(pick.fightingStyle==='defense'&&armor?1:0),speed,attack};
+}
+export function reviewedSRDGear(actor,cmd){
+ const a=actor,plan=a.characterPlan,picks=plan?.choices,c=classes[a.class],sp=species[a.species],eq=a.equipment;
+ valid(a.characterFinalized&&a.level===1&&a.proficiency===2&&!a.importSource&&!a.attackOptions&&!a.mageArmor&&['srd-level-one','private-playtest-level-one'].includes(plan?.profile)&&c&&sp&&picks?.class&&picks.species&&eq&&typeof eq.shield==='boolean','Only finalized level-one catalogue profiles without active Mage Armor or imported gear are supported');
+ valid(ABIL.every(k=>Number.isInteger(a.scores?.[k])&&a.ability[k]===Math.floor((a.scores[k]-10)/2)),'Ability snapshot differs from reviewed scores');
+ const effects=classEffects(c,picks.class),training={additionalArmor:effects.flatMap(x=>x.armor??[]),additionalWeapons:effects.flatMap(x=>x.weapons??[])};
+ const owns=id=>a.inventory.some(i=>i.id===id&&i.qty>0&&!i.attuned&&!i.ruleRef);
+ function validLoadout(g){
+  for(const [slot,id] of [['armor',g.armor],['shield',g.shield?'shield':null],['weapon',g.weapon]]){
+   if(id===null||id===undefined)continue;
+   const row=GEAR.get(id);
+   valid(owns(id)&&row&&equipAllowed(row,c,training)&&(slot==='weapon'?row.type==='weapon':row.type==='armor'&&(slot==='shield')===(row.group==='shield')),'Choose owned and proficient '+slot);
+  }
+  valid(!g.shield||!GEAR.get(g.weapon)?.twoHanded,'A two-handed weapon cannot share a shield');
+ }
+ validLoadout(eq);
+ const before=gearProfile(a.class,a.scores,a.ability,sp,picks,eq);
+ valid(a.ac===before.ac&&a.speed===before.speed&&Object.keys(a.attack).length===Object.keys(before.attack).length&&Object.entries(before.attack).every(([k,v])=>a.attack[k]===v),'Current AC, speed or attack snapshot differs from the reviewed catalogue');
+ const next={...eq};
+ valid(['armor','shield','weapon'].includes(cmd.slot),'Choose armor, shield or weapon');
+ if(cmd.slot==='shield')valid(typeof cmd.value==='boolean','Shield state must be true or false');
+ else valid(cmd.value===null||typeof cmd.value==='string','Choose an explicit item or null to remove it');
+ valid(next[cmd.slot]!==cmd.value,'Choose a different equipment state');
+ next[cmd.slot]=cmd.value;
+ validLoadout(next);
+ if(cmd.slot==='weapon'&&next.weapon!==null){
+  const row=GEAR.get(next.weapon);
+  valid(!row.ranged&&!row.ammunition,'Ranged/ammunition weapon changes remain manual');
+ }
+ return {equipment:next,...gearProfile(a.class,a.scores,a.ability,sp,picks,next)};
+}
+
+export function buildSRDCharacter(g) {
+ valid(g?.step==='review','No reviewed SRD character is ready.');
+ const {c,s,b}=inputs({srdCreation:g});
+ const mods=Object.fromEntries(ABIL.map(a=>[a,Math.floor((g.scores[a]-10)/2)]));
+ const gear=g.gear,weapon=GEAR.get(gear.weapon);
+ const pick=g.training.features.class,origins=g.training.features.species,featIds=unique(g.training.features.feats.map(x=>x.id));
+ const variants=Object.entries(origins).map(([field,value])=>s.variants?.[field]?.[value]).filter(Boolean);
+ const {ac,speed,attack}=gearProfile(g.identity.class,g.scores,mods,s,g.training.features,{...gear,shield:!!gear.shield});
  const hp=Math.max(1,c.hitDie+mods.con)+(s.maximumHitPointBonusPerLevel??0);
  const plans=g.casting??{cantrips:[],prepared:[],spellbook:[]};
  const implemented=[...plans.cantrips,...plans.prepared].filter(id=>SPELL.get(id)?.automated&&(c.casting?.pact!==true||SPELL.get(id)?.level===0));
@@ -271,7 +309,7 @@ export function buildSRDCharacter(g) {
   ...([...plans.cantrips,...plans.prepared].filter(x=>!implemented.includes(x)).map(x=>x+' spell effect')),
   'Unimplemented class, origin and equipment effects require a reviewed DM ruling.']);
  return {name:g.identity.name,class:g.identity.class,species:g.identity.species,background:g.identity.background,classes:[{name:g.identity.class,level:1}],level:1,
-  scores:clone(g.scores),ability:mods,proficiency:2,hp,maxHp:hp,ac:ac+(gear.shield?2:0)+(pick.fightingStyle==='defense'&&armor?1:0),
+  scores:clone(g.scores),ability:mods,proficiency:2,hp,maxHp:hp,ac,
   speed,hitDie:c.hitDie,hitDice:1,size:g.training.size,saveProficiencies:[...c.saves],skills:g.training.skills,languages:unique([...g.training.languages,...(pick.extraLanguage?[pick.extraLanguage]:[]),...(c.languages??[])]),
   featIds,feats:featIds,toolProficiencies:unique(training),attack,inventory:gear.inventory.map(i=>({id:i.id,qty:i.quantity})),
   gold:Math.floor(gear.copper/100),startingCopper:gear.copper,equipment:{armor:gear.armor,shield:!!gear.shield,weapon:gear.weapon},
