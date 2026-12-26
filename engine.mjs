@@ -897,7 +897,7 @@ export function engine(random=Math.random){
  function resolve(input,cmd){
   validate(input);check(cmd.expectedRevision===input.revision,"stale save");check(typeof cmd.id==="string"&&cmd.id.length>0&&!input.events.some(e=>e.id===cmd.id),"duplicate/missing command id");
   const s=copy(input),c=s.combat,details={};const a=cmd.actor?entity(s,cmd.actor):null;
-  if(a?.pet&&["move","moveTo","exploreTo","attack","dash","dodge","disengage","stand","endTurn","opportunity","petRepair","check","door","shortRest","longRest"].includes(cmd.type))check(cmd.playerApproved===true,"owned companion needs player choice");if(a?.pet&&["cast","potion","secondWind"].includes(cmd.type))fail("pet action requires its own reviewed rules");
+  if(a?.pet&&["move","moveTo","exploreTo","attack","dash","dodge","helpAttack","disengage","stand","endTurn","opportunity","petRepair","check","door","shortRest","longRest"].includes(cmd.type))check(cmd.playerApproved===true,"owned companion needs player choice");if(a?.pet&&["cast","potion","secondWind"].includes(cmd.type))fail("pet action requires its own reviewed rules");
   if(s.concentrationSavePending)check(cmd.type==="playerConcentrationSave","resolve pending concentration save before continuing");
   if(s.missileShieldPending)check(cmd.type==="shieldMagicMissile","resolve pending Shield reaction before continuing");
   if(s.attackShieldPending)check(cmd.type==="shieldWeaponAttack","resolve pending Shield reaction before continuing");

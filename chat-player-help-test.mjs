@@ -44,6 +44,16 @@ assert.deepEqual(e.activeAttackHelp(s),[]);
 s=end(granted);s.actors.mira.conditions=['poisoned'];
 r=apply(s,'attack','mira',{target:'raider'});
 assert.equal(r.details.mode,0);assert.ok(r.details.helpUse);
+// An owned no-attack companion can distract, but never without player authority.
+let pet=e.demo();
+const pstats={maxHp:8,ac:12,speed:30,level:1,hitDie:8,proficiency:2,ability:{str:0,dex:1,con:1,int:0,wis:0,cha:0},attack:{name:'Bite',bonus:2,dice:1,sides:4,mod:0,range:5,type:'piercing'}};
+pet=apply(pet,'registerPet',undefined,{owner:'pc',pet:{id:'porter',name:'Porter',kind:'custom',pos:{x:3,y:5},stats:pstats,actionPolicy:'no-attack',hp:8,hitDice:1},dmApproved:true,playerApproved:true}).state;
+Object.assign(pet.actors.pc,{initiativeModifier:8});Object.assign(pet.actors.raider,{pos:{x:4,y:5},initiativeModifier:0});
+pet=apply(pet,'start',undefined,{participants:['pc','raider']}).state;
+pet=apply(pet,'focusCompanion','porter',{playerApproved:true}).state;
+assert.throws(()=>apply(pet,'helpAttack','porter',{target:'raider'}),/owned companion needs player choice/);
+pet=apply(pet,'helpAttack','porter',{target:'raider',playerApproved:true}).state;
+assert.equal(e.activeAttackHelp(pet).length,1);
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-help-')),path=join(dir,'fixture.json');
 const cli=(op,input)=>spawnSync(process.execPath,['chat-cli.mjs',op,path,...(input===undefined?[]:[JSON.stringify(input)])],{encoding:'utf8'});
 const run=(op,input)=>{const r=cli(op,input);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};
