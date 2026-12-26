@@ -652,6 +652,18 @@ export function engine(random=Math.random){
   if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);
   return {item:cmd.item,quantity:cmd.qty,target:t.id,giverRemaining:item.qty-cmd.qty,recipientQuantity:(existing?.qty??0)+cmd.qty};
  }
+ function administerPotionReady(s,cmd){
+  const a=entity(s,cmd.actor),t=entity(s,cmd.target),c=s.combat;
+  check(cmd.playerApproved===true&&a.control==="player"&&!a.pet&&capable(a),"A conscious player must administer the potion");
+  if(c){
+   active(s,a.id);
+   check(!c.pending&&!c.deathSavePending&&c.economy.bonus&&c.order.includes(t.id),"Administering a potion requires the current player's unused Bonus Action");
+  }
+  check(t.id!==a.id&&t.control==="companion"&&!t.pet&&!t.death.dead&&onMap(s,a)&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total,"Choose a reachable living companion within 5 feet");
+  const item=a.inventory.find(i=>["healing-potion","potion-of-healing"].includes(i.id)&&i.qty>0);
+  check(item,"No Potion of Healing is available");
+  return {target:t.id,item:item.id,remaining:item.qty-1};
+ }
  function firstAidRequest(s,cmd){
   const a=active(s,cmd.actor),c=s.combat,t=entity(s,cmd.target);
   check(cmd.type==="firstAid"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&!c.pending&&!c.deathSavePending&&c.economy.action,"First aid requires the current player's unused action");
@@ -1265,6 +1277,15 @@ export function engine(random=Math.random){
     Object.assign(details,{skill:cmd.skill,d20:value,modifier,guidance,total,success:total>=cmd.dc,...(cmd.help?{helpedBy:cmd.help.helper,mode}:{}),...(dice?{dice,roller:"player"}:{})});break;
    }
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
+   case "administerPotion":{
+    const use=administerPotionReady(s,cmd),t=entity(s,use.target);
+    if(c)spend(c,"bonus");
+    a.inventory.find(i=>i.id===use.item&&i.qty>0).qty--;
+    const dice=roll(2,4),before=t.hp;
+    heal(t,sum(dice)+2);
+    Object.assign(details,use,{dice,healing:t.hp-before,hp:t.hp});
+    break;
+   }
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>["healing-potion","potion-of-healing"].includes(i.id)&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
    case "shortRest":{
     check(!c&&a?.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");
@@ -1385,5 +1406,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatTransferReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

@@ -301,3 +301,16 @@ and narrate the transfer only after the verified save. This does not let the
 player take an ally's items, transfer at a distance, use the item, or transfer
 equipment to a pet. The Waypost lantern keeps its dedicated quest handover. Ambiguous quantities and unspecified recipients require
 clarification, not guessing.
+
+### Administer a Potion of Healing
+
+“Give Mira a healing potion to drink now” is an administration intent, not
+an inventory handoff. Preview `{"kind":"administer-potion","target":"mira"}`
+and commit with `player-intent`. The player uses one Potion of Healing from
+their own inventory on a visible living non-pet companion within 5 feet.
+In combat this spends the player's Bonus Action on their turn. The engine
+rolls 2d4 + 2, caps healing at the companion's maximum HP, and can restore a
+dying companion to positive HP. Narrate the result only after commit.
+Use `drink-potion` for self-use and `give-item` to transfer a bottle without
+using it. Other potion types and companion-administered doses are not
+automated by this command.

@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -200,6 +200,13 @@ export function chatGateway(path,e=engine()) {
     controlled();requireThat(a===pc&&input.dmReviewed===true,'A long rest needs DM review of an eligible uninterrupted eight hours.');
     const rest=cmd('longRest',{actor:a.id,chatRest:true,dmApproved:true,playerApproved:true});
     e.chatLongRestRequest(s,rest);return rest;
+   }
+   case 'administer-potion': {
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','target'].includes(k)),'Administering a potion takes only a companion target.');
+    requireThat(a===pc&&view(s).party.some(t=>t.id===input.target),'Choose a visible party companion.');
+    const action=cmd('administerPotion',{actor:a.id,target:input.target,playerApproved:true});
+    e.administerPotionReady(s,action);return action;
    }
    case 'drink-potion': {
     available();requireThat(a.control==='player'&&a.hp>0&&a.inventory.some(i=>['healing-potion','potion-of-healing'].includes(i.id)&&i.qty>0),'No Potion of Healing is available.');
@@ -400,6 +407,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='administerPotion'?{action:'administer-potion',item:d.item,target:d.target,dice:d.dice,healing:d.healing,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='chatTransferItem'?{action:'give-item',item:d.item,quantity:d.quantity,target:d.target,giverRemaining:d.giverRemaining,recipientQuantity:d.recipientQuantity}:
     staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='hide'?{action:'hide',hidden:d.hidden,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
