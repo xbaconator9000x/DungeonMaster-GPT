@@ -46,7 +46,7 @@ export function formatChatHud(view) {
  }
  if(view.shield)lines.push('Shield: +5 AC until the start of your next turn; immune to Magic Missile.');
  if(!view.combat&&view.concentrationSave)lines.push('**Your roll:** Constitution saving throw to maintain concentration.');
- for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}
+ for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.dodging?' · Dodging':'')+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}
  if(view.sheet&&Number.isInteger(view.sheet.xp))lines.push('**Progress:** Level '+view.sheet.level+' · '+view.sheet.xp+' XP · '+view.sheet.gold+' gp');
  if(view.objective)lines.push('**Goal:** '+text(view.objective.title)+(view.objective.complete?' · Complete':''));
  if(!view.combat&&view.checkpoint?.nextStep)lines.push('**Pick up here:** '+text(view.checkpoint.nextStep));

@@ -228,7 +228,7 @@ The receipt validates the exact revision **and save content**, so a different sa
 
 ## Supported slice
 
-- Start the visible Waypost encounter, attack or move, end a turn, and handle supported opportunity/Deflect Attack decisions.
+- Start the visible Waypost encounter, attack or move, end a turn, and handle supported opportunity/Deflect Attack decisions. For a player declaration such as “I Dodge”, preview `{"kind":"dodge"}` and commit with clear player intent, without dice. Specify the actor only for an owned companion taking its turn. The saved public party card shows Dodging while the benefit is active. The engine spends the action and determines attack disadvantage and Dexterity save advantage, until the next turn; combat end clears the flag. The simplified engine does not model every special sense, condition or class option; never add a manual bonus or penalty on top of an already-derived mode.
 - Travel along an authored route and report the completed Waypost objective.
 - Pause with a player-visible recap and next step. Resume from the same private JSON in a later tool session.
 - Propose and separately approve a recorded creative ruling. Example player line: “Can I keep the sentinel’s legs for a future upgrade?” Offer what is permitted and its limits. The ruling records the agreement; it does **not** create an item or alter equipment. A separately approved **manual companion upgrade** can be linked to one approved proposal as documented below.
