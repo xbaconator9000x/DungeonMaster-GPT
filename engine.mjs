@@ -639,6 +639,19 @@ export function engine(random=Math.random){
   const disadvantage=noisyArmor||has(a,"poisoned");
   return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+(a.skills?.includes("stealth")?a.proficiency:0)};
  }
+ function chatTransferReady(s,cmd){
+  const a=entity(s,cmd.actor),t=entity(s,cmd.target);
+  check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&cmd.playerApproved===true,"Item handoff requires the player outside combat");
+  check(t.control==="companion"&&!t.pet&&capable(t)&&onMap(s,a)&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos),"Choose a conscious adjacent companion with a clear path");
+  check(typeof cmd.item==="string"&&int(cmd.qty,1,1000),"Invalid handoff quantity or item");
+  check(cmd.item!=="waypost-lantern","Deliver the Waypost lantern through its quest handover");
+  const item=a.inventory.find(i=>i.id===cmd.item),existing=t.inventory.find(i=>i.id===cmd.item);
+  check(item&&item.qty>=cmd.qty&&!item.equipped&&!item.attuned,"Choose a sufficient unequipped, unattuned stack");
+  check(!existing||(!existing.equipped&&!existing.attuned&&JSON.stringify(existing.ruleRef??null)===JSON.stringify(item.ruleRef??null)),"Incompatible recipient stack");
+  check((existing?.qty??0)+cmd.qty<=100000,"Recipient stack is full");
+  if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);
+  return {item:cmd.item,quantity:cmd.qty,target:t.id,giverRemaining:item.qty-cmd.qty,recipientQuantity:(existing?.qty??0)+cmd.qty};
+ }
  function firstAidRequest(s,cmd){
   const a=active(s,cmd.actor),c=s.combat,t=entity(s,cmd.target);
   check(cmd.type==="firstAid"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&!c.pending&&!c.deathSavePending&&c.economy.action,"First aid requires the current player's unused action");
@@ -1061,6 +1074,8 @@ export function engine(random=Math.random){
     else a.conditions=a.conditions.filter(x=>x!==cmd.condition);details.conditions=a.conditions;break}
    case "secondWind":{active(s,a.id);check(a.class==="fighter"&&a.resources?.secondWind?.current>0,"Second Wind unavailable");spend(c,"bonus");a.resources.secondWind.current--;const dice=roll(1,10),n=dice[0]+a.level;heal(a,n);Object.assign(details,{dice,healing:n,hp:a.hp,remaining:a.resources.secondWind.current});break}
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
+   case "chatTransferItem":Object.assign(details,chatTransferReady(s,cmd));
+   // Share the existing inventory transaction after the stricter chat checks.
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");item.qty-=cmd.qty;const target=t.inventory.find(i=>i.id===cmd.item);if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
 
    case "shieldWeaponAttack":{
@@ -1370,5 +1385,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatTransferReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

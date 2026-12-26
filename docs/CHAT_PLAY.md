@@ -288,3 +288,16 @@ does not heal or wake them. Poisoned imposes disadvantage. No remote,
 enemy, self, already stable, or dead targets. Healer's kits, noncombat
 first aid, Guidance on this action, and other special modifiers are
 not automated here.
+
+### Give an item to a companion
+
+For a clear player instruction such as “Give Mira one healing potion,” preview
+`{"kind":"give-item","target":"mira","item":"healing-potion","quantity":1}`.
+The main player can hand an unequipped, unattuned stack to a visible, conscious
+non-pet companion within 5 feet and clear sight, outside combat. The preview
+shows the item, recipient and before-commit projected quantities; it does not
+move the item. Commit with the normal `player-intent` authorization, no dice,
+and narrate the transfer only after the verified save. This does not let the
+player take an ally's items, transfer at a distance, use the item, or transfer
+equipment to a pet. The Waypost lantern keeps its dedicated quest handover. Ambiguous quantities and unspecified recipients require
+clarification, not guessing.

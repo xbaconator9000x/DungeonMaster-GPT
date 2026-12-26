@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -92,6 +92,13 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'give-item': {
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','target','item','quantity'].includes(k)),'Handoff takes only a companion, item and quantity.');
+    requireThat(view(s).party.some(t=>t.id===input.target),'Choose a visible party member.');
+    const action=cmd('chatTransferItem',{actor:a.id,target:input.target,item:input.item,qty:input.quantity,playerApproved:true});
+    e.chatTransferReady(s,action);return action;
+   }
    case 'first-aid': {
     available();
     requireThat(Object.keys(input).every(k=>['kind','actor','target','rollByPlayer'].includes(k))&&(input.rollByPlayer===undefined||typeof input.rollByPlayer==='boolean'),'First aid takes a target and optional player roll, not a custom DC.');
@@ -335,6 +342,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),
     ...(intent.kind==='attack'||intent.kind==='help-attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
     ...(cmd.type==='guidedSkillCheck'&&cmd.help?{helper:projected.party.find(p=>p.id===cmd.help.helper)?.name}:{}),
+    ...(intent.kind==='give-item'?{handoff:e.chatTransferReady(s,cmd)}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
@@ -392,6 +400,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='chatTransferItem'?{action:'give-item',item:d.item,quantity:d.quantity,target:d.target,giverRemaining:d.giverRemaining,recipientQuantity:d.recipientQuantity}:
     staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='hide'?{action:'hide',hidden:d.hidden,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='withdrawHide'?{action:'withdraw-hide',hidden:false}:
