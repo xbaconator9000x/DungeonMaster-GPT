@@ -111,3 +111,7 @@ New chat-started encounters now also pause for the same explicit `shield` or `de
 Commit the matching request with `authorization:"player-intent"` and no dice. Declining neither spends a slot nor reaction. Using Shield consumes the player's slot and reaction once and grants +5 AC until their next turn; the committed attack may still hit, including a natural 20. Fire Bolt dice scale at the existing level thresholds; force/fire mitigation and temporary HP apply once if the hit lands. A concentrating player then supplies the separate mandatory Constitution receipt if required. No attack or damage is rerolled and no attack action is replayed. Cold reopen, stale or replaced preview, source/dice/target/slot tamper, no-slot/no-reaction and legacy guards are verified.
 
 Other attack spells, multi-beam Eldritch Blast, readied/nested/opportunity triggers, other Shield sources and unmodeled restrictions remain manual; this is not a universal reaction system. Legacy encounters keep their original resolution.
+
+### Assisted exploration roll
+
+A reviewed nearby skilled companion can grant advantage to a single exploration skill check. Load the returned standard skill-check rollRequest: the tray requests two d20s if Help grants advantage, one if an existing disadvantage cancels it, and the optional Guidance d4. Submit the same raw receipt as any other skill check; do not supply the helper's modifier or change the mode yourself.

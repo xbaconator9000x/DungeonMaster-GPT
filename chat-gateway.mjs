@@ -153,7 +153,14 @@ export function chatGateway(path,e=engine()) {
    }
    case 'skill-check': {
     available();requireThat(!c&&a.control==='player'&&Object.hasOwn(SKILL_ABILITIES,input.skill)&&Number.isInteger(input.dc)&&words(input.reason,200),'Only reviewed exploration skill checks are allowed.');
-    return cmd('guidedSkillCheck',{actor:a.id,skill:input.skill,dc:input.dc,reason:input.reason,guidance:input.guidance===true,playerApproved:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
+    const checkCommand=cmd('guidedSkillCheck',{actor:a.id,skill:input.skill,dc:input.dc,reason:input.reason,guidance:input.guidance===true,playerApproved:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
+    if(Object.hasOwn(input,'help')){
+     requireThat(Object.keys(input).every(k=>['kind','actor','skill','dc','reason','guidance','rollByPlayer','help'].includes(k)),'Assisted check does not accept custom roll modifiers.');
+     checkCommand.help=input.help;
+     e.guidedSkillRequest(s,checkCommand);
+     requireThat(view(s).party.some(p=>p.id===input.help.helper),'Choose a visible ally.');
+    }
+    return checkCommand;
    }
    case 'shop-price-adjustment': {
     available();requireThat(!c&&a.control==='player','Only approved pre-campaign shopping corrections are allowed.');
@@ -264,11 +271,7 @@ export function chatGateway(path,e=engine()) {
    case 'playerConcentrationSave':request=e.playerConcentrationRequest(s,cmd);break;
    case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
    case 'savingThrow':request=e.playerSavingRequest(s,cmd);break;
-   case 'guidedSkillCheck':{
-    const actor=s.actors[cmd.actor],poisoned=actor.conditions.includes('poisoned');
-    request={skill:cmd.skill,d20Count:poisoned?2:1,mode:poisoned?'disadvantage':'normal',guidance:cmd.guidance===true,modifier:actor.ability[SKILL_ABILITIES[cmd.skill]]+(actor.skills?.includes(cmd.skill)?actor.proficiency:0)};
-    break;
-   }
+   case 'guidedSkillCheck':request=e.guidedSkillRequest(s,cmd);break;
    default:return;
   }
   return {requestId,...request};
@@ -313,6 +316,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null,...(cmd.reviewedEffect?{proposedManualUpgrade:cmd.reviewedEffect}:{})}}:{}),
     ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),
     ...(intent.kind==='attack'||intent.kind==='help-attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
+    ...(cmd.type==='guidedSkillCheck'&&cmd.help?{helper:projected.party.find(p=>p.id===cmd.help.helper)?.name}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
@@ -362,7 +366,7 @@ export function chatGateway(path,e=engine()) {
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
-    staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
+    staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.helpedBy?{helpedBy:d.helpedBy}:{}),...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
     ['shieldMagicMissile','shieldWeaponAttack','shieldSpellAttack'].includes(staged.cmd.type)?{spell:'shield',used:d.shield===true}:
     staged.cmd.type==='playerConcentrationSave'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total,dc:d.dc,maintained:d.maintained}:
     staged.cmd.type==='playerDeathSave'?{roller:d.roller,d20:d.dice,kept:d.value,bless:d.extra,total:d.total,status:d.status,hp:d.hp,successes:d.successes,failures:d.failures,stable:d.stable,dead:d.dead}:

@@ -614,6 +614,19 @@ export function engine(random=Math.random){
  function capable(a){return a.hp>0&&!a.death.dead&&!has(a,"incapacitated","stunned","paralyzed","unconscious")}
  function speed(a){return has(a,"restrained","stunned","paralyzed","unconscious")?0:a.speed}
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
+ // A skill-check Help is bound to one immediate, DM-reviewed exploration task.
+ // No lingering advantage token; an unrelated check never consumes or gains it.
+ function guidedSkillRequest(s,cmd){
+  const a=entity(s,cmd.actor),ability=SKILL_ABILITIES[cmd.skill],h=cmd.help;
+  if(h!==undefined){
+   check(!s.combat&&a.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&Object.hasOwn(SKILL_ABILITIES,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200),"invalid assisted exploration skill check");
+   check(h&&typeof h==="object"&&!Array.isArray(h)&&Object.keys(h).sort().join(",")==="dmReviewed,helper,task"&&h.dmReviewed===true&&key(h.helper)&&words(h.task,200)&&Object.hasOwn(s.actors,h.helper),"Help requires a named ally and DM-reviewed task");
+   const helper=s.actors[h.helper];
+   check(helper.id!==a.id&&helper.control==="companion"&&capable(helper)&&onMap(s,helper)&&distance3(s,a.pos,helper.pos)<=5&&sight(s,a.pos,helper.pos)&&helper.skills?.includes(cmd.skill),"Help requires a nearby capable ally proficient in this skill");
+  }
+  const mode=modeWith(0,h!==undefined,has(a,"poisoned"));
+  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:cmd.guidance===true,modifier:a.ability[ability]+(a.skills?.includes(cmd.skill)?a.proficiency:0)};
+ }
  function dodgeActive(s,a){return !!s.combat?.order.includes(a.id)&&!!a.dodging&&capable(a)&&speed(a)>0}
  // Attack Help is derived from committed combat evidence, so old saves remain compatible.
  function activeAttackHelp(s){
@@ -1178,7 +1191,7 @@ export function engine(random=Math.random){
     const ability=abilities[cmd.skill],knownGuidance=(a.characterPlan?.choices?.feats??[]).some(f=>f.id==="magic-initiate"&&f.selected?.cantrips?.includes("guidance"))||a.characterPlan?.casting?.cantrips?.includes("guidance");
     check(cmd.guidance!==true||knownGuidance,"Guidance is not known");
     check(!Object.hasOwn(cmd,"guidance")||typeof cmd.guidance==="boolean","invalid Guidance choice");
-    const mode=has(a,"poisoned")?-1:0;
+    const request=guidedSkillRequest(s,cmd),mode=request.mode==="advantage"?1:request.mode==="disadvantage"?-1:0;
     let value,guidance,dice;
     if(cmd.rollMode==="player"){
       const supplied=cmd.playerDice;
@@ -1189,7 +1202,7 @@ export function engine(random=Math.random){
       value=d20(mode).value;guidance=cmd.guidance?roll(1,4)[0]:0;
     }
     const proficiency=a.skills?.includes(cmd.skill)?a.proficiency:0,modifier=a.ability[ability]+proficiency,total=value+modifier+guidance;
-    Object.assign(details,{skill:cmd.skill,d20:value,modifier,guidance,total,success:total>=cmd.dc,...(dice?{dice,roller:"player"}:{})});break;
+    Object.assign(details,{skill:cmd.skill,d20:value,modifier,guidance,total,success:total>=cmd.dc,...(cmd.help?{helpedBy:cmd.help.helper,mode}:{}),...(dice?{dice,roller:"player"}:{})});break;
    }
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>["healing-potion","potion-of-healing"].includes(i.id)&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
@@ -1310,5 +1323,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

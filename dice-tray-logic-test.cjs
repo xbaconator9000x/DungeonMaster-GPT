@@ -64,7 +64,8 @@ try {
   [4,{kind:'concentration-saving-throw',mode:'normal',d20Count:1,modifier:2,bless:false},['d20']],
   [5,{kind:'healing',spell:'healing-word',diceCount:2,diceSides:4,modifier:3},['healing']],
   [6,{kind:'spell-damage',spell:'magic-missile',convention:'grouped-shared-d4',diceCount:1,diceSides:4},['damage']],
-  [7,{kind:'saving-throw',d20Count:0,automaticFailure:true,bless:false},[]]
+  [7,{kind:'saving-throw',d20Count:0,automaticFailure:true,bless:false},[]],
+  [10,{skill:'investigation',mode:'advantage',d20Count:2,modifier:4,guidance:true},['d20','guidance']]
  ]){
   load({requestId:id(n),...request});$('roll').onclick();const out=JSON.parse($('output').value);assert.equal(out.requestId,id(n));assert.deepEqual(Object.keys(out.playerDice??{}),expected);assert.equal($('chatOutput').value,'Roll '+id(n)+' | '+(expected.length?Object.entries(out.playerDice).map(([k,v])=>k+': '+(Array.isArray(v)?v.join(', ')||'none':v)).join(' | '):'no dice'));$('new').onclick();
  }
