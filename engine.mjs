@@ -250,6 +250,7 @@ export function engine(random=Math.random){
   if(s.combat){const c=s.combat;check(c.playerDeathSaves===undefined||c.playerDeathSaves===true,"invalid player death save mode");check(c.playerConcentrationSaves===undefined||c.playerConcentrationSaves===true,"invalid player concentration mode");if(c.deathSavePending!==undefined){const q=c.deathSavePending,a=s.actors[q?.actor];check(c.playerDeathSaves===true&&q&&Object.keys(q).length===2&&q.round===c.round&&q.actor===c.order[c.index]&&!c.pending&&a?.control==="player"&&!a.pet&&a.hp===0&&!a.death.dead&&!a.death.stable,"invalid pending player death save")}check(int(c.round,1,100000)&&int(c.index,0,c.order.length-1)&&new Set(c.order).size===c.order.length&&c.order.every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])),"invalid initiative");check(c.economy&&typeof c.economy.action==="boolean"&&typeof c.economy.bonus==="boolean"&&int(c.economy.move,0,1000),"invalid action economy");if(c.group){const g=c.group,t=turnGroup(s);check(t&&t.owner===g.owner&&JSON.stringify(t.ids)===JSON.stringify(g.ids)&&Array.isArray(g.done)&&new Set(g.done).size===g.done.length&&g.done.every(id=>g.ids.includes(id))&&!g.done.includes(c.order[c.index])&&g.ids.every(id=>g.economies[id]&&typeof g.economies[id].action==="boolean"&&typeof g.economies[id].bonus==="boolean"&&int(g.economies[id].move,0,1000)),"invalid shared turn")}if(c.pending){const p=c.pending;check(Array.isArray(p.reactors)&&p.reactors.length>0&&new Set(p.reactors).size===p.reactors.length&&p.reactors.every(id=>c.order.includes(id)&&c.reactions[id]),"invalid pending reaction actors");if(p.type==="deflect"){check(p.attacker===c.order[c.index]&&c.order.includes(p.target)&&p.attack&&p.reactors.every(id=>deflectors(s,s.actors[p.attacker],s.actors[p.target]).includes(id)),"invalid deflect pending");attackReady(s,s.actors[p.attacker],s.actors[p.target],p.attack)}else check(p.type==="opportunity"&&p.mover===c.order[c.index]&&Array.isArray(p.path)&&p.path.length>0,"invalid pending opportunity");}}
   check(Array.isArray(s.events)&&s.events.length===s.revision&&s.events.every((e,i)=>e.revision===i+1),"event sequence invalid");
   if(s.combat)activeAttackHelp(s);
+  validateHiding(s);
   if(s.events.at(-1)?.details?.missileShieldPending===true)check(s.missileShieldPending!==undefined,"missing pending Shield reaction");
   if(s.missileShieldPending!==undefined){
    const q=s.missileShieldPending,last=s.events.at(-1),cmd=last?.command,d=last?.details,c=s.combat,a=s.actors[q?.actor],caster=c?.order[c.index];
@@ -627,6 +628,31 @@ export function engine(random=Math.random){
   const mode=modeWith(0,h!==undefined,has(a,"poisoned"));
   return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:cmd.guidance===true,modifier:a.ability[ability]+(a.skills?.includes(cmd.skill)?a.proficiency:0)};
  }
+ // Reviewed combat hiding is a separate state; it is not a generic invisibility spell.
+ function hideFoes(s,a){return s.combat.order.map(id=>s.actors[id]).filter(t=>t.hp>0&&!t.death.dead&&hostile(a,t))}
+ function hideSheltered(s,a){const foes=hideFoes(s,a);return foes.length>0&&foes.every(t=>{const cov=coverBetween(s,t.pos,a.pos);return !cov.visible&&(cov.total||cov.cover===5)})}
+ function hideRequest(s,cmd){
+  const a=active(s,cmd.actor),c=s.combat;
+  check(cmd.type==="hide"&&cmd.playerApproved===true&&cmd.dmReviewed===true&&a.control==="player"&&!a.pet&&!c.pending&&c.economy.action&&!a.hiding,"Hide requires the current player's unused action and DM review");
+  check(hideSheltered(s,a),"Hide requires reviewed three-quarters or total cover outside enemy sight");
+  const noisyArmor=["padded","scale-mail","half-plate","ring-mail","chain-mail","splint","plate"].includes(a.equipment?.armor);
+  const disadvantage=noisyArmor||has(a,"poisoned");
+  return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+(a.skills?.includes("stealth")?a.proficiency:0)};
+ }
+ function endHiding(a,details,reason){if(a?.hiding){delete a.hiding;(details.hideEnded??=[]).push({actor:a.id,reason})}}
+ function updateHiding(s,cmd,details){
+  const a=cmd.actor?s.actors[cmd.actor]:null;
+  if(cmd.type==="attack"&&details.hit!==undefined)endHiding(a,details,"attack");
+  if(cmd.type==="deflectAttack"&&details.hit!==undefined)endHiding(s.actors[details.reactionAttackSource??s.combat?.order[s.combat.index]],details,"attack");
+  if(cmd.type==="opportunity"&&details.attack?.hit!==undefined)endHiding(a,details,"attack");
+  for(const t of Object.values(s.actors))if(t.hiding&&(!s.combat||!capable(t)||!hideSheltered(s,t)))endHiding(t,details,!s.combat?"combat ended":!capable(t)?"incapacitated":"exposed");
+ }
+ function validateHiding(s){
+  for(const a of Object.values(s.actors))if(a.hiding){
+   const h=a.hiding,ev=s.events[h.revision-1];
+   check(s.combat?.order.includes(a.id)&&a.control==="player"&&!a.pet&&capable(a)&&hideSheltered(s,a)&&Object.keys(h).sort().join(",")==="revision,total"&&int(h.total,15,80)&&int(h.revision,1,s.revision)&&ev?.command?.type==="hide"&&ev.command.actor===a.id&&ev.details?.hidden===true&&ev.details.total===h.total&&!s.events.slice(h.revision).some(x=>x.details?.hideEnded?.some(y=>y.actor===a.id)),"invalid combat Hide evidence");
+  }
+ }
  function dodgeActive(s,a){return !!s.combat?.order.includes(a.id)&&!!a.dodging&&capable(a)&&speed(a)>0}
  // Attack Help is derived from committed combat evidence, so old saves remain compatible.
  function activeAttackHelp(s){
@@ -654,14 +680,14 @@ export function engine(random=Math.random){
   check(c.order.some(id=>id!==a.id&&!hostile(a,s.actors[id])&&!s.actors[id].death.dead),"Help requires another ally");
   return {a,t};
  }
- function attackMode(s,a,t,mode,ranged=false,extraDis=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,helpForAttack(s,a,t).length>0||has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(s,t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
+ function attackMode(s,a,t,mode,ranged=false,extraDis=false,useHiding=true){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,(useHiding&&!!a.hiding&&hostile(a,t))||helpForAttack(s,a,t).length>0||has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(s,t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
  // Shared geometry and condition calculation: the preview and resolver use the same mode.
  function weaponRollContext(s,a,t,cmd,attack,deflected=false){
   const dist=distance3(s,a.pos,t.pos),geometryCover=coverBetween(s,a.pos,t.pos);
-  check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
+  check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&!(t.hiding&&hostile(a,t))&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
   check([0,2,5].includes(cmd.cover??0),"invalid cover");
   const ranged=attack.melee===false||(attack.range>10&&!attack.melee);
   return {cover:Math.max(geometryCover.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,ranged),mode:attackMode(s,a,t,cmd.mode??0,ranged,!!a.sapUntil||!geometryCover.visible||dist>attack.range||deflected)};
@@ -742,13 +768,13 @@ export function engine(random=Math.random){
     check(spell!=="eldritch-blast"||a.level<5,"Eldritch Blast multi-beam scaling is not yet reviewed");
     check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
     const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
-    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(cantrip||cov.visible),"target invalid/out of range or total cover")}
+    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&!(t.hiding&&hostile(a,t))&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(cantrip||cov.visible),"target invalid/out of range or total cover")}
     return {a,c,spell,cantrip,level,mod,ids,ts};
  }
  function spellAttackContext(s,a,t,cmd){
   const cov=coverBetween(s,a.pos,t.pos);
   check([0,2,5].includes(cmd.cover??0),"invalid cover");
-  return {cover:Math.max(cov.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,true),mode:attackMode(s,a,t,cmd.mode??0,true,!cov.visible),damageCount:1+[5,11,17].filter(x=>a.level>=x).length};
+  return {cover:Math.max(cov.cover,cmd.cover??0),heightBonus:highGround(s,a.pos,t.pos,true),mode:attackMode(s,a,t,cmd.mode??0,true,!cov.visible,false),damageCount:1+[5,11,17].filter(x=>a.level>=x).length};
  }
  function reviewedSpellShieldTarget(cmd,id){
   return cmd?.type==="cast"&&["fire-bolt","eldritch-blast"].includes(cmd.spell)&&(cmd.level??0)===0&&(cmd.targets===undefined?cmd.target===id:Array.isArray(cmd.targets)&&cmd.targets.length===1&&cmd.targets[0]===id);
@@ -893,12 +919,12 @@ export function engine(random=Math.random){
   }return {reachable:false,cost:null,path:[],remaining:max,revision:s.revision}
  }
 
- function eligibleReactor(s,r,a,p){const reach=r.pet?.actionPolicy==="no-attack"?0:meleeOption(r)?.range??0;return reach>0&&hostile(r,a)&&capable(r)&&s.combat.reactions[r.id]&&sight(s,r.pos,a.pos)&&distance3(s,r.pos,a.pos)<=reach&&distance3(s,r.pos,p)>reach}
+ function eligibleReactor(s,r,a,p){const reach=r.pet?.actionPolicy==="no-attack"?0:meleeOption(r)?.range??0;return reach>0&&!a.hiding&&hostile(r,a)&&capable(r)&&s.combat.reactions[r.id]&&sight(s,r.pos,a.pos)&&distance3(s,r.pos,a.pos)<=reach&&distance3(s,r.pos,p)>reach}
  function advancePath(s,a,path,skipFirst=false){
   const c=s.combat;let moved=0;
   for(let i=0;i<path.length;i++){const p=path[i],cost=stepCost(s,a,p);check(c.economy.move>=cost,"movement exceeded");
    if(!(skipFirst&&i===0)&&!c.economy.disengaged){const reactors=c.order.filter(id=>eligibleReactor(s,entity(s,id),a,p));if(reactors.length){c.pending={type:"opportunity",mover:a.id,reactors,path:copy(path.slice(i))};return {position:copy(a.pos),moved,pending:copy(c.pending)}}}
-   c.economy.move-=cost;a.pos=copy(p);if(s.maps&&a.control!=="enemy"){const m=currentMap(s);if(!m.discovered.some(q=>cellKey(q)===cellKey(p)))m.discovered.push(copy(p))}moved+=cost;
+   c.economy.move-=cost;a.pos=copy(p);for(const t of Object.values(s.actors))if(t.hiding&&!hideSheltered(s,t))delete t.hiding;if(s.maps&&a.control!=="enemy"){const m=currentMap(s);if(!m.discovered.some(q=>cellKey(q)===cellKey(p)))m.discovered.push(copy(p))}moved+=cost;
   }return {position:copy(a.pos),moved,pending:null}
  }
  function resumeOpportunity(s,mover,pending){
@@ -1009,6 +1035,9 @@ export function engine(random=Math.random){
    case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"},true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"}))}}if(details.concentrationPending){details.reactionAttackSource=attacker.id;details.reactionAttackTarget=target.id}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
+   case "hide":{const q=hideRequest(s,cmd),mode=q.mode==="disadvantage"?-1:0;let r;if(cmd.rollMode==="player"){const p=cmd.playerDice;check(p&&Object.keys(p).join(",")==="d20"&&Array.isArray(p.d20)&&p.d20.length===q.d20Count&&p.d20.every(n=>int(n,1,20)),"submit exactly the requested Hide dice");r={dice:copy(p.d20),value:Math.min(...p.d20)};}else{check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected Hide dice");r=d20(mode)}spend(c,"action");const total=r.value+q.modifier,hidden=total>=15;if(hidden)a.hiding={revision:s.revision+1,total};Object.assign(details,{dice:r.dice,d20:r.value,modifier:q.modifier,total,hidden});break}
+   case "withdrawHide":{check(c&&a?.control==="player"&&a.hiding&&cmd.playerApproved===true&&!c.pending&&c.order[c.index]===a.id,"no active Hide to withdraw");endHiding(a,details,"withdrawn");break}
+   case "revealHide":{check(c&&a?.hiding&&cmd.dmApproved===true&&["noise","found","unsupported"].includes(cmd.reason),"reviewed Hide discovery required");endHiding(a,details,cmd.reason);break}
    case "helpAttack":{const {a,t}=helpAttackReady(s,cmd.actor,cmd.target);spend(c,"action");details.helpGrant={helper:a.id,target:t.id,round:c.round};break}
    case "dodge":{active(s,a.id);spend(c,"action");a.dodging=true;break}
    case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
@@ -1131,7 +1160,7 @@ export function engine(random=Math.random){
    }
    case "armorOfShadows":{
     check(a&&a.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&a.class==="warlock"&&a.characterPlan?.choices?.class?.invocation==="armor-of-shadows"&&!a.equipment?.armor&&!a.equipment?.shield&&cmd.playerApproved===true,"Armor of Shadows requires an unarmoured trained Warlock");
-    if(c){active(s,a.id);spend(c,"action")}
+    if(c){active(s,a.id);spend(c,"action");endHiding(a,details,"verbal spell")}
     const base=a.mageArmor?.baseAc??a.ac;
     a.mageArmor={baseAc:base,expiresMinute:s.clock.day*1440+s.clock.minute+480};
     a.ac=13+a.ability.dex;
@@ -1139,7 +1168,7 @@ export function engine(random=Math.random){
    }
    case "playerHealingWord":{
     const request=playerHealingWordRequest(s,cmd),dice=suppliedHealingDice(request,cmd.playerDice),t=entity(s,cmd.target);
-    spend(c,"bonus");
+    spend(c,"bonus");endHiding(a,details,"verbal spell");
     if(cmd.source==="feat-free")a.resources.magicInitiateHealingWord.current--;
     else if(cmd.source==="feat-pact"){a.resources.pactMagic.current--;c.economy.slotSpent=true}
     else {a.slots[1]--;c.economy.slotSpent=true}
@@ -1147,6 +1176,7 @@ export function engine(random=Math.random){
     Object.assign(details,{spell:"healing-word",roller:"player",source:cmd.source,level:1,dice,modifier:request.modifier,healing:t.hp-before,hp:t.hp,target:t.id});break
    }
    case "cast":{
+    endHiding(a,details,"verbal spell");
     const {spell,cantrip,level,mod,ids,ts}=spellCastContext(s,cmd);
     const supplied=cmd.rollMode==="player"?(spell==="magic-missile"?{missileDie:suppliedMissileDie(playerSpellRequest(s,cmd),cmd.playerDice)}:suppliedAttackDice(playerSpellRequest(s,cmd),cmd.playerDice)):null;
     if(!supplied)check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");
@@ -1298,15 +1328,17 @@ export function engine(random=Math.random){
   }
   for(const a of Object.values(s.actors))if(a.mageArmor&&s.clock.day*1440+s.clock.minute>=a.mageArmor.expiresMinute){a.ac=a.mageArmor.baseAc;delete a.mageArmor}
   for(const a of Object.values(s.actors))if(a.minorIllusion&&s.clock.day*1440+s.clock.minute>=a.minorIllusion.expiresMinute)delete a.minorIllusion;
+  updateHiding(s,cmd,details);
+  for(const t of Object.values(input.actors))if(t.hiding&&!s.actors[t.id].hiding&&!details.hideEnded?.some(x=>x.actor===t.id))(details.hideEnded??=[]).push({actor:t.id,reason:"exposed"});
   updateVision(s);s.revision++;s.events.push({revision:s.revision,id:cmd.id,command:copy(cmd),details});return {state:validate(s),details};
  }
- function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,sessionCheckpoint:copy(s.events.findLast(e=>e.command?.type==="sessionCheckpoint")?.details?.checkpoint??null),combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,...publicActor})=>publicActor),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
+ function hud(s){validate(s);const map=mapProjection(s);return {revision:s.revision,campaign:s.campaign??null,adventure:adventurePublic(s),config:settings(s),progress:s.progress?{pendingLevels:copy(s.progress.pendingLevels),milestoneCount:s.progress.milestones.length,awardCount:s.progress.awards.length}:null,clock:s.clock,location:s.location,scene:s.scene,sessionCheckpoint:copy(s.events.findLast(e=>e.command?.type==="sessionCheckpoint")?.details?.checkpoint??null),combat:s.combat,characterDraft:s.characterDraft??null,party:Object.values(s.actors).filter(a=>a.control!=="enemy").map(({known,relationships,personality,profile,hiding,...publicActor})=>({...publicActor,...(hiding?{hidden:true}:{})})),enemies:Object.values(s.actors).filter(a=>a.control==="enemy"&&s.combat?.order.includes(a.id)&&(!s.maps||map.tokens.some(t=>t.id===a.id))).map(a=>({id:a.id,name:a.name,pos:a.pos,defeated:a.death.dead,wounded:a.hp<a.maxHp,...(settings(s).enemyHP==="exact"?{hp:a.hp,maxHp:a.maxHp,ac:a.ac}:{})})),map,quests:s.quests}}
  function propose(s,id){
   validate(s);const a=entity(s,id),c=s.combat;check(c&&!playerControlled(a),"NPC turns only");
   const command=(type,extra={})=>({type,actor:id,id:"npc-"+s.revision+"-"+id,expectedRevision:s.revision,...extra});
   if(c.pending){check(c.pending.reactors[0]===id,"not current reaction");return command("opportunity",{choice:"attack"})}check(c.order[c.index]===id,"not current turn");
   if(!capable(a))return command("endTurn");if(has(a,"prone")&&speed(a)>0&&c.economy.move>=Math.floor(speed(a)/2))return command("stand");if(a.class==="fighter"&&a.resources?.secondWind?.current>0&&a.hp/a.maxHp<0.5&&c.economy.bonus)return command("secondWind");
-  const foes=Object.values(s.actors).filter(t=>t.hp>0&&c.order.includes(t.id)&&(a.control==="enemy"?t.control!=="enemy":t.control==="enemy")).sort((x,y)=>distance(a.pos,x.pos)-distance(a.pos,y.pos)||x.id.localeCompare(y.id));
+  const foes=Object.values(s.actors).filter(t=>t.hp>0&&!t.hiding&&c.order.includes(t.id)&&(a.control==="enemy"?t.control!=="enemy":t.control==="enemy")).sort((x,y)=>distance(a.pos,x.pos)-distance(a.pos,y.pos)||x.id.localeCompare(y.id));
   const allies=Object.values(s.actors).filter(t=>t.control!=="enemy"&&!t.death.dead&&c.order.includes(t.id)).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
   const wounded=allies.find(t=>t.hp/t.maxHp<0.5&&distance(a.pos,t.pos)<=60&&sight(s,a.pos,t.pos));
   if(a.control==="companion"&&wounded&&c.economy.bonus&&!c.economy.slotSpent&&a.slots[1]>0&&a.spells.includes("healing-word"))return command("cast",{spell:"healing-word",target:wounded.id});
@@ -1323,5 +1355,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

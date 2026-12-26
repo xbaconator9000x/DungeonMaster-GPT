@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -42,7 +42,7 @@ export function chatGateway(path,e=engine()) {
    ...(s.concentrationSavePending?{concentrationSave:{actor:s.concentrationSavePending.actor,needsRoll:true}}:{}),
    ...(s.missileShieldPending?{shieldReaction:{actor:s.missileShieldPending.actor,spell:"magic-missile",needsChoice:true}}:s.attackShieldPending?{shieldReaction:{actor:s.attackShieldPending.actor,trigger:"weapon-attack",needsChoice:true}}:s.spellShieldPending?{shieldReaction:{actor:s.spellShieldPending.actor,trigger:"spell-attack",needsChoice:true}}:{}),
    ...(c?.shield?{shield:{actor:c.shield.actor,acBonus:5}}:{}),
-   party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(e.playerControlled(a)&&e.dodgeActive(s,a)?{dodging:true}:{}),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
+   party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(e.playerControlled(a)&&e.dodgeActive(s,a)?{dodging:true}:{}),...(a.hiding?{hidden:true}:{}),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
    canAdoptWaypostPorter:!!waypostPorter(s),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending),
     ...((s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
@@ -92,6 +92,15 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'hide': {
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','dmReviewed','rollByPlayer'].includes(k))&&input.dmReviewed===true,'Hide requires DM review, not a custom roll/DC.');
+    const hide=cmd('hide',{actor:a.id,playerApproved:true,dmReviewed:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
+    e.hideRequest(s,hide);return hide;
+   }
+   case 'withdraw-hide':
+    available();requireThat(c&&a.hiding&&Object.keys(input).every(k=>['kind','actor'].includes(k)),'No active Hide to withdraw.');
+    return cmd('withdrawHide',{actor:a.id,playerApproved:true});
    case 'help-attack':
     available();
     requireThat(Object.keys(input).every(k=>['kind','actor','target'].includes(k)),'Help takes only an actor and target.');
@@ -272,6 +281,7 @@ export function chatGateway(path,e=engine()) {
    case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
    case 'savingThrow':request=e.playerSavingRequest(s,cmd);break;
    case 'guidedSkillCheck':request=e.guidedSkillRequest(s,cmd);break;
+   case 'hide':request=e.hideRequest(s,cmd);break;
    default:return;
   }
   return {requestId,...request};
@@ -350,7 +360,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(requestId!==undefined,'This turn has already been applied or the receipt is invalid.');
    const staged=verifiedStage(s,requestId);
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
+   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','hide','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
@@ -374,6 +384,8 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='hide'?{action:'hide',hidden:d.hidden,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
+    staged.cmd.type==='withdrawHide'?{action:'withdraw-hide',hidden:false}:
     staged.cmd.type==='helpAttack'?{action:'help-attack',actor:staged.cmd.actor,target:staged.cmd.target}:
     staged.cmd.type==='dodge'?{action:'dodge',actor:staged.cmd.actor,dodging:e.dodgeActive(applied.state,applied.state.actors[staged.cmd.actor])}:
     ['dash','disengage','stand'].includes(staged.cmd.type)?{action:staged.cmd.type,movementRemaining:applied.state.combat.economy.move,...(staged.cmd.type==='stand'?{movementCost:d.cost}:staged.cmd.type==='dash'?{movementAdded:applied.state.combat.economy.move-s.combat.economy.move}:{})}:
