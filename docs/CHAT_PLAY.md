@@ -347,3 +347,40 @@ magic gear, multiclassing and imported or custom AC/speed/attack snapshots
 remain DM-reviewed manual actions. No class-specific feature beyond the
 existing catalogue formulas is newly automated, and the gateway refuses
 unsupported changes instead of guessing.
+
+### Reviewed XP, milestone awards and initial level advancement
+
+In a finalized campaign, the DM can submit a unique completed challenge for
+review outside combat. Preview
+`{"kind":"award-xp","awardId":"rescue-01","reason":"Completed the rescue","amount":300,"dmReviewed":true}`
+when using XP, or
+`{"kind":"award-milestone","awardId":"rescue-01","reason":"Completed the rescue","dmReviewed":true}`
+when using milestones. The same existing challenge ledger prevents awarding
+the same ID twice. XP uses the configured individual/equal-party policy;
+the chat milestone is for the player. Before any awards, the progression
+mode can be reviewed using
+`{"kind":"progression-mode","progression":"milestone","dmReviewed":true}`.
+These are reviewed DM awards, **not** rewards the player can invent. All
+three previews require explicit approval to commit. The public progress
+summary shows only the player's pending advancement, without secret
+challenge records.
+
+When a reviewed single-class level-one Fighter qualifies for level two,
+preview `{"kind":"level-up","hpMethod":"fixed","dmReviewed":true}` and show
+the exact new HP, Hit Dice and feature tracker. On approval the engine
+applies one level, fixed d10 average of 6 plus Constitution and validated
+Tough/Dwarven toughness bonuses, preserves the existing HP deficit, adds
+one available Hit Die, and initializes one Action Surge. A higher pending
+target is retained but cannot yet be applied. Tactical Mind stays an
+explicit manual ruling. Other classes, multiclassing, rolled HP and levels
+above two are unimplemented here: they retain their pending advancement.
+Unsupported or mismatched starting HP snapshots are refused.
+
+In combat, the supported Action Surge use is an extra weapon attack after
+the normal action has already been spent. Preview
+`{"kind":"action-surge-attack","target":"sentinel","rollByPlayer":true}`,
+then use the same bound dice receipt as a normal attack. The surge is
+spent once, not a refreshed bonus action or a Magic action. Short or long
+rest restores the surge. Other possible non-Magic Action Surge choices
+are manual. None of these commands edits an imported character sheet or
+an actual campaign unless explicitly run against that campaign.

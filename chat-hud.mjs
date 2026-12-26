@@ -21,6 +21,7 @@ export function formatCharacterSheet(sheet) {
   ...(sheet.pactMagic?['**Pact Magic:** L'+sheet.pactMagic.slotLevel+' '+sheet.pactMagic.current+'/'+sheet.pactMagic.max+' (short/long rest)']:sheet.classPlan?.pactSlots?['**Pact slots:** '+sheet.classPlan.pactSlots+' planned (reviewed manual tracking)']:[]),
   ...(sheet.magicInitiateHealingWord?['**Magic Initiate Healing Word (free):** '+sheet.magicInitiateHealingWord.current+'/1']:[]),
   ...(sheet.secondWind?['**Second Wind:** '+sheet.secondWind.current+'/'+sheet.secondWind.max]:[]),
+  ...(sheet.actionSurge?['**Action Surge:** '+sheet.actionSurge.current+'/'+sheet.actionSurge.max]:[]),
   ...(sheet.classPlan?.features?.length?['**Class and origin:** '+list(sheet.classPlan.features)]:[]),
   ...(sheet.classPlan?.casting?.prepared.length?['**Prepared:** '+list(sheet.classPlan.casting.prepared)+' · **Cantrips:** '+list(sheet.classPlan.casting.cantrips)]:[]),
   '**Manual:** '+list(sheet.manualFeatures)
@@ -49,6 +50,7 @@ export function formatChatHud(view) {
  if(!view.combat&&view.concentrationSave)lines.push('**Your roll:** Constitution saving throw to maintain concentration.');
  for(const p of people){lines.push('• '+text(p.name)+': '+p.hp+'/'+p.maxHp+' HP'+(p.dodging?' · Dodging':'')+(p.hidden?' · Hidden':'')+(p.manualUpgrades?.length?' · Manual upgrades: '+p.manualUpgrades.slice(-2).map(u=>text(u.name)).join(', '):''));}
  if(view.sheet&&Number.isInteger(view.sheet.xp))lines.push('**Progress:** Level '+view.sheet.level+' · '+view.sheet.xp+' XP · '+view.sheet.gold+' gp');
+ if(view.progression?.pendingLevel)lines.push('**Pending advancement:** Level '+view.progression.pendingLevel+' (reviewed choices required)');
  if(view.objective)lines.push('**Goal:** '+text(view.objective.title)+(view.objective.complete?' · Complete':''));
  if(!view.combat&&view.checkpoint?.nextStep)lines.push('**Pick up here:** '+text(view.checkpoint.nextStep));
  return lines.join('\n');

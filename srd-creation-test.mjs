@@ -60,6 +60,15 @@ for(const cls of names){
  assert.deepEqual(rearmed.actors.pc.attack,result.state.actors.pc.attack);
  assert.deepEqual(rearmed.actors.pc.inventory,result.state.actors.pc.inventory);
  assert.deepEqual(rearmed.actors.pc.resources,result.state.actors.pc.resources);
+ if(cls==='fighter'){
+  let promoted=e.resolve(rearmed,{type:'chatProgress',id:'award-reviewed-fighter',expectedRevision:rearmed.revision,actor:'pc',mode:'xp',amount:900,awardId:'fictional-achievement',reason:'Completed fictional challenge',dmApproved:true,playerApproved:true}).state;
+  promoted=e.resolve(promoted,{type:'chatLevel',id:'level-reviewed-fighter',expectedRevision:promoted.revision,actor:'pc',hpMethod:'fixed',dmApproved:true,playerApproved:true}).state;
+  assert.equal(promoted.actors.pc.level,2);assert.equal(promoted.actors.pc.classes[0].level,2);
+  assert.equal(promoted.actors.pc.maxHp,rearmed.actors.pc.maxHp+9);
+  assert.equal(promoted.progress.pendingLevels.pc,3);
+  assert.equal(gearCmd(promoted,'gear-after-promotion',null).actors.pc.attack.id,'unarmed');
+ }
+
 }
 assert(levelOneSpells.some(x=>x.id==='find-familiar'&&x.ritual));
 console.log('General creator: all twelve tested SRD class profiles finalize a reviewed level-one actor; training, budget, slots and spellbook invariants pass.');

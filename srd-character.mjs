@@ -258,7 +258,7 @@ function gearProfile(classId,scores,mods,s,picks,eq){
 }
 export function reviewedSRDGear(actor,cmd){
  const a=actor,plan=a.characterPlan,picks=plan?.choices,c=classes[a.class],sp=species[a.species],eq=a.equipment;
- valid(a.characterFinalized&&a.level===1&&a.proficiency===2&&!a.importSource&&!a.attackOptions&&!a.mageArmor&&['srd-level-one','private-playtest-level-one'].includes(plan?.profile)&&c&&sp&&picks?.class&&picks.species&&eq&&typeof eq.shield==='boolean','Only finalized level-one catalogue profiles without active Mage Armor or imported gear are supported');
+ valid(a.characterFinalized&&(a.level===1||a.level===2&&a.class==='fighter'&&a.resources?.actionSurge?.max===1)&&a.proficiency===2&&!a.importSource&&!a.attackOptions&&!a.mageArmor&&['srd-level-one','private-playtest-level-one'].includes(plan?.profile)&&c&&sp&&picks?.class&&picks.species&&eq&&typeof eq.shield==='boolean','Only finalized level-one catalogue profiles without active Mage Armor or imported gear are supported');
  valid(ABIL.every(k=>Number.isInteger(a.scores?.[k])&&a.ability[k]===Math.floor((a.scores[k]-10)/2)),'Ability snapshot differs from reviewed scores');
  const effects=classEffects(c,picks.class),training={additionalArmor:effects.flatMap(x=>x.armor??[]),additionalWeapons:effects.flatMap(x=>x.weapons??[])};
  const owns=id=>a.inventory.some(i=>i.id===id&&i.qty>0&&!i.attuned&&!i.ruleRef);

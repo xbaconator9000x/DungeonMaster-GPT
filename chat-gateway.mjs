@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -43,6 +43,7 @@ export function chatGateway(path,e=engine()) {
    ...(s.missileShieldPending?{shieldReaction:{actor:s.missileShieldPending.actor,spell:"magic-missile",needsChoice:true}}:s.attackShieldPending?{shieldReaction:{actor:s.attackShieldPending.actor,trigger:"weapon-attack",needsChoice:true}}:s.spellShieldPending?{shieldReaction:{actor:s.spellShieldPending.actor,trigger:"spell-attack",needsChoice:true}}:{}),
    ...(c?.shield?{shield:{actor:c.shield.actor,acBonus:5}}:{}),
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(e.playerControlled(a)&&e.dodgeActive(s,a)?{dodging:true}:{}),...(a.hiding?{hidden:true}:{}),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
+   ...(s.progress&&s.config?{progression:{mode:s.config.progression,pendingLevel:s.progress.pendingLevels[Object.values(s.actors).find(a=>a.control==='player').id]??null}}:{}),
    canAdoptWaypostPorter:!!waypostPorter(s),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending),
     ...((s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
@@ -92,6 +93,26 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'progression-mode':
+   case 'award-xp':
+   case 'award-milestone': {
+    available();
+    const mode=input.kind==='progression-mode'?'configure':input.kind==='award-xp'?'xp':'milestone';
+    const allowed=mode==='configure'?['kind','actor','progression','dmReviewed']:['kind','actor','awardId','reason','dmReviewed',...(mode==='xp'?['amount']:[])];
+    requireThat(Object.keys(input).every(k=>allowed.includes(k))&&input.dmReviewed===true,'Progression requires exact DM-reviewed inputs.');
+    const action=cmd('chatProgress',{actor:a.id,mode,dmApproved:true,playerApproved:true,...(mode==='configure'?{progression:input.progression}:{awardId:input.awardId,reason:input.reason,...(mode==='xp'?{amount:input.amount}:{})})});
+    e.chatProgressReady(s,action);return action;
+   }
+   case 'level-up': {
+    available();requireThat(Object.keys(input).every(k=>['kind','actor','hpMethod','dmReviewed'].includes(k))&&input.dmReviewed===true,'Level-up requires explicit reviewed choices.');
+    const action=cmd('chatLevel',{actor:a.id,dmApproved:true,playerApproved:true,hpMethod:input.hpMethod});
+    e.chatLevelReady(s,action);return action;
+   }
+   case 'action-surge-attack': {
+    available();requireThat(Object.keys(input).every(k=>['kind','actor','target','rollByPlayer'].includes(k))&&c&&view(s).combat.targets.some(t=>t.id===input.target),'Choose one visible enemy for the extra attack.');
+    const action=cmd('attack',{actor:a.id,target:input.target,playerApproved:true,actionSurge:true,...(input.rollByPlayer===true?{rollMode:'player'}:{})});
+    e.surgeAttackReady(s,a,action);return action;
+   }
    case 'change-gear': {
     available();
     requireThat(Object.keys(input).every(k=>['kind','actor','slot','value','dmReviewed'].includes(k))&&input.dmReviewed===true,'Gear change requires DM review and only slot/value.');
@@ -148,7 +169,7 @@ export function chatGateway(path,e=engine()) {
    case 'second-wind':
     available();
     requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Second Wind takes no target, dice or modifier.');
-    requireThat(c&&c.economy.bonus&&a.id===pc.id&&!a.pet&&a.class==='fighter'&&a.level===1&&a.resources?.secondWind?.current>0&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'Second Wind is unavailable on this turn.');
+    requireThat(c&&c.economy.bonus&&a.id===pc.id&&!a.pet&&a.class==='fighter'&&[1,2].includes(a.level)&&a.resources?.secondWind?.current>0&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'Second Wind is unavailable on this turn.');
     return cmd('secondWind',{actor:a.id,playerApproved:true});
    case 'begin':
     requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
@@ -345,7 +366,7 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','change-gear'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','change-gear','progression-mode','award-xp','award-milestone','level-up'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s),rollRequest=publicRollRequest(s,cmd,requestId);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
@@ -357,6 +378,8 @@ export function chatGateway(path,e=engine()) {
     ...(cmd.type==='guidedSkillCheck'&&cmd.help?{helper:projected.party.find(p=>p.id===cmd.help.helper)?.name}:{}),
     ...(intent.kind==='give-item'?{handoff:e.chatTransferReady(s,cmd)}:{}),
     ...(intent.kind==='change-gear'?{gear:e.chatGearReady(s,cmd)}:{}),
+    ...(cmd.type==='chatProgress'?{progression:e.chatProgressReady(s,cmd)}:{}),
+    ...(cmd.type==='chatLevel'?{levelUp:e.chatLevelReady(s,cmd)}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
@@ -405,7 +428,7 @@ export function chatGateway(path,e=engine()) {
    try{rmSync(pendingPath,{force:true});}catch{ /* replay still rejected by committed event ID */ }
    const d=applied.details;
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
-   const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true}:{hit:!!d.hit,...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
+   const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true,...(d.actionSurge?{actionSurge:true}:{})}:{hit:!!d.hit,...(d.actionSurge?{actionSurge:true}:{}),...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='guidedSkillCheck'?{skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.helpedBy?{helpedBy:d.helpedBy}:{}),...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
     ['shieldMagicMissile','shieldWeaponAttack','shieldSpellAttack'].includes(staged.cmd.type)?{spell:'shield',used:d.shield===true}:
     staged.cmd.type==='playerConcentrationSave'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total,dc:d.dc,maintained:d.maintained}:
@@ -415,6 +438,8 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
     staged.cmd.type==='administerPotion'?{action:'administer-potion',item:d.item,target:d.target,dice:d.dice,healing:d.healing,hp:d.hp,remaining:d.remaining}:
+    staged.cmd.type==='chatProgress'?{action:'progression',mode:d.mode,xp:d.xp,pendingLevel:d.pendingLevel}:
+    staged.cmd.type==='chatLevel'?{action:'level-up',level:d.level,maxHp:d.maxHp,hp:d.hp,hpIncrease:d.hpIncrease,hitDice:d.hitDice,actionSurge:d.actionSurge,pendingLevel:d.pendingLevel,manualFeatures:d.manualFeatures}:
     staged.cmd.type==='chatGear'?{action:'change-gear',equipment:d.equipment,ac:d.ac,speed:d.speed,attack:d.attack}:
     staged.cmd.type==='chatTransferItem'?{action:'give-item',item:d.item,quantity:d.quantity,target:d.target,giverRemaining:d.giverRemaining,recipientQuantity:d.recipientQuantity}:
     staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:

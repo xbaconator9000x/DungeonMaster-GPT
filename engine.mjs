@@ -243,7 +243,7 @@ export function engine(random=Math.random){
    check(Array.isArray(a.conditions)&&a.conditions.every(x=>["prone","poisoned","blinded","restrained","incapacitated","stunned","paralyzed","unconscious","deafened"].includes(x))&&new Set(a.conditions).size===a.conditions.length&&Array.isArray(a.inventory)&&Array.isArray(a.known)&&Array.isArray(a.spells)&&a.slots&&a.maxSlots,"invalid trackers");
    for(const [k,v] of Object.entries(a.slots))check(int(v,0,a.maxSlots[k]),"invalid spell slots");
    for(const [k,v] of Object.entries(a.maxSlots))check(int(v,0,100)&&int(a.slots[k],0,v),"missing spell slot");
-   check(int(a.hitDice,0,a.level)&&int(a.hitDie,4,12),"invalid hit dice");if(a.attackOptions){check(Array.isArray(a.attackOptions)&&a.attackOptions.length>0&&a.attackOptions.length<=20&&new Set(a.attackOptions.map(x=>x.id)).size===a.attackOptions.length,"invalid attack options");for(const x of a.attackOptions){check(key(x.id),"invalid attack id");attackSpec(x)}check(a.attackOptions.some(x=>JSON.stringify(x)===JSON.stringify(a.attack)),"default attack not in options")}if(a.initiativeModifier!==undefined)check(int(a.initiativeModifier,-10,25),"invalid initiative modifier");if(a.saveModifiers)check(["str","dex","con","int","wis","cha"].every(k=>int(a.saveModifiers[k],-10,25)),"invalid save modifiers");if(a.catalogueRef)check(a.control==="enemy"&&typeof a.catalogueRef.id==="string"&&words(a.catalogueRef.source,100)&&a.catalogueRef.coverage==="basic-attacks","invalid creature provenance");for(const key of ["resistances","immunities","vulnerabilities","conditionImmunities"])if(a[key])check(Array.isArray(a[key])&&a[key].every(x=>typeof x==="string"),"invalid defense");if(a.mageArmor)check(a.class==="warlock"&&a.characterPlan?.choices?.class?.invocation==="armor-of-shadows"&&!a.equipment?.armor&&!a.equipment?.shield&&int(a.mageArmor.baseAc,1,40)&&Number.isSafeInteger(a.mageArmor.expiresMinute)&&a.mageArmor.expiresMinute>s.clock.day*1440+s.clock.minute&&a.ac===13+a.ability.dex,"invalid mage armour");if(a.resources?.secondWind)check(int(a.resources.secondWind.current,0,a.resources.secondWind.max)&&int(a.resources.secondWind.max,1,4),"invalid second wind");if(a.resources?.magicInitiateHealingWord)check(!!healingWordFeat(a)&&a.resources.magicInitiateHealingWord.max===1&&int(a.resources.magicInitiateHealingWord.current,0,1),"invalid Healing Word feat tracker");if(a.resources&&Object.hasOwn(a.resources,"pactMagic")){const p=a.resources.pactMagic;check(pactMagicEligible(a)&&p&&typeof p==="object"&&!Array.isArray(p)&&Object.keys(p).sort().join(",")==="current,max,slotLevel"&&p.max===1&&p.slotLevel===1&&int(p.current,0,1),"invalid reviewed Pact Magic tracker")};
+   check(int(a.hitDice,0,a.level)&&int(a.hitDie,4,12),"invalid hit dice");if(a.attackOptions){check(Array.isArray(a.attackOptions)&&a.attackOptions.length>0&&a.attackOptions.length<=20&&new Set(a.attackOptions.map(x=>x.id)).size===a.attackOptions.length,"invalid attack options");for(const x of a.attackOptions){check(key(x.id),"invalid attack id");attackSpec(x)}check(a.attackOptions.some(x=>JSON.stringify(x)===JSON.stringify(a.attack)),"default attack not in options")}if(a.initiativeModifier!==undefined)check(int(a.initiativeModifier,-10,25),"invalid initiative modifier");if(a.saveModifiers)check(["str","dex","con","int","wis","cha"].every(k=>int(a.saveModifiers[k],-10,25)),"invalid save modifiers");if(a.catalogueRef)check(a.control==="enemy"&&typeof a.catalogueRef.id==="string"&&words(a.catalogueRef.source,100)&&a.catalogueRef.coverage==="basic-attacks","invalid creature provenance");for(const key of ["resistances","immunities","vulnerabilities","conditionImmunities"])if(a[key])check(Array.isArray(a[key])&&a[key].every(x=>typeof x==="string"),"invalid defense");if(a.mageArmor)check(a.class==="warlock"&&a.characterPlan?.choices?.class?.invocation==="armor-of-shadows"&&!a.equipment?.armor&&!a.equipment?.shield&&int(a.mageArmor.baseAc,1,40)&&Number.isSafeInteger(a.mageArmor.expiresMinute)&&a.mageArmor.expiresMinute>s.clock.day*1440+s.clock.minute&&a.ac===13+a.ability.dex,"invalid mage armour");if(a.resources?.actionSurge)check(a.class==="fighter"&&a.level===2&&a.resources.actionSurge.max===1&&int(a.resources.actionSurge.current,0,1),"invalid Action Surge resource");if(a.resources?.secondWind)check(int(a.resources.secondWind.current,0,a.resources.secondWind.max)&&int(a.resources.secondWind.max,1,4),"invalid second wind");if(a.resources?.magicInitiateHealingWord)check(!!healingWordFeat(a)&&a.resources.magicInitiateHealingWord.max===1&&int(a.resources.magicInitiateHealingWord.current,0,1),"invalid Healing Word feat tracker");if(a.resources&&Object.hasOwn(a.resources,"pactMagic")){const p=a.resources.pactMagic;check(pactMagicEligible(a)&&p&&typeof p==="object"&&!Array.isArray(p)&&Object.keys(p).sort().join(",")==="current,max,slotLevel"&&p.max===1&&p.slotLevel===1&&int(p.current,0,1),"invalid reviewed Pact Magic tracker")};
    for(const i of a.inventory)check(typeof i.id==="string"&&int(i.qty,0,100000),"invalid inventory");
    if(a.manualActions)check(Array.isArray(a.manualActions)&&a.manualActions.length<=100&&a.manualActions.every(x=>words(x.name,100)&&words(x.description)&&["action","bonus","reaction","free","manual"].includes(x.economy)),"invalid manual actions");
   }
@@ -320,6 +320,41 @@ export function engine(random=Math.random){
   const actor=entity(s,id);check(actor.control!=="enemy"&&!actor.pet&&!actor.death.dead,"invalid XP recipient");const recipients=settings(s).xpDistribution==="equal-party"?participants(s):[actor];
   for(const a of recipients){a.xp+=amount;queueLevel(s,a)}
   pr.awards.push({id:awardId,amount,recipients:recipients.map(a=>a.id),reason,revision:s.revision+1});return recipients.map(a=>a.id)
+ }
+ // DM-reviewed chat progression uses the existing challenge/milestone ledger.
+ function chatProgressReady(s,cmd){
+  const a=entity(s,cmd.actor);
+  check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&a.characterFinalized&&cmd.dmApproved===true&&cmd.playerApproved===true&&s.config&&s.progress,"Progression requires a finalized conscious player, approved DM review, and no combat");
+  if(cmd.mode==="configure"){
+   check(["xp","milestone"].includes(cmd.progression)&&cmd.progression!==settings(s).progression&&!s.progress.awards.length&&!s.progress.milestones.length&&!Object.keys(s.progress.pendingLevels).length&&a.xp===0&&a.level===1,"Choose progression before awards or advancement");
+   return {mode:cmd.progression,xp:a.xp,pendingLevel:null};
+  }
+  check(["xp","milestone"].includes(cmd.mode)&&settings(s).progression===cmd.mode,"Wrong campaign progression mode");
+  check(key(cmd.awardId)&&words(cmd.reason,500)&&!s.progress.awards.some(x=>x.id===cmd.awardId)&&!s.progress.milestones.some(x=>x.id===cmd.awardId),"Invalid or duplicate challenge award");
+  const trial=copy(s),p=trial.actors[a.id];
+  if(cmd.mode==="xp"){
+   check(int(cmd.amount,1,100000),"Choose a positive reviewed XP amount");
+   awardXP(trial,a.id,cmd.amount,cmd.awardId,cmd.reason);
+  }else{
+   check(cmd.amount===undefined&&p.level<20,"Milestone has no XP amount");
+   trial.progress.pendingLevels[a.id]=Math.min(20,Math.max(p.level,trial.progress.pendingLevels[a.id]??0)+1);
+  }
+  validate(trial);
+  return {mode:cmd.mode,xp:p.xp,pendingLevel:trial.progress.pendingLevels[a.id]??null};
+ }
+ function chatLevelReady(s,cmd){
+  const a=entity(s,cmd.actor),pr=s.progress;
+  check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&a.characterFinalized&&cmd.dmApproved===true&&cmd.playerApproved===true,"Level advancement requires reviewed approval outside combat");
+  check(a.level===1&&a.class==="fighter"&&a.hitDie===10&&a.proficiency===2&&a.resources?.secondWind?.max===2&&!a.resources.actionSurge&&!a.importSource&&(a.status==="starter-supported"||(a.characterPlan?.profile==="srd-level-one"&&a.classes?.length===1&&a.classes[0].level===1)),"Only reviewed single-class Fighter level two is automated");
+  check(int(pr?.pendingLevels?.[a.id],2,20)&&cmd.hpMethod==="fixed","A pending level and fixed HP method are required");
+  const tough=a.feats?.includes("tough")?2:0,dwarven=a.characterPlan?.features?.includes("dwarven-toughness")?1:0;
+  check(a.maxHp===Math.max(1,10+a.ability.con)+tough+dwarven,"Existing maximum HP is not the reviewed starting profile");
+  const hpIncrease=Math.max(1,6+a.ability.con)+tough+dwarven;
+  return {level:2,maxHp:a.maxHp+hpIncrease,hp:a.hp+hpIncrease,hpIncrease,hitDice:a.hitDice+1,actionSurge:{current:1,max:1},pendingLevel:pr.pendingLevels[a.id]>2?pr.pendingLevels[a.id]:null,manualFeatures:["Tactical Mind: manual adjudication"]};
+ }
+ function surgeAttackReady(s,a,cmd){
+  const c=s.combat;
+  check(cmd.actionSurge===true&&cmd.playerApproved===true&&a.control==="player"&&a.class==="fighter"&&a.level===2&&!a.pet&&a.resources?.actionSurge?.max===1&&a.resources.actionSurge.current===1&&c&&!c.pending&&!c.economy.action,"Action Surge requires your spent action, an unused surge and a reviewed level-two Fighter");
  }
  function cellKey(p){return p.x+","+p.y}
  const terrainTypes=["grass","earth","stone","wood","sand","water","mud","snow","lava","road","carpet","rubble","vegetation"];
@@ -644,7 +679,7 @@ export function engine(random=Math.random){
   const a=entity(s,cmd.actor),eq=a.equipment;
   check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.dmReviewed===true,"Gear changes require a conscious player and DM review outside combat");
   if(a.characterPlan)return reviewedSRDGear(a,cmd);
-  check(a.characterFinalized&&a.status==="starter-supported"&&a.class==="fighter"&&a.level===1&&a.species==="human"&&a.background==="soldier"&&a.feats?.includes("defense")&&eq?.armor==="chain-mail"&&typeof eq.shield==="boolean"&&!a.mageArmor&&!a.attackOptions,"Only the reviewed level-one chain-mail Fighter loadout is supported");
+  check(a.characterFinalized&&a.status==="starter-supported"&&a.class==="fighter"&&[1,2].includes(a.level)&&a.species==="human"&&a.background==="soldier"&&a.feats?.includes("defense")&&eq?.armor==="chain-mail"&&typeof eq.shield==="boolean"&&!a.mageArmor&&!a.attackOptions,"Only the reviewed level-one chain-mail Fighter loadout is supported");
   const specs={longsword:{id:"longsword",name:"Longsword",sides:8,type:"slashing",mastery:"sap"},mace:{id:"mace",name:"Mace",sides:6,type:"bludgeoning",mastery:"sap"}};
   const attackFor=id=>{const w=specs[id];return {id:w.id,name:w.name,bonus:a.ability.str+2,dice:1,sides:w.sides,mod:a.ability.str,range:5,type:w.type,melee:true,mastery:w.mastery}};
   const owns=id=>a.inventory.filter(i=>i.id===id&&i.qty===1&&!i.attuned&&!i.ruleRef).length===1;
@@ -748,7 +783,7 @@ export function engine(random=Math.random){
   const a=active(s,cmd.actor),t=entity(s,cmd.target),c=s.combat;
   check(cmd.type==="attack"&&cmd.rollMode==="player"&&a.control==="player"&&!a.pet&&cmd.playerApproved===true&&!c.pending&&cmd.attackId===undefined&&cmd.cover===undefined&&cmd.mode===undefined,"player dice supported only for reviewed default weapon attacks");
   petActionAllowed(s,a,"attack");attackReady(s,a,t,cmd);
-  check(c.economy.action||smithExtra(a)&&c.economy.attacksRemaining>0,"resource unavailable: action");
+  if(cmd.actionSurge!==undefined)surgeAttackReady(s,a,cmd);else check(c.economy.action||smithExtra(a)&&c.economy.attacksRemaining>0,"resource unavailable: action");
   check(!deflectors(s,a,t).length&&!Object.values(s.actors).some(p=>p.concentration?.spell==="bless"&&p.concentration.targets.includes(a.id))&&!(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")),"this attack requires automatic roll or manual ruling");
   const attack=attackSpec(a.attack),{mode,heightBonus}=weaponRollContext(s,a,t,cmd,attack);
   return {kind:"weapon-attack",d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",modifier:attack.bonus+heightBonus,damageCount:attack.fixedDamage===undefined?attack.dice:0,damageSides:attack.fixedDamage===undefined?attack.sides:null,damageModifier:attack.mod+(attack.fixedDamage??0)};
@@ -1084,7 +1119,7 @@ export function engine(random=Math.random){
     }else Object.assign(details,resumeOpportunity(s,mover,pending));
     break
    }
-   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
+   case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");if(cmd.actionSurge!==undefined){surgeAttackReady(s,a,cmd);a.resources.actionSurge.current--;details.actionSurge=true;}else spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"},true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"}))}}if(details.concentrationPending){details.reactionAttackSource=attacker.id;details.reactionAttackTarget=target.id}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
    case "firstAid":{
@@ -1328,7 +1363,7 @@ export function engine(random=Math.random){
     }
     const before=a.hp;
     a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));
-    if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);
+    if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);if(a.resources?.actionSurge)a.resources.actionSurge.current=1;
     recoverPactMagic(a,cmd);details.dice=dice;
     if(cmd.chatRest)Object.assign(details,{healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});
     break
@@ -1339,7 +1374,7 @@ export function engine(random=Math.random){
      rest=chatLongRestRequest(s,cmd);check(!Object.hasOwn(cmd,"playerDice"),"Unexpected dice for long rest.");
      s.clock.day=Math.floor(rest.end/1440);s.clock.minute=rest.end%1440;a.tempHp=0;
     }
-    heal(a,a.maxHp);a.hitDice=a.level;a.slots=copy(a.maxSlots);a.concentration=null;if(a.resources?.secondWind)a.resources.secondWind.current=a.resources.secondWind.max;recoverPactMagic(a,cmd);if(healingWordFeat(a)){a.resources??={};a.resources.magicInitiateHealingWord={current:1,max:1}}if(a.pet?.kind==="steel-defender")a.resources.repair.current=3;if(a.species==="human")a.heroicInspiration=true;if(rest)Object.assign(details,{minutes:rest.minutes,restEndMinute:rest.end,healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});break}
+    heal(a,a.maxHp);a.hitDice=a.level;a.slots=copy(a.maxSlots);a.concentration=null;if(a.resources?.secondWind)a.resources.secondWind.current=a.resources.secondWind.max;if(a.resources?.actionSurge)a.resources.actionSurge.current=1;recoverPactMagic(a,cmd);if(healingWordFeat(a)){a.resources??={};a.resources.magicInitiateHealingWord={current:1,max:1}}if(a.pet?.kind==="steel-defender")a.resources.repair.current=3;if(a.species==="human")a.heroicInspiration=true;if(rest)Object.assign(details,{minutes:rest.minutes,restEndMinute:rest.end,healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});break}
    case "travel":{check(!s.maps,"mapped campaigns use enterMap");check(!c&&typeof cmd.location==="string"&&int(cmd.minutes,1,10080),"invalid travel");s.location=cmd.location;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.world.locations[cmd.location]={...(s.world.locations[cmd.location]||{}),visited:true};break}
    case "homebrewPack":{check(!c&&cmd.playerApproved===true&&typeof cmd.enabled==="boolean","content pack changes need approval outside combat");check(!s.characterDraft,"finish or replace existing draft before changing content packs");const next=applyHomebrewPack(s.rules??policy.defaultProfile(),cmd.pack,cmd.enabled);for(const actor of Object.values(s.actors))for(const ref of actor.ruleRefs??[]){const old=(s.rules?.options??[]).find(o=>o.key===ref.key&&o.source===ref.source&&o.packManaged===cmd.pack);if(old&&!cmd.enabled)check(next.options.some(o=>o.key===ref.key&&o.source===ref.source&&!o.packManaged),"active character depends on this content pack")}s.rules=next;details.pack=cmd.pack;details.enabled=cmd.enabled;break}
    case "rulesProfile":{
@@ -1375,6 +1410,17 @@ export function engine(random=Math.random){
    case "journal":{check(typeof cmd.summary==="string"&&Array.isArray(cmd.present)&&cmd.present.every(id=>s.actors[id]),"invalid scene");s.scene={summary:cmd.summary,present:cmd.present};break}
    case "knowledge":{check(a&&typeof cmd.fact==="string"&&typeof cmd.source==="string","knowledge needs source");a.known.push({fact:cmd.fact,source:cmd.source,revision:s.revision+1});break}
    case "quest":{const q=s.quests[cmd.quest];check(q&&int(cmd.progress,0,q.target)&&["active","completed","failed"].includes(cmd.status),"invalid quest update");q.progress=cmd.progress;q.status=cmd.status;break}
+   case "chatProgress":{const q=chatProgressReady(s,cmd);
+    if(cmd.mode==="configure")s.config={...s.config,progression:cmd.progression};
+    else if(cmd.mode==="xp")awardXP(s,a.id,cmd.amount,cmd.awardId,cmd.reason);
+    else{const pr=progress(s);pr.pendingLevels[a.id]=q.pendingLevel;pr.milestones.push({id:cmd.awardId,reason:cmd.reason,recipients:[a.id],revision:s.revision+1});}
+    Object.assign(details,q);break;
+   }
+   case "chatLevel":{const q=chatLevelReady(s,cmd);a.level=q.level;if(a.classes)a.classes[0].level=2;
+    a.hp=q.hp;a.maxHp=q.maxHp;a.hitDice=q.hitDice;a.resources.actionSurge=q.actionSurge;
+    a.manualFeatures=[...(a.manualFeatures??[]),...q.manualFeatures];if(a.characterPlan){a.characterPlan.features.push("action-surge","tactical-mind");a.characterPlan.manual.push(...q.manualFeatures);}
+    if(q.pendingLevel===null)delete s.progress.pendingLevels[a.id];Object.assign(details,q);break;
+   }
    case "reward":{check(a&&int(cmd.xp??0,0,100000)&&int(cmd.gold??0,0,100000)&&words(cmd.reason),"invalid reward");if(cmd.xp){check(!a.pet,"pets advance through owner or reviewed upgrades");if(s.config){details.recipients=awardXP(s,a.id,cmd.xp,cmd.awardId,cmd.reason)}else a.xp+=cmd.xp;}a.gold+=cmd.gold??0;break}
    case "attachAdventure":{check(!c&&!s.adventure&&cmd.dmApproved===true&&cmd.playerApproved===true,"adventure attachment requires approval and a fresh module");const pack=adventureSpec(copy(cmd.pack));if(pack.kind==="published")check(cmd.authorizedSource===true,"authorized adventure source required");s.adventure={pack,current:pack.entry,visited:[pack.entry],reviews:[],adaptations:[],discoveries:[]};details.title=pack.title;break}
    case "reviewAdventureNode":{check(!c&&s.adventure&&cmd.dmApproved===true&&words(cmd.reason,2000),"DM source review required outside combat");const a=s.adventure,n=a.pack.nodes.find(x=>x.id===a.current);check(cmd.locator===n.locator,"review must reference the current source section");if(a.pack.kind==="published")check(cmd.sourceInspected===true,"source must be inspected, not inferred");a.reviews.push({node:n.id,locator:n.locator,reason:cmd.reason,status:a.pack.kind==="published"?"source-reviewed":"original-authored"});details.ready=true;break}
@@ -1427,5 +1473,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
