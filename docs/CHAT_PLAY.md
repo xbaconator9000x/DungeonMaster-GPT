@@ -87,6 +87,27 @@ single-character, fixed-dice-count short rest; interrupted rests, resting
 companions, deciding whether to spend another die after each roll, and long
 rests are not automated through this chat action.
 
+### Take a long rest in chat
+
+For the conscious main character outside combat, the DM reviews whether
+the fiction supports an uninterrupted, eligible eight-hour rest (including
+the sleep and light-activity requirements). Preview
+`{"kind":"long-rest","dmReviewed":true}` at the current revision, tell
+the player the time cost, then commit with `authorization:"approved"`
+only after explicit confirmation. No dice are submitted.
+
+The rest advances the clock by eight hours and restores HP, spent Hit Dice,
+ordinary spell slots and the supported long-rest features. Temporary HP
+ends, and timed effects expire normally. The next chat long rest cannot
+start until 16 hours after that tracked rest ended. The DM reviews prior
+rests without timestamps (including old saves), interruptions, alternate
+rest durations, and unsupported conditions or features manually. This
+action does not rest companions or model reduced ability scores,
+reduced maximum HP, or Exhaustion. Legacy engine commands are unchanged.
+
+Rules reference: [2024 Free Rules: Long Rest](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary#LongRest);
+[Temporary Hit Points](https://www.dndbeyond.com/sources/dnd/br-2024/playing-the-game#TemporaryHitPoints).
+
 ### Player dice and Guidance
 
 When the player wants to roll, stage a single exploration skill-check with

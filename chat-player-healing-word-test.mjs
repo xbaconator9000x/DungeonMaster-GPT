@@ -129,6 +129,31 @@ try{
  reject('commit',{...receipt,authorization:'approved'},/already been applied/);
  const zero=commit(preview(restedResult.view,{...rest,hitDice:0}),undefined,'approved');
  assert.deepEqual(zero.outcome,{minutes:60,hitDice:[],healing:0,hp:11,hitDiceRemaining:0});
+ // Reviewed eight-hour long rest through the real CLI. Advance the
+ // fictional clock to just before and then exactly at the cooldown boundary.
+ const lr={kind:'long-rest',dmReviewed:true};
+ writeFileSync(path,JSON.stringify(spent));
+ edit(s=>{s.clock={day:2,minute:1200};const a=s.actors.pc;a.hp=2;a.hitDice=0;a.tempHp=4;});
+ const beforeLong=cli('resume');
+ reject('preview',{revision:beforeLong.revision,intent:{...lr,dmReviewed:false}},/needs DM review/);
+ const lp=preview(beforeLong,lr);
+ assert.deepEqual(lp.rest,{minutes:480});assert.equal(lp.needsApproval,true);assert.equal(lp.rollRequest,undefined);
+ reject('commit',{requestId:lp.requestId,authorization:'player-intent'},/explicitly approve/);
+ reject('commit',{requestId:lp.requestId,authorization:'approved',playerDice:{hitDice:[1]}},/Unexpected dice/);
+ const done=commit(lp,undefined,'approved');
+ assert.deepEqual(done.view.clock,{day:3,minute:240});
+ assert.equal(done.outcome.hp,spent.actors.pc.maxHp);assert.equal(done.outcome.healing,spent.actors.pc.maxHp-2);assert.equal(done.outcome.hitDiceRemaining,1);
+ const afterLong=JSON.parse(raw());assert.equal(afterLong.actors.pc.tempHp,0);assert.equal(afterLong.actors.pc.resources.pactMagic.current,1);assert.equal(afterLong.actors.pc.resources.magicInitiateHealingWord.current,1);
+ assert.deepEqual(afterLong.actors.sentinel,spent.actors.sentinel);assert.deepEqual(cli('resume'),done.view);
+ reject('commit',{requestId:lp.requestId,authorization:'approved'},/already been applied/);
+ reject('preview',{revision:done.revision,intent:lr},/16 hours/);
+ edit(s=>{s.clock.minute=1199;});
+ reject('preview',{revision:done.revision,intent:lr},/16 hours/);
+ edit(s=>{s.clock.minute=1200;});
+ const next=commit(preview(done.view,lr),undefined,'approved');
+ assert.deepEqual(next.view.clock,{day:4,minute:240});
+ writeFileSync(path,fixture);
+ reject('preview',{revision:v.revision,intent:lr},/outside combat/);
  writeFileSync(path,fixture);
  reject('preview',{revision:v.revision,intent:rest},/outside combat/);
  writeFileSync(path,JSON.stringify(spent));
@@ -143,4 +168,4 @@ try{
  s.actors.ally.pos.x=16;assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
  s.actors.ally.pos.x=15;s.map.walls.push({x:10,y:5});s.maps.waypost.walls.push({x:10,y:5});assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
 }finally{rmSync(dir,{recursive:true,force:true})}
-console.log('Fictional CLI reviewed Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, explicit one-hour chat short rest, rest recovery and cold resume passed.');
+console.log('Fictional CLI reviewed Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, explicit one-hour short and eight-hour long rests, cooldown, recovery and cold resume passed.');

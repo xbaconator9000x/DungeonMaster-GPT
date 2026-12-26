@@ -760,6 +760,18 @@ export function engine(random=Math.random){
   const modifier=a.ability[feat?.castingAbility??a.spellAbility];check(Number.isInteger(modifier),"invalid healing ability");
   return {kind:"healing",spell:"healing-word",source:cmd.source,level:1,diceCount:2,diceSides:4,modifier};
  }
+ function chatLongRestRequest(s,cmd){
+  const a=entity(s,cmd.actor),{day,minute}=s.clock;
+  check(cmd.type==="longRest"&&cmd.chatRest===true&&cmd.dmApproved===true&&cmd.playerApproved===true&&!s.combat&&a.hp>0&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a),"A long rest requires a conscious living main character outside combat and DM review.");
+  const start=day*1440+minute,end=start+480;
+  check(int(day,1,Number.MAX_SAFE_INTEGER)&&int(minute,0,1439)&&Number.isSafeInteger(end),"Invalid long rest clock.");
+  const last=s.events.findLast(e=>e.command?.type==="longRest"&&e.command.actor===a.id&&e.command.chatRest===true);
+  if(last){
+   const completed=last.details?.restEndMinute;
+   check(Number.isSafeInteger(completed)&&completed>=1440&&start-completed>=960,"Wait at least 16 hours after finishing the last tracked long rest.");
+  }
+  return {minutes:480,end};
+ }
  function playerShortRestRequest(s,cmd){
   const a=entity(s,cmd.actor);
   check(cmd.type==="shortRest"&&cmd.chatRest===true&&cmd.rollMode==="player"&&cmd.playerApproved===true&&cmd.dmApproved===true&&!s.combat&&a.hp>0&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a),"invalid reviewed player short rest");
@@ -1178,7 +1190,13 @@ export function engine(random=Math.random){
     if(cmd.chatRest)Object.assign(details,{healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});
     break
    }
-   case "longRest":{check(!c&&a.hp>0&&cmd.dmApproved===true,"long rest requires DM eligibility");heal(a,a.maxHp);a.hitDice=a.level;a.slots=copy(a.maxSlots);a.concentration=null;if(a.resources?.secondWind)a.resources.secondWind.current=a.resources.secondWind.max;recoverPactMagic(a,cmd);if(healingWordFeat(a)){a.resources??={};a.resources.magicInitiateHealingWord={current:1,max:1}}if(a.pet?.kind==="steel-defender")a.resources.repair.current=3;if(a.species==="human")a.heroicInspiration=true;break}
+   case "longRest":{check(!c&&a?.hp>0&&cmd.dmApproved===true,"long rest requires DM eligibility");
+    let rest,before=a.hp;
+    if(cmd.chatRest!==undefined){
+     rest=chatLongRestRequest(s,cmd);check(!Object.hasOwn(cmd,"playerDice"),"Unexpected dice for long rest.");
+     s.clock.day=Math.floor(rest.end/1440);s.clock.minute=rest.end%1440;a.tempHp=0;
+    }
+    heal(a,a.maxHp);a.hitDice=a.level;a.slots=copy(a.maxSlots);a.concentration=null;if(a.resources?.secondWind)a.resources.secondWind.current=a.resources.secondWind.max;recoverPactMagic(a,cmd);if(healingWordFeat(a)){a.resources??={};a.resources.magicInitiateHealingWord={current:1,max:1}}if(a.pet?.kind==="steel-defender")a.resources.repair.current=3;if(a.species==="human")a.heroicInspiration=true;if(rest)Object.assign(details,{minutes:rest.minutes,restEndMinute:rest.end,healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});break}
    case "travel":{check(!s.maps,"mapped campaigns use enterMap");check(!c&&typeof cmd.location==="string"&&int(cmd.minutes,1,10080),"invalid travel");s.location=cmd.location;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.world.locations[cmd.location]={...(s.world.locations[cmd.location]||{}),visited:true};break}
    case "homebrewPack":{check(!c&&cmd.playerApproved===true&&typeof cmd.enabled==="boolean","content pack changes need approval outside combat");check(!s.characterDraft,"finish or replace existing draft before changing content packs");const next=applyHomebrewPack(s.rules??policy.defaultProfile(),cmd.pack,cmd.enabled);for(const actor of Object.values(s.actors))for(const ref of actor.ruleRefs??[]){const old=(s.rules?.options??[]).find(o=>o.key===ref.key&&o.source===ref.source&&o.packManaged===cmd.pack);if(old&&!cmd.enabled)check(next.options.some(o=>o.key===ref.key&&o.source===ref.source&&!o.packManaged),"active character depends on this content pack")}s.rules=next;details.pack=cmd.pack;details.enabled=cmd.enabled;break}
    case "rulesProfile":{
@@ -1264,5 +1282,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
