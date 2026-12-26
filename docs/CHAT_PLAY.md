@@ -372,7 +372,7 @@ applies one level, fixed d10 average of 6 plus Constitution and validated
 Tough/Dwarven toughness bonuses, preserves the existing HP deficit, adds
 one available Hit Die, and initializes one Action Surge. A higher pending
 target is retained but cannot yet be applied. Tactical Mind stays an
-explicit manual ruling. Other classes, multiclassing, rolled HP and levels
+explicit manual ruling. Classes other than Fighter and Warlock, multiclassing, rolled HP and levels
 above two are unimplemented here: they retain their pending advancement.
 Unsupported or mismatched starting HP snapshots are refused.
 
@@ -384,3 +384,39 @@ spent once, not a refreshed bonus action or a Magic action. Short or long
 rest restores the surge. Other possible non-Magic Action Surge choices
 are manual. None of these commands edits an imported character sheet or
 an actual campaign unless explicitly run against that campaign.
+
+### Warlock level two
+
+A finalized single-class level-one Warlock with a pending level and a
+reviewed Pact Magic tracker can use the same level-up receipt, adding two
+distinct invocations and one new level-one spell:
+
+`{"kind":"level-up","hpMethod":"fixed","dmReviewed":true,"invocations":["agonizing-blast","eldritch-mind"],"preparedSpell":"hex"}`
+
+The original invocation and two prepared spells remain. The catalogue
+enforces distinct choices, Warlock spell membership and the known
+Eldritch Blast prerequisite for the reviewed Agonizing Blast option.
+The fixed d8 HP increase is 5 plus Constitution and supported per-level
+bonuses, with one Hit Die added. The Pact Magic maximum becomes two
+level-one slots; current slots increase by one, not an automatic refill
+of an already spent slot. The new spell remains in the reviewed prepared
+list but its effect is manual if not yet automated. Rank-one Warlock
+spell implementations, invocation or spell replacement, and other
+invocation choices are still manual.
+
+Armour of Shadows works when selected as either the original or an added
+invocation. Agonizing Blast adds the Charisma modifier once to successful
+Eldritch Blast damage, including critical hits. Eldritch Mind provides
+advantage on native concentration saving throws (including bound player
+dice). Pact boon invocation choices remain manual. The supported
+Magic Initiate Healing Word pathway can consume either available
+rank-one Pact Magic slot, obeying the existing action/slot limits.
+
+For Magical Cunning, preview `{"kind":"magical-cunning","dmReviewed":true}`
+after the DM confirms an uninterrupted minute outside combat. This
+restores one missing Pact slot and advances the clock by one minute,
+once per long rest, with explicit approval; a short rest can refill
+Pact slots but does not recharge this feature.
+
+Rules reference for reviewed level progression and invocation scope:
+[2024 Free Rules, Warlock](https://www.dndbeyond.com/sources/dnd/br-2024/character-classes).

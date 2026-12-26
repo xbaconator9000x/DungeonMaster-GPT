@@ -22,6 +22,7 @@ export function formatCharacterSheet(sheet) {
   ...(sheet.magicInitiateHealingWord?['**Magic Initiate Healing Word (free):** '+sheet.magicInitiateHealingWord.current+'/1']:[]),
   ...(sheet.secondWind?['**Second Wind:** '+sheet.secondWind.current+'/'+sheet.secondWind.max]:[]),
   ...(sheet.actionSurge?['**Action Surge:** '+sheet.actionSurge.current+'/'+sheet.actionSurge.max]:[]),
+  ...(sheet.magicalCunning?['**Magical Cunning:** '+sheet.magicalCunning.current+'/'+sheet.magicalCunning.max]:[]),
   ...(sheet.classPlan?.features?.length?['**Class and origin:** '+list(sheet.classPlan.features)]:[]),
   ...(sheet.classPlan?.casting?.prepared.length?['**Prepared:** '+list(sheet.classPlan.casting.prepared)+' · **Cantrips:** '+list(sheet.classPlan.casting.cantrips)]:[]),
   '**Manual:** '+list(sheet.manualFeatures)
