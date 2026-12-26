@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -93,6 +93,18 @@ export function chatGateway(path,e=engine()) {
    case 'dodge':
     available();requireThat(c&&c.economy.action,'There is no action available to Dodge.');
     return cmd('dodge',{actor:a.id,playerApproved:true});
+   case 'dash':
+   case 'disengage':
+   case 'stand':
+    available();
+    requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Movement options take no target, destination, dice or modifier.');
+    requireThat(c&&a.id===pc.id&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'This movement option is unavailable on this turn.');
+    if(input.kind!=='stand')requireThat(c.economy.action,'There is no action available.');
+    else {
+     requireThat(a.conditions.includes('prone')&&!a.conditions.includes('restrained')&&a.speed>0,'This character cannot stand.');
+     requireThat(c.economy.move>=Math.floor(a.speed/2),'There is insufficient movement to stand.');
+    }
+    return cmd(input.kind,{actor:a.id,playerApproved:true});
    case 'second-wind':
     available();
     requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Second Wind takes no target, dice or modifier.');
@@ -347,6 +359,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    ['dash','disengage','stand'].includes(staged.cmd.type)?{action:staged.cmd.type,movementRemaining:applied.state.combat.economy.move,...(staged.cmd.type==='stand'?{movementCost:d.cost}:staged.cmd.type==='dash'?{movementAdded:applied.state.combat.economy.move-s.combat.economy.move}:{})}:
     staged.cmd.type==='secondWind'?{dice:d.dice,modifier:s.actors[staged.cmd.actor].level,healing:d.hp-s.actors[staged.cmd.actor].hp,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='longRest'?{minutes:d.minutes,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining}:
     staged.cmd.type==='shortRest'?{minutes:d.minutes,hitDice:d.dice,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining,...(d.roller==='player'?{roller:d.roller}:{})}:
