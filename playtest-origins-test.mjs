@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { engine } from './engine.mjs';
+import { srdStep,buildSRDCharacter } from './srd-character.mjs';
+import { waypostDemo } from './web/waypost-demo.mjs';
+const e=engine(()=>0.5),state=waypostDemo(e);state.srdCreation={step:'identity'};
+const step=(k,v)=>state.srdCreation=srdStep(state,k,v);
+step('identity',{name:'Test Fixture',class:'barbarian',species:'aasimar',background:'custom-origin',eligibleAbilities:['str','con','cha'],originFeat:'magic-initiate'});
+step('scores',{method:'standard',scores:{str:8,dex:14,con:13,int:10,wis:12,cha:15},boosts:{cha:2,con:1}});
+const options={size:'medium',skills:['athletics','nature'],backgroundSkills:['insight','survival'],languages:['dwarvish','draconic'],features:{class:{masteries:['greataxe','handaxe']},background:{tool:'herbalism-kit'},feats:{'magic-initiate':{spellList:'wizard',castingAbility:'int',cantrips:['mage-hand','prestidigitation'],spell:'feather-fall'}}}};
+assert.throws(()=>step('training',{...options,backgroundSkills:['athletics','insight']}),/class skills/);
+step('training',options);
+step('gear',{classPackage:'a',backgroundPackage:'b',weapon:'greataxe'});
+const p=buildSRDCharacter(state.srdCreation);
+assert.deepEqual(p.resistances,['necrotic','radiant']); assert(p.toolProficiencies.includes('herbalism-kit'));assert.equal(p.characterPlan.choices.feats[0].selected.spell,'feather-fall');assert.equal(p.maxHp,14);assert.equal(p.ac,14);assert.equal(p.gold,65);
+assert.equal(p.characterPlan.casting.originSpells[0].id,'light');
+assert.equal(p.characterPlan.pactSlots,0);assert(p.manualFeatures.some(x=>x.includes('Healing Hands')));assert(!p.characterPlan.features.includes('celestial-revelation'));
+const outcome=e.resolve(state,{id:'custom-aasimar-fixture',type:'finalizeSRDCharacter',expectedRevision:state.revision,playerApproved:true});assert.equal(outcome.state.actors.pc.species,'aasimar');
+console.log('Experimental origin and freely selected SRD feat fixture validated.');

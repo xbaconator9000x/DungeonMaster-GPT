@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';import {waypostDemo} from './web/waypost-demo.mjs';
+import {chatGateway} from './chat-gateway.mjs';import {writeSave,readSave} from './save-store.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';
+const e=engine(()=>.5),s=waypostDemo(e),a=s.actors.pc;
+a.characterFinalized=true;a.characterPlan={choices:{feats:[{id:'magic-initiate',selected:{cantrips:['guidance']}}]}};a.skills=['investigation'];a.ability.cha=1;a.ability.int=2;
+const dir=mkdtempSync(join(tmpdir(),'skill-check-'));
+try {
+ const path=join(dir,'save.json');writeSave(path,s,{create:true});const g=chatGateway(path,e);
+ const p=g.preview(s.revision,{kind:'skill-check',skill:'investigation',dc:15,reason:'Fixture',guidance:true});
+ const r=g.commit(p.requestId,'player-intent');assert.deepEqual(r.outcome,{skill:'investigation',d20:11,modifier:4,guidance:3,total:18,success:true});
+ assert(!Object.hasOwn(r.outcome,'dc'));assert.equal(readSave(path,e.validate).revision,r.revision);
+ const q=g.preview(r.revision,{kind:'skill-check',skill:'arcana',dc:17,reason:'Fixture',guidance:true});
+ assert.deepEqual(g.commit(q.requestId,'player-intent').outcome,{skill:'arcana',d20:11,modifier:2,guidance:3,total:16,success:false});
+ const playerReq=g.preview(r.revision+1,{kind:'skill-check',skill:'investigation',dc:17,reason:'Fixture player roll',guidance:true,rollByPlayer:true});
+ assert.deepEqual(playerReq.rollRequest,{requestId:playerReq.requestId,skill:'investigation',d20Count:1,mode:'normal',guidance:true,modifier:4});
+ assert(!Object.hasOwn(playerReq.rollRequest,'dc'));
+ assert.throws(()=>g.commit(playerReq.requestId,'player-intent'),/Waiting for the player/);
+ assert.throws(()=>g.commit(playerReq.requestId,'player-intent',{d20:[21],guidance:4}),/requested dice/);
+ assert.throws(()=>g.commit(playerReq.requestId,'player-intent',{d20:[18,19],guidance:4}),/requested dice/);
+ assert.equal(readSave(path,e.validate).revision,r.revision+1);
+ const playerResult=g.commit(playerReq.requestId,'player-intent',{d20:[16],guidance:2});
+ assert.deepEqual(playerResult.outcome,{skill:'investigation',d20:16,modifier:4,guidance:2,total:22,success:true,dice:[16],roller:'player'});
+ assert.throws(()=>g.commit(playerReq.requestId,'player-intent',{d20:[20],guidance:4}),/already been applied/);
+ const z=readSave(path,e.validate);z.actors.pc.characterPlan.choices.feats=[];writeSave(path,z);
+ const noSpell=g.preview(z.revision,{kind:'skill-check',skill:'arcana',dc:15,reason:'Fixture',guidance:true});
+ assert.throws(()=>g.commit(noSpell.requestId,'player-intent'),/Guidance is not known/);
+ assert.equal(readSave(path,e.validate).revision,z.revision);
+} finally {rmSync(dir,{recursive:true,force:true});}
+console.log('Private exploration skill check, Guidance, hidden DC, save and refusal validated.');

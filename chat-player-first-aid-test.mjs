@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const e=engine(()=>.75);
+const step=(s,type,actor,extra={})=>e.resolve(s,{type,actor,id:'test-'+s.revision,expectedRevision:s.revision,...extra});
+function fixture(){
+ let s=e.demo();
+ Object.assign(s.actors.pc,{initiativeModifier:8,skills:['medicine']});
+ s.actors.mira.initiativeModifier=-2;
+ s=step(s,'start',undefined,{participants:['pc','mira','raider']}).state;
+ Object.assign(s.actors.mira,{hp:0,death:{success:1,failure:2,dead:false,stable:false}});return s;
+}
+const cmd={target:'mira',playerApproved:true,rollMode:'player'};
+const s=fixture(),failed=step(s,'firstAid','pc',{...cmd,playerDice:{d20:[1]}});
+assert.equal(failed.details.stable,false);assert.equal(failed.state.combat.economy.action,false);
+assert.deepEqual(failed.state.actors.mira.death,s.actors.mira.death);
+assert.throws(()=>step(s,'firstAid','pc',{...cmd,target:'raider',playerDice:{d20:[20]}}),/dying ally/);
+const poisoned=fixture();poisoned.actors.pc.conditions.push('poisoned');
+assert.equal(e.firstAidRequest(poisoned,{...cmd,type:'firstAid',actor:'pc'}).d20Count,2);
+assert.throws(()=>step(poisoned,'firstAid','pc',{...cmd,playerDice:{d20:[20]}}),/requested First aid dice/);
+assert.equal(step(poisoned,'firstAid','pc',{...cmd,playerDice:{d20:[20,1]}}).details.stable,false);
+const dir=mkdtempSync(join(tmpdir(),'dmgpt-first-aid-')),path=join(dir,'fixture.json'),pending=path+'.chat-pending';
+const cli=(op,input)=>spawnSync(process.execPath,['chat-cli.mjs',op,path,...(input===undefined?[]:[typeof input==='string'?input:JSON.stringify(input)])],{encoding:'utf8'});
+const run=(op,input)=>{const r=cli(op,input);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};
+const read=()=>readFileSync(path,'utf8'),stage=()=>existsSync(pending)?readFileSync(pending,'utf8'):null;
+const reject=(op,input,message)=>{const a=read(),b=stage(),r=cli(op,input);assert.equal(r.status,1);assert.match(r.stderr,message);assert.equal(read(),a);assert.equal(stage(),b)};
+try{
+ writeFileSync(path,JSON.stringify(s));
+ const v=run('resume'),intent={kind:'first-aid',target:'mira',rollByPlayer:true};
+ reject('preview',{revision:v.revision,intent:{...intent,dc:1}},/custom DC/);
+ reject('preview',{revision:v.revision,intent:{...intent,actor:'mira'}},/turn|control/i);
+ reject('preview',{revision:v.revision-1,intent},/save changed/);
+ const before=read(),q=run('preview',{revision:v.revision,intent});
+ assert.equal(q.rollRequest.skill,'medicine');assert.equal(q.rollRequest.d20Count,1);assert.equal(read(),before);
+ assert.deepEqual(run('pending-roll'),{rollRequest:q.rollRequest});
+ reject('commit',{requestId:q.requestId,authorization:'approved',playerDice:{d20:[20]}},/Clear player intent/);
+ reject('commit',{requestId:q.requestId,authorization:'player-intent',playerDice:{d20:[20],modifier:99}},/First aid dice/);
+ const changed=JSON.parse(before);changed.actors.pc.hp--;writeFileSync(path,JSON.stringify(changed));
+ reject('commit',{requestId:q.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/exact private save changed/);
+ writeFileSync(path,before);
+ const out=run('commit-roll','Roll '+q.requestId+' | d20: 20');
+ assert.equal(out.outcome.stable,true);assert.equal(out.view.combat.action,false);
+ const after=JSON.parse(read());assert.equal(after.actors.mira.hp,0);
+ assert.deepEqual(after.actors.mira.death,{success:0,failure:0,dead:false,stable:true});
+ assert.deepEqual(run('resume'),out.view);
+ reject('commit',{requestId:q.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/already been applied/);
+ console.log('Chat first aid: failure spends action, success stabilizes without healing; CLI receipt, stale, ownership, spoof, replay and cold resume passed.');
+}finally{rmSync(dir,{recursive:true,force:true})}

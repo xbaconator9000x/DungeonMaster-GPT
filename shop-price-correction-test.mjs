@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';
+import {waypostDemo} from './web/waypost-demo.mjs';
+import {chatGateway} from './chat-gateway.mjs';
+import {writeSave,readSave} from './save-store.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const e=engine(()=>.5);let s=waypostDemo(e);s.srdCreation={step:'identity'};
+const op=(type,v)=>{const r=e.resolve(s,{type,...v,id:'fixture-'+s.revision,expectedRevision:s.revision});s=r.state;return r.details};
+const step=(step,value)=>op('srdCreationStep',{step,value,playerApproved:true});
+step('identity',{name:'Fixture',class:'warlock',species:'dwarf',background:'custom-origin',eligibleAbilities:['cha','con','wis'],originFeat:'alert'});
+step('scores',{method:'standard',scores:{str:8,dex:14,con:13,int:10,wis:12,cha:15},boosts:{cha:2,con:1}});
+step('training',{size:'medium',skills:['arcana','deception'],backgroundSkills:['insight','survival'],languages:['dwarvish','giant'],features:{class:{invocation:'armor-of-shadows'},background:{tool:'herbalism-kit'},feats:{alert:{}}}});
+step('gear',{classPackage:'cash',backgroundPackage:'b',purchases:[{id:'potion-of-healing',qty:1}]});
+step('spells',{cantrips:['eldritch-blast','minor-illusion'],prepared:['charm-person','expeditious-retreat']});
+op('finalizeSRDCharacter',{playerApproved:true});
+const v={item:'potion-of-healing',priceCopper:4500,merchant:'Fixture shop',reason:'Reviewed bargain'};
+assert.throws(()=>op('shopPriceAdjustment',{...v,actor:'pc',priceCopper:1,dmApproved:true,playerApproved:true}),/invalid reviewed/);
+assert.throws(()=>op('shopPriceAdjustment',{...v,actor:'pc',dmApproved:true,playerApproved:false}),/approved private/);
+const dir=mkdtempSync(join(tmpdir(),'shop-correction-'));
+try{
+ const path=join(dir,'campaign.json');writeSave(path,s,{create:true});const g=chatGateway(path,e);
+ const p=g.preview(s.revision,{kind:'shop-price-adjustment',...v});
+ assert.equal(p.needsApproval,true);
+ assert.throws(()=>g.commit(p.requestId,'player-intent'),/explicitly approve/);
+ const result=g.commit(p.requestId,'approved');assert.equal(result.saved,true);
+ const save=readSave(path,e.validate);assert.equal(save.actors.pc.gold,105);assert.equal(save.actors.pc.inventory[0].qty,1);
+ const again=g.preview(result.revision,{kind:'shop-price-adjustment',...v});
+ assert.throws(()=>g.commit(again.requestId,'approved'),/immediately/);
+ assert.equal(readSave(path,e.validate).actors.pc.gold,105);
+}finally{rmSync(dir,{recursive:true,force:true});}
+console.log('Approved price rewind validated in real gateway; duplicate/no approval rejected.');
