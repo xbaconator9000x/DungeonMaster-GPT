@@ -42,6 +42,7 @@ export function formatChatHud(view) {
   else if(c.reaction)lines.push('**Your decision:** '+(c.reaction==='shield'?(view.shieldReaction?.trigger==='weapon-attack'?'Shield against the incoming hit':view.shieldReaction?.trigger==='spell-attack'?'Shield against the incoming spell hit':'Shield against Magic Missile'):c.reaction==='deflect'?'Deflect Attack':'Opportunity attack')+' or decline.');
   else if(c.waitingForPlayer)lines.push('Movement '+c.movement+' ft · Action '+yes(c.action)+' · Bonus '+yes(c.bonus));
   if(c.sharedChoices?.length)lines.push('Shared turn: '+c.sharedChoices.slice(0,4).map(a=>text(a.name)).join(', '));
+  if(c.attackHelp?.length)lines.push('Attack Help: '+c.attackHelp.map(g=>text(g.helperName)+' distracted '+text(g.targetName)).join(', '));
   if(c.targets?.length)lines.push('Visible: '+c.targets.slice(0,6).map(t=>text(t.name)).join(', '));
  }
  if(view.shield)lines.push('Shield: +5 AC until the start of your next turn; immune to Magic Missile.');

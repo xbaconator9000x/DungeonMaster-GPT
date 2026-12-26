@@ -249,6 +249,7 @@ export function engine(random=Math.random){
   }
   if(s.combat){const c=s.combat;check(c.playerDeathSaves===undefined||c.playerDeathSaves===true,"invalid player death save mode");check(c.playerConcentrationSaves===undefined||c.playerConcentrationSaves===true,"invalid player concentration mode");if(c.deathSavePending!==undefined){const q=c.deathSavePending,a=s.actors[q?.actor];check(c.playerDeathSaves===true&&q&&Object.keys(q).length===2&&q.round===c.round&&q.actor===c.order[c.index]&&!c.pending&&a?.control==="player"&&!a.pet&&a.hp===0&&!a.death.dead&&!a.death.stable,"invalid pending player death save")}check(int(c.round,1,100000)&&int(c.index,0,c.order.length-1)&&new Set(c.order).size===c.order.length&&c.order.every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])),"invalid initiative");check(c.economy&&typeof c.economy.action==="boolean"&&typeof c.economy.bonus==="boolean"&&int(c.economy.move,0,1000),"invalid action economy");if(c.group){const g=c.group,t=turnGroup(s);check(t&&t.owner===g.owner&&JSON.stringify(t.ids)===JSON.stringify(g.ids)&&Array.isArray(g.done)&&new Set(g.done).size===g.done.length&&g.done.every(id=>g.ids.includes(id))&&!g.done.includes(c.order[c.index])&&g.ids.every(id=>g.economies[id]&&typeof g.economies[id].action==="boolean"&&typeof g.economies[id].bonus==="boolean"&&int(g.economies[id].move,0,1000)),"invalid shared turn")}if(c.pending){const p=c.pending;check(Array.isArray(p.reactors)&&p.reactors.length>0&&new Set(p.reactors).size===p.reactors.length&&p.reactors.every(id=>c.order.includes(id)&&c.reactions[id]),"invalid pending reaction actors");if(p.type==="deflect"){check(p.attacker===c.order[c.index]&&c.order.includes(p.target)&&p.attack&&p.reactors.every(id=>deflectors(s,s.actors[p.attacker],s.actors[p.target]).includes(id)),"invalid deflect pending");attackReady(s,s.actors[p.attacker],s.actors[p.target],p.attack)}else check(p.type==="opportunity"&&p.mover===c.order[c.index]&&Array.isArray(p.path)&&p.path.length>0,"invalid pending opportunity");}}
   check(Array.isArray(s.events)&&s.events.length===s.revision&&s.events.every((e,i)=>e.revision===i+1),"event sequence invalid");
+  if(s.combat)activeAttackHelp(s);
   if(s.events.at(-1)?.details?.missileShieldPending===true)check(s.missileShieldPending!==undefined,"missing pending Shield reaction");
   if(s.missileShieldPending!==undefined){
    const q=s.missileShieldPending,last=s.events.at(-1),cmd=last?.command,d=last?.details,c=s.combat,a=s.actors[q?.actor],caster=c?.order[c.index];
@@ -614,7 +615,33 @@ export function engine(random=Math.random){
  function speed(a){return has(a,"restrained","stunned","paralyzed","unconscious")?0:a.speed}
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
  function dodgeActive(s,a){return !!s.combat?.order.includes(a.id)&&!!a.dodging&&capable(a)&&speed(a)>0}
- function attackMode(s,a,t,mode,ranged=false,extraDis=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(s,t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
+ // Attack Help is derived from committed combat evidence, so old saves remain compatible.
+ function activeAttackHelp(s){
+  const c=s.combat;if(!c)return [];
+  const start=s.events.findLastIndex(e=>e.command?.type==="start");if(start<0)return [];
+  const grants=new Map(),spent=new Set();
+  for(const e of s.events.slice(start+1)){
+   const g=e.details?.helpGrant,u=e.details?.helpUse??e.details?.attack?.helpUse;
+   if(g){const h=s.actors[g.helper],t=s.actors[g.target];
+    check(e.command.type==="helpAttack"&&g.helper===e.command.actor&&g.target===e.command.target&&int(g.round,1,c.round)&&h&&t&&c.order.includes(h.id)&&c.order.includes(t.id)&&hostile(h,t),"invalid attack Help grant");
+    grants.set(e.revision,{...g,revision:e.revision});
+   }
+   if(u){const a=s.actors[u.actor],t=s.actors[u.target];check(a&&t&&["attack","cast","deflectAttack","opportunity","shieldWeaponAttack","shieldSpellAttack"].includes(e.command.type)&&Array.isArray(u.grants)&&u.grants.length>0&&new Set(u.grants).size===u.grants.length,"invalid attack Help use");
+    for(const r of u.grants){const g=grants.get(r);check(g&&!spent.has(r)&&g.target===t.id&&g.helper!==a.id&&!hostile(s.actors[g.helper],a),"invalid attack Help consumption");spent.add(r)}
+   }
+  }
+  const startIndex=id=>c.order.indexOf(s.actors[id].pet?.owner??id),turnIndex=c.group?c.order.indexOf(c.group.owner):c.index;
+  return [...grants.values()].filter(g=>!spent.has(g.revision)&&(g.round===c.round||g.round===c.round-1&&turnIndex<startIndex(g.helper)));
+ }
+ function helpForAttack(s,a,t){return activeAttackHelp(s).filter(g=>g.target===t.id&&g.helper!==a.id&&!hostile(s.actors[g.helper],a))}
+ function helpUse(s,a,t){const grants=helpForAttack(s,a,t).map(g=>g.revision);return grants.length?{helpUse:{actor:a.id,target:t.id,grants}}:{}}
+ function helpAttackReady(s,id,target){const a=active(s,id),t=entity(s,target),c=s.combat;petActionAllowed(s,a,"help");
+  check(c.economy.action,"resource unavailable: action");
+  check(c.order.includes(t.id)&&t.hp>0&&!t.death.dead&&hostile(a,t)&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total,"Help requires a hostile visible target within 5 feet");
+  check(c.order.some(id=>id!==a.id&&!hostile(a,s.actors[id])&&!s.actors[id].death.dead),"Help requires another ally");
+  return {a,t};
+ }
+ function attackMode(s,a,t,mode,ranged=false,extraDis=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,helpForAttack(s,a,t).length>0||has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(s,t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
@@ -694,7 +721,7 @@ export function engine(random=Math.random){
    }
    concentration=["attack","opportunity"].includes(cmd.type)?hostileHit(s,a,t,dealt,critical):{concentration:harm(s,t,dealt,critical)};
    if(attack.mastery==="sap"&&t.hp>0&&s.combat)t.sapUntil={actor:a.id,round:s.combat.round+1}}
-  return {...r,...(supplied?{roller:"player",submittedDamage:supplied.damage}:{}),attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,...concentration,targetHp:t.hp};
+  return {...r,...helpUse(s,a,t),...(supplied?{roller:"player",submittedDamage:supplied.damage}:{}),attackName:attack.name,attackId:attack.id??null,mode,total,blessBonus,cover,heightBonus,hit,critical,damageDice:dice,rawDamage:raw,damage:dealt,...concentration,targetHp:t.hp};
  }
  function spellCastContext(s,cmd){
     const a=active(s,cmd.actor),c=s.combat;check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","eldritch-blast","bless"].includes(cmd.spell),"spell unsupported");
@@ -969,6 +996,7 @@ export function engine(random=Math.random){
    case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"},true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"}))}}if(details.concentrationPending){details.reactionAttackSource=attacker.id;details.reactionAttackTarget=target.id}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
+   case "helpAttack":{const {a,t}=helpAttackReady(s,cmd.actor,cmd.target);spend(c,"action");details.helpGrant={helper:a.id,target:t.id,round:c.round};break}
    case "dodge":{active(s,a.id);spend(c,"action");a.dodging=true;break}
    case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
    case "condition":{check(a&&typeof cmd.reason==="string"&&cmd.reason.trim()&&cmd.dmApproved===true&&["prone","poisoned","blinded","restrained","incapacitated","stunned","paralyzed","unconscious","deafened"].includes(cmd.condition)&&["apply","remove"].includes(cmd.change),"invalid condition adjudication");
@@ -986,7 +1014,7 @@ export function engine(random=Math.random){
     const hit=r.value===20||r.value!==1&&r.total>=effectiveAc(s,a)+r.cover;
     const concentration=hit?hostileHit(s,attacker,a,r.damage,r.critical):{concentration:null};
     if(hit&&attack.mastery==="sap"&&a.hp>0)a.sapUntil={actor:attacker.id,round:c.round+1};
-    Object.assign(details,{...r,hit,critical:hit&&r.critical,damageDice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:attacker.id,reactionAttackTarget:a.id});break
+    Object.assign(details,{...r,...helpUse(s,attacker,a),hit,critical:hit&&r.critical,damageDice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:attacker.id,reactionAttackTarget:a.id});break
    }
    case "shieldSpellAttack":{
     const q=s.spellShieldPending;check(q&&q.actor===a?.id&&q.revision===s.revision&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&canShield(s,a)&&!Object.hasOwn(cmd,"playerDice"),"invalid Shield reaction");
@@ -995,7 +1023,7 @@ export function engine(random=Math.random){
     const r=q.result,caster=entity(s,q.caster),previous=s.events.at(-1).command;
     const hit=r.value===20||r.value!==1&&r.total>=effectiveAc(s,a)+r.cover;
     const concentration=hit?hostileHit(s,caster,a,r.damage,r.critical):{concentration:null};
-    Object.assign(details,{spell:previous.spell,level:0,attackDice:copy(r.dice),value:r.value,extra:r.extra,total:r.total,cover:r.cover,heightBonus:r.heightBonus,hit,critical:hit&&r.critical,dice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:caster.id,reactionAttackTarget:a.id});break
+    Object.assign(details,{...helpUse(s,caster,a),spell:previous.spell,level:0,attackDice:copy(r.dice),value:r.value,extra:r.extra,total:r.total,cover:r.cover,heightBonus:r.heightBonus,hit,critical:hit&&r.critical,dice:hit?r.damageDice:[],rawDamage:hit?r.rawDamage:0,damage:hit?r.damage:0,...concentration,targetHp:a.hp,shield:cmd.choice==="shield",reactionAttackSource:caster.id,reactionAttackTarget:a.id});break
    }
    case "shieldMagicMissile":{
     const q=s.missileShieldPending;check(q&&q.actor===a?.id&&q.revision===s.revision&&cmd.playerApproved===true&&["shield","decline"].includes(cmd.choice)&&canShield(s,a)&&!Object.hasOwn(cmd,"playerDice"),"invalid Shield reaction");
@@ -1124,7 +1152,7 @@ export function engine(random=Math.random){
       s.spellShieldPending={actor:t.id,caster:a.id,result:copy(result),before:copy(before),revision:s.revision+1};
       Object.assign(details,{spellShieldPending:true,committedAttack:result,beforeShield:before});break
      }
-     Object.assign(details,{...r,extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,...(hit?hostileHit(s,a,t,n,critical):{concentration:null}),targetHp:t.hp,...(supplied?{roller:"player",attackDice:supplied.dice,submittedDamage:supplied.damage}:{})})
+     Object.assign(details,{...r,...helpUse(s,a,t),extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,...(hit?hostileHit(s,a,t,n,critical):{concentration:null}),targetHp:t.hp,...(supplied?{roller:"player",attackDice:supplied.dice,submittedDamage:supplied.damage}:{})})
     }
     if(spell==="magic-missile"){
      check(ids.length===level+2,"assign every dart");
@@ -1282,5 +1310,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

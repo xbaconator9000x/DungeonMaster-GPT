@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -33,6 +33,7 @@ export function chatGateway(path,e=engine()) {
   const publicName=id=>mapIds.has(id)?s.actors[id]?.name:null;
   const turn=current(s), waiting=c&&e.playerControlled(s.actors[turn]);
   const involved=c?new Set(c.order):null;
+  const visibleHelp=e.activeAttackHelp(s).filter(g=>s.actors[g.helper].control!=='enemy'&&mapIds.has(g.helper)&&mapIds.has(g.target)).map(g=>({helper:g.helper,helperName:publicName(g.helper),target:g.target,targetName:publicName(g.target)}));
   const checkpoint=e.hud(s).sessionCheckpoint;
   const clock=s.clock;
   const objective=s.campaign?.id==='waypost-mini'&&s.quests.lantern?{title:'Return the waypost lantern',complete:s.quests.lantern.status==='completed'}:null;
@@ -48,6 +49,7 @@ export function chatGateway(path,e=engine()) {
     ...(waiting&&!c.pending&&!s.concentrationSavePending&&c.group?{sharedChoices:c.group.ids.filter(id=>id!==turn&&!c.group.done.includes(id)&&e.playerControlled(s.actors[id])).map(id=>({id,name:s.actors[id].name}))}:{}),
     ...(waiting&&c.deathSavePending?{deathSave:{successes:s.actors[turn].death.success,failures:s.actors[turn].death.failure,needsRoll:true}}:{}),
     ...(waiting&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending?{movement:c.economy.move,action:c.economy.action,bonus:c.economy.bonus}:{}),
+    ...(visibleHelp.length?{attackHelp:visibleHelp}:{}),
     targets:(m.tokens??[]).filter(t=>t.control==='enemy'&&involved.has(t.id)&&s.actors[t.id].hp>0).map(t=>({id:t.id,name:t.name,position:{x:t.pos.x,y:t.pos.y}}))
    }:null,
    encounters:!c&&s.campaign?.id==='waypost-mini'&&s.activeMap==='waypost'&&s.actors.sentinel?.hp>0&&!s.world.waypostPeaceful?[{id:'sentinel',name:'Scrap Sentinel'}]:[],
@@ -90,6 +92,12 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'help-attack':
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','target'].includes(k)),'Help takes only an actor and target.');
+    requireThat(c&&view(s).combat.targets.some(t=>t.id===input.target),'Choose a visible enemy participating in this combat.');
+    e.helpAttackReady(s,a.id,input.target);
+    return cmd('helpAttack',{actor:a.id,target:input.target,playerApproved:true});
    case 'dodge':
     available();
     requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Dodge takes no target, destination, dice or modifier.');
@@ -304,7 +312,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='finalize-character'?{sheet:projected.creation.sheet}:{}),
     ...(intent.kind==='ruling'?{ruling:{intent:cmd.intent,decision:cmd.decision,explanation:cmd.reason,reference:cmd.ruleReference,conditions:cmd.conditions??null,...(cmd.reviewedEffect?{proposedManualUpgrade:cmd.reviewedEffect}:{})}}:{}),
     ...(intent.kind==='companion-upgrade'?{upgrade:{companion:s.actors[cmd.actor].name,name:cmd.edits[0].name,description:cmd.edits[0].description,automatedEffects:false}}:{}),
-    ...(intent.kind==='attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
+    ...(intent.kind==='attack'||intent.kind==='help-attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
@@ -362,6 +370,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='helpAttack'?{action:'help-attack',actor:staged.cmd.actor,target:staged.cmd.target}:
     staged.cmd.type==='dodge'?{action:'dodge',actor:staged.cmd.actor,dodging:e.dodgeActive(applied.state,applied.state.actors[staged.cmd.actor])}:
     ['dash','disengage','stand'].includes(staged.cmd.type)?{action:staged.cmd.type,movementRemaining:applied.state.combat.economy.move,...(staged.cmd.type==='stand'?{movementCost:d.cost}:staged.cmd.type==='dash'?{movementAdded:applied.state.combat.economy.move-s.combat.economy.move}:{})}:
     staged.cmd.type==='secondWind'?{dice:d.dice,modifier:s.actors[staged.cmd.actor].level,healing:d.hp-s.actors[staged.cmd.actor].hp,hp:d.hp,remaining:d.remaining}:
