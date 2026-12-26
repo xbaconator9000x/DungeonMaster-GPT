@@ -147,6 +147,11 @@ Initiative and other unreviewed rolls remain manual/general dice-tray support.
   broader invocation effects are not automated here.
 * `drink-potion` consumes one supported Potion of Healing and heals the
   bounded engine amount; combat use consumes the bonus action.
+* `second-wind` lets the main level-one Fighter spend one tracked use and
+  their bonus action on their own combat turn. The engine rolls 1d10 + level
+  and reports actual healing after the maximum-HP cap. Preview is read-only;
+  commit with player intent, not player dice. No out-of-combat use or
+  higher-level Fighter rider is automated through this chat action.
 * `minor-illusion` is a bounded static visual image outside combat within
   range of a visible position; one-minute expiry. It does not impose
   automatic distraction, move NPCs or alter their health or attitudes.

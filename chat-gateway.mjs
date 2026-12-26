@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','short-rest','long-rest','drink-potion','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','dodge','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -93,6 +93,11 @@ export function chatGateway(path,e=engine()) {
    case 'dodge':
     available();requireThat(c&&c.economy.action,'There is no action available to Dodge.');
     return cmd('dodge',{actor:a.id,playerApproved:true});
+   case 'second-wind':
+    available();
+    requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Second Wind takes no target, dice or modifier.');
+    requireThat(c&&c.economy.bonus&&a.id===pc.id&&!a.pet&&a.class==='fighter'&&a.level===1&&a.resources?.secondWind?.current>0&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'Second Wind is unavailable on this turn.');
+    return cmd('secondWind',{actor:a.id,playerApproved:true});
    case 'begin':
     requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
     return cmd('start',{participants:[pc.id,input.target],playerDeathSaves:true,playerConcentrationSaves:true});
@@ -342,6 +347,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='secondWind'?{dice:d.dice,modifier:s.actors[staged.cmd.actor].level,healing:d.hp-s.actors[staged.cmd.actor].hp,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='longRest'?{minutes:d.minutes,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining}:
     staged.cmd.type==='shortRest'?{minutes:d.minutes,hitDice:d.dice,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining,...(d.roller==='player'?{roller:d.roller}:{})}:
     staged.cmd.type==='reportWaypost'?{returnedLantern:d.returnedLantern,peaceful:d.peaceful,xp:d.xp,gold:d.gold,totalXP:d.totalXP,totalGold:d.totalGold}:
