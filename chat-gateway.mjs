@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -92,6 +92,13 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'first-aid': {
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','target','rollByPlayer'].includes(k))&&(input.rollByPlayer===undefined||typeof input.rollByPlayer==='boolean'),'First aid takes a target and optional player roll, not a custom DC.');
+    requireThat(view(s).party.some(t=>t.id===input.target),'Choose a visible party member.');
+    const action=cmd('firstAid',{actor:a.id,target:input.target,playerApproved:true,...(input.rollByPlayer?{rollMode:'player'}:{})});
+    e.firstAidRequest(s,action);return action;
+   }
    case 'hide': {
     available();
     requireThat(Object.keys(input).every(k=>['kind','actor','dmReviewed','rollByPlayer'].includes(k))&&input.dmReviewed===true,'Hide requires DM review, not a custom roll/DC.');
@@ -281,6 +288,7 @@ export function chatGateway(path,e=engine()) {
    case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
    case 'savingThrow':request=e.playerSavingRequest(s,cmd);break;
    case 'guidedSkillCheck':request=e.guidedSkillRequest(s,cmd);break;
+   case 'firstAid':request=e.firstAidRequest(s,cmd);break;
    case 'hide':request=e.hideRequest(s,cmd);break;
    default:return;
   }
@@ -360,7 +368,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(requestId!==undefined,'This turn has already been applied or the receipt is invalid.');
    const staged=verifiedStage(s,requestId);
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','hide','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
+   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','firstAid','hide','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
@@ -384,6 +392,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='playerHealingWord'?{spell:d.spell,source:d.source,roller:d.roller,level:d.level,healingDice:d.dice,modifier:d.modifier,healing:d.healing,hp:d.hp,target:d.target}:
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
+    staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='hide'?{action:'hide',hidden:d.hidden,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='withdrawHide'?{action:'withdraw-hide',hidden:false}:
     staged.cmd.type==='helpAttack'?{action:'help-attack',actor:staged.cmd.actor,target:staged.cmd.target}:

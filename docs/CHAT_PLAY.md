@@ -275,3 +275,16 @@ The engine requires the helper to be a capable, visible ally on the active map, 
 ### Combat Hide (reviewed cover subset)
 
 Preview `{"kind":"hide","dmReviewed":true,"rollByPlayer":true}` for the current main player's unused action. DM review confirms this is a suitable attempt and the engine checks every eligible hostile combatant's sight and at least three-quarters or total cover. The fixed DC is 15; Stealth proficiency and Dexterity apply, and poison or supported noisy armour imposes disadvantage. Use the same dice tray, without Guidance for this bounded action. Success stores the exact Stealth total privately for reviewed discovery; failure still spends the action. The player's tracker shows Hidden, not private enemy information. The NPC planner does not automatically target their exact square. Ordinary weapon attacks clear hiding after the actual roll, verbal spells clear it before resolution, and movement into any exposed cell, incapacity or combat ending clears it. Use `{"kind":"withdraw-hide"}` on the player's turn to abandon it, without restoring the action. For a DM-confirmed discovery, noise or unsupported transition, the private engine `revealHide` command requires `dmApproved:true` and `reason:'found'|'noise'|'unsupported'`. The engine does not simulate enemy search paths or guessed-square attacks, hearing, facing, darkness, special senses, Rogue bonus-action Hide, stealth-specific temporary spell effects or general Invisibility; those require separate explicit rulings. The conservative geometry treats any exposure as discovery and does not model an attacker stepping into view without being noticed. See [2024 Hide](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary#HideAction).
+
+### Combat first aid
+
+For a conscious main player whose combat action is available, preview
+`{"kind":"first-aid","target":"ALLY_ID","rollByPlayer":true}` and use the
+existing request-bound d20 receipt. Omit `rollByPlayer` to use engine dice.
+The engine checks a reachable dying party member within 5 feet, sets a
+fixed DC 10 Wisdom (Medicine) check, and spends the action even on failure.
+A success resets death-save counters and stabilizes the ally at 0 HP; it
+does not heal or wake them. Poisoned imposes disadvantage. No remote,
+enemy, self, already stable, or dead targets. Healer's kits, noncombat
+first aid, Guidance on this action, and other special modifiers are
+not automated here.

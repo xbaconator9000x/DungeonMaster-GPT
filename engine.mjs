@@ -639,6 +639,13 @@ export function engine(random=Math.random){
   const disadvantage=noisyArmor||has(a,"poisoned");
   return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+(a.skills?.includes("stealth")?a.proficiency:0)};
  }
+ function firstAidRequest(s,cmd){
+  const a=active(s,cmd.actor),c=s.combat,t=entity(s,cmd.target);
+  check(cmd.type==="firstAid"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&!c.pending&&!c.deathSavePending&&c.economy.action,"First aid requires the current player's unused action");
+  check(t.id!==a.id&&c.order.includes(t.id)&&!hostile(a,t)&&t.hp===0&&!t.death.dead&&!t.death.stable&&distance3(s,a.pos,t.pos)<=5&&coverBetween(s,a.pos,t.pos).visible,"Choose a reachable dying ally within 5 feet");
+  const disadvantage=has(a,"poisoned");
+  return {skill:"medicine",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.wis+(a.skills?.includes("medicine")?a.proficiency:0)};
+ }
  function endHiding(a,details,reason){if(a?.hiding){delete a.hiding;(details.hideEnded??=[]).push({actor:a.id,reason})}}
  function updateHiding(s,cmd,details){
   const a=cmd.actor?s.actors[cmd.actor]:null;
@@ -1035,6 +1042,14 @@ export function engine(random=Math.random){
    case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);if(cmd.rollMode==="player"){const req=playerWeaponRequest(s,cmd);suppliedAttackDice(req,cmd.playerDice);cmd={...cmd,weaponRollRequest:req}}else check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"},true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,{...q.attack,type:"attack"}))}}if(details.concentrationPending){details.reactionAttackSource=attacker.id;details.reactionAttackTarget=target.id}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
+   case "firstAid":{
+    const q=firstAidRequest(s,cmd),t=entity(s,cmd.target);let r;
+    if(cmd.rollMode==="player"){const p=cmd.playerDice;check(p&&Object.keys(p).join(",")==="d20"&&Array.isArray(p.d20)&&p.d20.length===q.d20Count&&p.d20.every(n=>int(n,1,20)),"submit exactly the requested First aid dice");r={dice:copy(p.d20),value:Math.min(...p.d20)};}
+    else{check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected First aid dice");r=d20(q.d20Count===2?-1:0);}
+    spend(c,"action");const total=r.value+q.modifier,stable=total>=10;
+    if(stable)t.death={success:0,failure:0,dead:false,stable:true};
+    Object.assign(details,{target:t.id,dice:r.dice,d20:r.value,modifier:q.modifier,total,stable});break
+   }
    case "hide":{const q=hideRequest(s,cmd),mode=q.mode==="disadvantage"?-1:0;let r;if(cmd.rollMode==="player"){const p=cmd.playerDice;check(p&&Object.keys(p).join(",")==="d20"&&Array.isArray(p.d20)&&p.d20.length===q.d20Count&&p.d20.every(n=>int(n,1,20)),"submit exactly the requested Hide dice");r={dice:copy(p.d20),value:Math.min(...p.d20)};}else{check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected Hide dice");r=d20(mode)}spend(c,"action");const total=r.value+q.modifier,hidden=total>=15;if(hidden)a.hiding={revision:s.revision+1,total};Object.assign(details,{dice:r.dice,d20:r.value,modifier:q.modifier,total,hidden});break}
    case "withdrawHide":{check(c&&a?.control==="player"&&a.hiding&&cmd.playerApproved===true&&!c.pending&&c.order[c.index]===a.id,"no active Hide to withdraw");endHiding(a,details,"withdrawn");break}
    case "revealHide":{check(c&&a?.hiding&&cmd.dmApproved===true&&["noise","found","unsupported"].includes(cmd.reason),"reviewed Hide discovery required");endHiding(a,details,cmd.reason);break}
@@ -1355,5 +1370,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
