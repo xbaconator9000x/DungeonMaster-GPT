@@ -639,6 +639,25 @@ export function engine(random=Math.random){
   const disadvantage=noisyArmor||has(a,"poisoned");
   return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+(a.skills?.includes("stealth")?a.proficiency:0)};
  }
+ // A deliberately narrow reviewed starter loadout, not imported character snapshots.
+ function chatGearReady(s,cmd){
+  const a=entity(s,cmd.actor),eq=a.equipment;
+  check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.dmReviewed===true,"Gear changes require a conscious player and DM review outside combat");
+  check(a.characterFinalized&&a.status==="starter-supported"&&a.class==="fighter"&&a.level===1&&a.species==="human"&&a.background==="soldier"&&a.feats?.includes("defense")&&eq?.armor==="chain-mail"&&typeof eq.shield==="boolean"&&!a.mageArmor&&!a.attackOptions,"Only the reviewed level-one chain-mail Fighter loadout is supported");
+  const specs={longsword:{id:"longsword",name:"Longsword",sides:8,type:"slashing",mastery:"sap"},mace:{id:"mace",name:"Mace",sides:6,type:"bludgeoning",mastery:"sap"}};
+  const attackFor=id=>{const w=specs[id];return {id:w.id,name:w.name,bonus:a.ability.str+2,dice:1,sides:w.sides,mod:a.ability.str,range:5,type:w.type,melee:true,mastery:w.mastery}};
+  const owns=id=>a.inventory.filter(i=>i.id===id&&i.qty===1&&!i.attuned&&!i.ruleRef).length===1;
+  check(Object.hasOwn(specs,eq.weapon)&&owns(eq.weapon)&&owns("chain-mail")&&(!eq.shield||owns("shield"))&&a.ac===17+(eq.shield?2:0)&&a.proficiency===2&&Object.entries(attackFor(eq.weapon)).every(([k,v])=>a.attack[k]===v)&&Object.keys(a.attack).length===Object.keys(attackFor(eq.weapon)).length,"The current equipment/AC/attack snapshot is not the reviewed loadout");
+  check(cmd.slot==="shield"||cmd.slot==="weapon","Choose shield or weapon");
+  const next={...eq};if(cmd.slot==="shield"){
+   check(typeof cmd.value==="boolean"&&eq.shield!==cmd.value&&owns("shield"),"Choose a different owned shield state");
+   next.shield=cmd.value;
+  }else{
+   check(typeof cmd.value==="string"&&Object.hasOwn(specs,cmd.value)&&cmd.value!==eq.weapon&&owns(cmd.value)&&a.masteries.includes(cmd.value),"Choose a different owned reviewed one-handed weapon");
+   next.weapon=cmd.value;
+  }
+  return {equipment:next,ac:17+(next.shield?2:0),attack:attackFor(next.weapon)};
+ }
  function chatTransferReady(s,cmd){
   const a=entity(s,cmd.actor),t=entity(s,cmd.target);
   check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&cmd.playerApproved===true,"Item handoff requires the player outside combat");
@@ -646,7 +665,7 @@ export function engine(random=Math.random){
   check(typeof cmd.item==="string"&&int(cmd.qty,1,1000),"Invalid handoff quantity or item");
   check(cmd.item!=="waypost-lantern","Deliver the Waypost lantern through its quest handover");
   const item=a.inventory.find(i=>i.id===cmd.item),existing=t.inventory.find(i=>i.id===cmd.item);
-  check(item&&item.qty>=cmd.qty&&!item.equipped&&!item.attuned,"Choose a sufficient unequipped, unattuned stack");
+  check(item&&item.qty>=cmd.qty&&!item.equipped&&!item.attuned&&a.equipment?.weapon!==cmd.item&&a.equipment?.armor!==cmd.item&&!(cmd.item==="shield"&&a.equipment?.shield),"Choose a sufficient unequipped, unattuned stack");
   check(!existing||(!existing.equipped&&!existing.attuned&&JSON.stringify(existing.ruleRef??null)===JSON.stringify(item.ruleRef??null)),"Incompatible recipient stack");
   check((existing?.qty??0)+cmd.qty<=100000,"Recipient stack is full");
   if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);
@@ -1086,6 +1105,7 @@ export function engine(random=Math.random){
     else a.conditions=a.conditions.filter(x=>x!==cmd.condition);details.conditions=a.conditions;break}
    case "secondWind":{active(s,a.id);check(a.class==="fighter"&&a.resources?.secondWind?.current>0,"Second Wind unavailable");spend(c,"bonus");a.resources.secondWind.current--;const dice=roll(1,10),n=dice[0]+a.level;heal(a,n);Object.assign(details,{dice,healing:n,hp:a.hp,remaining:a.resources.secondWind.current});break}
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
+   case "chatGear":{const q=chatGearReady(s,cmd);a.equipment=q.equipment;a.ac=q.ac;a.attack=q.attack;Object.assign(details,q);break}
    case "chatTransferItem":Object.assign(details,chatTransferReady(s,cmd));
    // Share the existing inventory transaction after the stricter chat checks.
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");item.qty-=cmd.qty;const target=t.inventory.find(i=>i.id===cmd.item);if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
@@ -1406,5 +1426,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

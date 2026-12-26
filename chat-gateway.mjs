@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -92,6 +92,12 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'change-gear': {
+    available();
+    requireThat(Object.keys(input).every(k=>['kind','actor','slot','value','dmReviewed'].includes(k))&&input.dmReviewed===true,'Gear change requires DM review and only slot/value.');
+    const action=cmd('chatGear',{actor:a.id,slot:input.slot,value:input.value,dmReviewed:true,playerApproved:true});
+    e.chatGearReady(s,action);return action;
+   }
    case 'give-item': {
     available();
     requireThat(Object.keys(input).every(k=>['kind','actor','target','item','quantity'].includes(k)),'Handoff takes only a companion, item and quantity.');
@@ -339,7 +345,7 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','change-gear'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s),rollRequest=publicRollRequest(s,cmd,requestId);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
@@ -350,6 +356,7 @@ export function chatGateway(path,e=engine()) {
     ...(intent.kind==='attack'||intent.kind==='help-attack'||intent.kind==='begin'?{target:projected.combat?.targets.find(t=>t.id===cmd.target)?.name??projected.encounters.find(t=>t.id===intent.target)?.name}:{}),
     ...(cmd.type==='guidedSkillCheck'&&cmd.help?{helper:projected.party.find(p=>p.id===cmd.help.helper)?.name}:{}),
     ...(intent.kind==='give-item'?{handoff:e.chatTransferReady(s,cmd)}:{}),
+    ...(intent.kind==='change-gear'?{gear:e.chatGearReady(s,cmd)}:{}),
     ...(intent.kind==='move'?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
@@ -408,6 +415,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
     staged.cmd.type==='administerPotion'?{action:'administer-potion',item:d.item,target:d.target,dice:d.dice,healing:d.healing,hp:d.hp,remaining:d.remaining}:
+    staged.cmd.type==='chatGear'?{action:'change-gear',equipment:d.equipment,ac:d.ac,attack:d.attack}:
     staged.cmd.type==='chatTransferItem'?{action:'give-item',item:d.item,quantity:d.quantity,target:d.target,giverRemaining:d.giverRemaining,recipientQuantity:d.recipientQuantity}:
     staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:
     staged.cmd.type==='hide'?{action:'hide',hidden:d.hidden,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:

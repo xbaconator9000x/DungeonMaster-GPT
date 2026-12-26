@@ -314,3 +314,23 @@ dying companion to positive HP. Narrate the result only after commit.
 Use `drink-potion` for self-use and `give-item` to transfer a bottle without
 using it. Other potion types and companion-administered doses are not
 automated by this command.
+
+### Reviewed starter equipment changes
+
+Outside combat, the finalized, supported level-one Human Soldier Fighter can
+change the shield state or select the owned longsword or mace. Preview
+`{"kind":"change-gear","slot":"shield","value":false,"dmReviewed":true}` to
+remove the shield; use `true` to put it back. Likewise preview
+`{"kind":"change-gear","slot":"weapon","value":"mace","dmReviewed":true}`.
+Show the resulting equipment, AC and attack profile to the player and commit
+only after explicit approval (`authorization:"approved"`). The engine
+validates the original chain-mail/Defense loadout, ownership and mastery;
+it changes AC 19↔17 or the one-handed attack formula without modifying
+inventory quantities. A later attack uses the updated damage dice. Equipped
+weapon, armour and shield cannot be given away through the chat handoff,
+even when an inventory record lacks an explicit equipped flag.
+
+Combat equip timing, two-handed weapons, archery/ammunition, other armour,
+magic gear and imported or custom AC/attack snapshots remain DM-reviewed
+manual actions; the gateway refuses them rather than silently recalculating
+unimplemented features.
