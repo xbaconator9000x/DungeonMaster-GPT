@@ -372,7 +372,7 @@ applies one level, fixed d10 average of 6 plus Constitution and validated
 Tough/Dwarven toughness bonuses, preserves the existing HP deficit, adds
 one available Hit Die, and initializes one Action Surge. A higher pending
 target is retained but cannot yet be applied. Classes other than Fighter and Warlock, multiclassing, rolled HP and levels
-above two are unimplemented here: they retain their pending advancement.
+above two (except Fighter Champion level three) are unimplemented here: they retain their pending advancement.
 Unsupported or mismatched starting HP snapshots are refused.
 
 In combat, the supported Action Surge use is an extra weapon attack after
@@ -434,3 +434,16 @@ cannot be reused, and an unrelated action closes this opportunity.
 Other contexts (such as checks inside combat) still require adjudication.
 
 Rule reference: [2024 Fighter, Tactical Mind](https://www.dndbeyond.com/classes/2190879-fighter).
+
+
+### Fighter level three: Champion
+
+When the reviewed single-class Fighter reaches the third-level threshold,
+preview the choice `{"kind":"level-up","hpMethod":"fixed","dmReviewed":true,"subclass":"champion"}`.
+The approval adds fixed HP and a Hit Die, retains current Second Wind and
+Action Surge charges and records the selected subclass. Weapons crit on
+a kept 19 or 20, and the bound dice tray requests two damage dice sets on
+either. Athletics checks and engine-managed initiative have advantage.
+The immediate movement after a critical is still a manual DM ruling; do
+not grant a full automated movement allowance. Other subclasses and higher
+levels remain unsupported. See [2024 Champion](https://www.dndbeyond.com/subclasses/2190931-champion).

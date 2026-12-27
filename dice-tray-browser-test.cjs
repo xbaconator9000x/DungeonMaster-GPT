@@ -39,5 +39,13 @@ assert.equal(await page.locator('#chatOutput').inputValue(),tacticalText);
 assert.equal(await page.locator('#total').textContent(),'10');
 await page.reload();assert.equal(await page.locator('#chatOutput').inputValue(),tacticalText);
 assert(await page.locator('#roll').isDisabled());
-assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum, Tactical Mind bound d10 and reload.');
+await page.locator('#new').click();
+const champion={requestId:'00000000-0000-0000-0000-000000000016',kind:'weapon-attack',mode:'normal',d20Count:1,modifier:5,damageCount:1,damageSides:6,damageModifier:3,criticalMinimum:19};
+if(!(await page.locator('#requestInput').isVisible()))await page.locator('#requestPanel summary').click();
+await page.locator('#requestInput').fill(JSON.stringify(champion));await page.locator('#loadRequest').click();
+await page.evaluate(()=>{let i=0;crypto.getRandomValues=a=>{a[0]=[18,5,5][i++];return a;};});
+await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({state:'visible'});
+assert.equal(await page.locator('#chatOutput').inputValue(),'Roll '+champion.requestId+' | d20: 19 | damage: 6, 6');
+await page.reload();assert(await page.locator('#roll').isDisabled());
+assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum, Tactical Mind bound d10 and reload, Champion nat19 double dice.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})

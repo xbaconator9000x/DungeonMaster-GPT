@@ -65,6 +65,7 @@ try {
   [5,{kind:'healing',spell:'healing-word',diceCount:2,diceSides:4,modifier:3},['healing']],
   [6,{kind:'spell-damage',spell:'magic-missile',convention:'grouped-shared-d4',diceCount:1,diceSides:4},['damage']],
   [7,{kind:'saving-throw',d20Count:0,automaticFailure:true,bless:false},[]],
+  [12,{kind:'weapon-attack',mode:'normal',d20Count:1,modifier:2,damageCount:1,damageSides:6,damageModifier:0,criticalMinimum:19},['d20','damage']],
   [11,{kind:'tactical-mind',diceCount:1,diceSides:10},['tacticalMind']],
   [10,{skill:'investigation',mode:'advantage',d20Count:2,modifier:4,guidance:true},['d20','guidance']]
  ]){

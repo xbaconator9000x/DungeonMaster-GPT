@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-progression-')),rng=join(dir,'fictional-rng.mjs');
-writeFileSync(rng,'Math.random=()=>0.99;\n');
+writeFileSync(rng,'let i=0;Math.random=()=>process.env.DMGPT_FIXTURE_INIT==="1"?([0,0.99,0][i++]??0.99):0.99;\n');
 let path,v;
 const cli=(op,input)=>spawnSync(process.execPath,['--import',rng,'chat-cli.mjs',op,path,...(input===undefined?[]:[op==='commit-roll'?input:JSON.stringify(input)])],{encoding:'utf8'});
 const run=(op,input)=>{const r=cli(op,input);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};
@@ -42,7 +42,7 @@ try{
   reject('commit',cmd,/exact private save changed/);writeFileSync(path,pre);
   v=commit(up).view;assert.equal(v.sheet.level,2);assert.equal(v.sheet.hp,24);assert.equal(v.sheet.hitDice.remaining,2);assert.equal(v.sheet.actionSurge.current,1);assert.equal(v.progression.pendingLevel,null);assert.equal(v.sheet.proficiency,2);
   assert.deepEqual(run('resume'),v);reject('commit',cmd,/already|staged|pending/i);
-  reject('preview',{revision:v.revision,intent:level},/level two/);
+  reject('preview',{revision:v.revision,intent:level},/pending level three/);
   play({kind:'change-gear',slot:'weapon',value:'mace',dmReviewed:true});assert.equal(v.sheet.attack.sides,6);
   const check={kind:'skill-check',skill:'athletics',dc:18,reason:'Fictional barred gate',rollByPlayer:true};
   const makeCheck=(die)=>v=commit(preview(check),'player-intent',{d20:[die]}).view;
@@ -64,6 +64,7 @@ try{
   assert.equal(v.sheet.secondWind.current,1);assert.equal(v.sheet.hp,v.sheet.maxHp);
   assert.deepEqual(run('resume'),v);
   reject('commit-roll','Roll '+rescue.requestId+' | tacticalMind: 10',/already|staged|pending/i);
+  const preChampion=read();
   play({kind:'begin',target:'sentinel'});
   const surge={kind:'action-surge-attack',target:'sentinel',rollByPlayer:true};
   reject('preview',{revision:v.revision,intent:surge},/spent action/);
@@ -74,6 +75,27 @@ try{
   assert.deepEqual(run('resume'),v);
   assert.equal(v.combat,null);
   play({kind:'short-rest',hitDice:0,dmReviewed:true});assert.equal(v.sheet.actionSurge.current,1);assert.deepEqual(run('resume'),v);
+  writeFileSync(path,preChampion);v=run('resume');
+  const level3={...level,subclass:'champion'};
+  reject('preview',{revision:v.revision,intent:level3},/pending level three/);
+  play({...award,awardId:'fictional-second-challenge',...(mode==='xp'?{amount:600}:{})});
+  reject('preview',{revision:v.revision,intent:level},/Champion subclass/);
+  reject('preview',{revision:v.revision,intent:{...level3,subclass:'battle-master'}},/Champion subclass/);
+  const third=preview(level3);assert.equal(third.levelUp.maxHp,34);assert.equal(third.levelUp.actionSurge.current,1);
+  reject('commit',{requestId:third.requestId,authorization:'player-intent'},/explicitly approve/);
+  v=commit(third).view;assert.equal(v.sheet.level,3);assert.equal(v.sheet.subclass,'champion');assert.equal(v.sheet.secondWind.current,1);assert.equal(v.sheet.secondWind.max,2);
+  assert.deepEqual(run('resume'),v);reject('commit',{requestId:third.requestId,authorization:'approved'},/already|staged|pending/i);
+  const athletics=preview(check);assert.equal(athletics.rollRequest.mode,'advantage');
+  v=commit(athletics,'player-intent',{d20:[1,19]}).view;
+  const fixture=JSON.parse(read());fixture.actors.sentinel.ac=30;writeFileSync(path,JSON.stringify(fixture));v=run('resume');
+  process.env.DMGPT_FIXTURE_INIT='1';play({kind:'begin',target:'sentinel'});delete process.env.DMGPT_FIXTURE_INIT;
+  assert.equal(JSON.parse(read()).combat.initiative.find(x=>x.id==='pc').die,20);
+  assert.equal(JSON.parse(read()).combat.initiative.find(x=>x.id==='sentinel').die,1);
+  const attack=preview({kind:'attack',target:'sentinel',rollByPlayer:true});assert.equal(attack.rollRequest.criticalMinimum,19);
+  reject('commit',{requestId:attack.requestId,authorization:'player-intent',playerDice:{d20:[19],damage:[6]}},/requested damage dice/);
+  const critical=commit(attack,'player-intent',{d20:[19],damage:[6,6]});v=critical.view;
+  assert.equal(critical.outcome.critical,true);assert.equal(critical.outcome.damage,15);assert.deepEqual(run('resume'),v);
+
  }
- console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, Tactical Mind d10 success-only spend, recovery and cold/replay PASS');
+ console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, Tactical Mind d10 success-only spend, Champion 19 crit and Athletics advantage, recovery and cold/replay PASS');
 }finally{rmSync(dir,{recursive:true,force:true})}

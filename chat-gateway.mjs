@@ -43,7 +43,7 @@ export function chatGateway(path,e=engine()) {
    ...(s.missileShieldPending?{shieldReaction:{actor:s.missileShieldPending.actor,spell:"magic-missile",needsChoice:true}}:s.attackShieldPending?{shieldReaction:{actor:s.attackShieldPending.actor,trigger:"weapon-attack",needsChoice:true}}:s.spellShieldPending?{shieldReaction:{actor:s.spellShieldPending.actor,trigger:"spell-attack",needsChoice:true}}:{}),
    ...(c?.shield?{shield:{actor:c.shield.actor,acBonus:5}}:{}),
    party:party.map(a=>({id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,playerControlled:e.playerControlled(a),...(e.playerControlled(a)&&e.dodgeActive(s,a)?{dodging:true}:{}),...(a.hiding?{hidden:true}:{}),...(a.pet?{manualUpgrades:a.pet.upgrades.filter(u=>u.status==='manual').map(u=>({name:u.name,description:u.description}))}:{}),position:{x:a.pos.x,y:a.pos.y}})),
-   ...(s.progress&&s.config?{progression:{mode:s.config.progression,pendingLevel:s.progress.pendingLevels[Object.values(s.actors).find(a=>a.control==='player').id]??null,...(Object.values(s.actors).some(a=>a.control==='player'&&s.progress.pendingLevels[a.id]>=2&&e.warlockLevelOptions(a))?{levelChoices:e.warlockLevelOptions(Object.values(s.actors).find(a=>a.control==='player'))}:{})}}:{}),
+   ...(s.progress&&s.config?{progression:{mode:s.config.progression,pendingLevel:s.progress.pendingLevels[Object.values(s.actors).find(a=>a.control==='player').id]??null,...(Object.values(s.actors).some(a=>a.control==='player'&&s.progress.pendingLevels[a.id]>=2&&e.warlockLevelOptions(a))?{levelChoices:e.warlockLevelOptions(Object.values(s.actors).find(a=>a.control==='player'))}:{}) ,...(Object.values(s.actors).some(a=>a.control==='player'&&a.class==='fighter'&&a.level===2&&!a.importSource&&a.resources?.actionSurge?.max===1&&s.progress.pendingLevels[a.id]>=3)?{subclassChoices:['champion']}:{})}}:{}),
    ...(()=>{const proof=s.events.at(-1);
     if(proof?.command?.type!=='guidedSkillCheck'||proof.details?.success!==false)return {};
     const actor=s.actors[proof.command.actor];
@@ -111,8 +111,8 @@ export function chatGateway(path,e=engine()) {
     e.chatProgressReady(s,action);return action;
    }
    case 'level-up': {
-    available();requireThat(Object.keys(input).every(k=>['kind','actor','hpMethod','dmReviewed','invocations','preparedSpell'].includes(k))&&input.dmReviewed===true,'Level-up requires explicit reviewed choices.');
-    const action=cmd('chatLevel',{actor:a.id,dmApproved:true,playerApproved:true,hpMethod:input.hpMethod,...(input.invocations===undefined?{}:{invocations:input.invocations}),...(input.preparedSpell===undefined?{}:{preparedSpell:input.preparedSpell})});
+    available();requireThat(Object.keys(input).every(k=>['kind','actor','hpMethod','dmReviewed','invocations','preparedSpell','subclass'].includes(k))&&input.dmReviewed===true,'Level-up requires explicit reviewed choices.');
+    const action=cmd('chatLevel',{actor:a.id,dmApproved:true,playerApproved:true,hpMethod:input.hpMethod,...(input.subclass===undefined?{}:{subclass:input.subclass}),...(input.invocations===undefined?{}:{invocations:input.invocations}),...(input.preparedSpell===undefined?{}:{preparedSpell:input.preparedSpell})});
     e.chatLevelReady(s,action);return action;
    }
    case 'magical-cunning': {
@@ -181,7 +181,7 @@ export function chatGateway(path,e=engine()) {
    case 'second-wind':
     available();
     requireThat(Object.keys(input).every(k=>k==='kind'||k==='actor'),'Second Wind takes no target, dice or modifier.');
-    requireThat(c&&c.economy.bonus&&a.id===pc.id&&!a.pet&&a.class==='fighter'&&[1,2].includes(a.level)&&a.resources?.secondWind?.current>0&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'Second Wind is unavailable on this turn.');
+    requireThat(c&&c.economy.bonus&&a.id===pc.id&&!a.pet&&a.class==='fighter'&&([1,2].includes(a.level)||a.level===3&&a.champion===true)&&a.resources?.secondWind?.current>0&&a.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)), 'Second Wind is unavailable on this turn.');
     return cmd('secondWind',{actor:a.id,playerApproved:true});
    case 'begin':
     requireThat(!c&&pc.hp>0&&view(s).encounters.some(x=>x.id===input.target),'There is no matching visible encounter to begin here.');
@@ -459,7 +459,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='administerPotion'?{action:'administer-potion',item:d.item,target:d.target,dice:d.dice,healing:d.healing,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='chatProgress'?{action:'progression',mode:d.mode,xp:d.xp,pendingLevel:d.pendingLevel}:
     staged.cmd.type==='magicalCunning'?{action:'magical-cunning',minutes:d.minutes,recovered:d.recovered,pactMagic:d.pactMagic,magicalCunning:d.magicalCunning}:
-    staged.cmd.type==='chatLevel'?{action:'level-up',level:d.level,maxHp:d.maxHp,hp:d.hp,hpIncrease:d.hpIncrease,hitDice:d.hitDice,...(d.actionSurge?{actionSurge:d.actionSurge}:{invocations:d.invocations,preparedSpell:d.preparedSpell,pactMagic:d.pactMagic,magicalCunning:d.magicalCunning}),pendingLevel:d.pendingLevel,manualFeatures:d.manualFeatures}:
+    staged.cmd.type==='chatLevel'?{action:'level-up',level:d.level,...(d.subclass?{subclass:d.subclass}:{}),maxHp:d.maxHp,hp:d.hp,hpIncrease:d.hpIncrease,hitDice:d.hitDice,...(d.actionSurge?{actionSurge:d.actionSurge}:{invocations:d.invocations,preparedSpell:d.preparedSpell,pactMagic:d.pactMagic,magicalCunning:d.magicalCunning}),pendingLevel:d.pendingLevel,manualFeatures:d.manualFeatures}:
     staged.cmd.type==='chatGear'?{action:'change-gear',equipment:d.equipment,ac:d.ac,speed:d.speed,attack:d.attack}:
     staged.cmd.type==='chatTransferItem'?{action:'give-item',item:d.item,quantity:d.quantity,target:d.target,giverRemaining:d.giverRemaining,recipientQuantity:d.recipientQuantity}:
     staged.cmd.type==='firstAid'?{action:'first-aid',target:d.target,stable:d.stable,d20:d.d20,dice:d.dice,modifier:d.modifier,total:d.total}:

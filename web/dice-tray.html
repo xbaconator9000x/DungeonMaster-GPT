@@ -75,7 +75,7 @@ function decodeRequest(input){
  Object.assign(out,{d20Count:r.d20Count,mode:r.mode,modifier:r.modifier});
  if(k==="skill-check"){if(typeof r.guidance!=="boolean")throw Error("Invalid Guidance request.");out.guidance=r.guidance;out.skill=r.skill;}
  if(saveKinds.includes(k)){if(typeof r.bless!=="boolean")throw Error("Invalid Bless request.");out.bless=r.bless;}
- if(attackKinds.includes(k)){if(!isInt(r.damageCount,0,40)||(r.damageCount===0?r.damageSides!==null:!isInt(r.damageSides,2,100))||!isInt(r.damageModifier,-100,100))throw Error("Invalid damage dice.");Object.assign(out,{damageCount:r.damageCount,damageSides:r.damageSides,damageModifier:r.damageModifier});}
+ if(attackKinds.includes(k)){if(!isInt(r.damageCount,0,40)||(r.damageCount===0?r.damageSides!==null:!isInt(r.damageSides,2,100))||!isInt(r.damageModifier,-100,100))throw Error("Invalid damage dice.");if(r.criticalMinimum!==undefined){if(k!=="weapon-attack"||r.criticalMinimum!==19)throw Error("Invalid critical threshold.");out.criticalMinimum=19;}Object.assign(out,{damageCount:r.damageCount,damageSides:r.damageSides,damageModifier:r.damageModifier});}
  return out;
 }
 const requestKey=id=>"dmgpt-request-roll:"+id,requestMemory=new Map();
@@ -126,7 +126,7 @@ function generateBound(r){
   total=raw.d20[kept]+r.modifier;
   if(r.guidance){raw.guidance=pool(1,4,"D4 · Guidance")[0];total+=raw.guidance;}
   else if(r.bless){raw.bless=pool(1,4,"D4 · Bless")[0];total+=raw.bless;}
-  if(attackKinds.includes(r.kind))raw.damage=pool(r.damageCount*(raw.d20[kept]===20?2:1),r.damageSides,"Damage D"+r.damageSides);
+  if(attackKinds.includes(r.kind))raw.damage=pool(r.damageCount*(raw.d20[kept]>=(r.criticalMinimum??20)?2:1),r.damageSides,"Damage D"+r.damageSides);
  }else if(r.kind==="tactical-mind"){raw.tacticalMind=pool(1,10,"D10 · Tactical Mind")[0];total=raw.tacticalMind;
  }else if(r.kind==="short-rest-healing"){raw.hitDice=pool(r.diceCount,r.diceSides,"Hit Die D"+r.diceSides);total=raw.hitDice.reduce((a,b)=>a+Math.max(0,b+r.modifier),0);
  }else{const key=r.kind==="healing"?"healing":"damage";raw[key]=pool(r.diceCount,r.diceSides,"D"+r.diceSides);total=raw[key].reduce((a,b)=>a+b,r.modifier);}
