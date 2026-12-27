@@ -509,3 +509,19 @@ narrates the consequences and handles non-map NPCs, special senses, impossible
 communication, unusual skill modifiers and any unsupported features manually.
 
 Reference: [2024 Basic Rules, Rules Glossary](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary), Influence and Attitudes.
+
+### Claim a discovered loot bundle
+
+After the DM has established that a source is available to the party,
+preview an ordinary inventory acquisition such as:
+
+`{"kind":"claim-loot","sourceId":"ruin-supply-cache","reason":"Reviewed accessible cache","gold":7,"items":[{"id":"potion-of-healing","quantity":2}],"dmReviewed":true}`
+
+Use a stable unique source ID for each actual cache/reward, not a new ID on
+each attempt. The preview lists quantities and resulting totals but not the
+private reason. The player must explicitly approve it outside combat. Both
+the event receipt and source ID prevent redundant claims, even after resuming.
+The entry accepts stock catalogue item IDs, ordinary whole GP and no arbitrary
+item/effect creation. It does not independently discover treasure, defeat an
+encounter, transfer someone else's inventory, or award experience. Use the
+existing reviewed progression commands separately when appropriate.

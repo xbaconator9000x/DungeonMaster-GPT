@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','wait','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','search','study','influence','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','claim-loot','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','wait','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','search','study','influence','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -102,6 +102,11 @@ export function chatGateway(path,e=engine()) {
    case 'focus-companion':
     controlled();requireThat(c?.group&&!c.pending&&c.group.ids.includes(a.id)&&!c.group.done.includes(a.id)&&view(s).combat.waitingForPlayer,'That shared-turn companion is not available.');
     return cmd('focusCompanion',{actor:a.id,playerApproved:true});
+   case 'claim-loot':{
+    available();requireThat(input.dmReviewed===true&&Object.keys(input).every(k=>['kind','actor','sourceId','reason','items','gold','dmReviewed'].includes(k)),'Loot requires exact DM-reviewed inputs.');
+    const action=cmd('chatLoot',{actor:a.id,sourceId:input.sourceId,reason:input.reason,items:input.items??[],gold:input.gold??0,dmApproved:true,playerApproved:true});
+    e.chatLootReady(s,action);return action;
+   }
    case 'progression-mode':
    case 'award-xp':
    case 'award-milestone': {
@@ -415,7 +420,7 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','wait','change-gear','progression-mode','award-xp','award-milestone','level-up','magical-cunning'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','wait','change-gear','progression-mode','award-xp','award-milestone','claim-loot','level-up','magical-cunning'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s),rollRequest=publicRollRequest(s,cmd,requestId);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
@@ -427,6 +432,7 @@ export function chatGateway(path,e=engine()) {
     ...(cmd.type==='guidedSkillCheck'&&cmd.help?{helper:projected.party.find(p=>p.id===cmd.help.helper)?.name}:{}),
     ...(intent.kind==='give-item'?{handoff:e.chatTransferReady(s,cmd)}:{}),
     ...(intent.kind==='change-gear'?{gear:e.chatGearReady(s,cmd)}:{}),
+    ...(cmd.type==='chatLoot'?{loot:e.chatLootReady(s,cmd)}:{}),
     ...(cmd.type==='chatProgress'?{progression:e.chatProgressReady(s,cmd)}:{}),
     ...(cmd.type==='chatLevel'?{levelUp:e.chatLevelReady(s,cmd)}:{}),
     ...(cmd.type==='magicalCunning'?{cunning:e.magicalCunningReady(s,cmd)}:{}),
@@ -491,6 +497,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='cast'&&d.spell==='magic-missile'&&d.roller==='player'?{spell:d.spell,level:d.level,roller:d.roller,damageDice:[d.die],hits:d.hits.map(h=>({target:h.id,damage:h.damage}))}:
     staged.cmd.type==='cast'?{spell:d.spell,...(d.hit===undefined?{}:{hit:d.hit}),...(d.damage===undefined?{}:{damage:d.damage}),...(d.level===undefined?{}:{level:d.level}),...(d.roller==='player'?{roller:d.roller,d20:d.attackDice,kept:d.value,total:d.total,critical:d.critical,damageDice:d.submittedDamage}:{})}:
     staged.cmd.type==='administerPotion'?{action:'administer-potion',item:d.item,target:d.target,dice:d.dice,healing:d.healing,hp:d.hp,remaining:d.remaining}:
+    staged.cmd.type==='chatLoot'?{action:'claim-loot',gold:d.gold,totalGold:d.totalGold,items:d.items}:
     staged.cmd.type==='chatProgress'?{action:'progression',mode:d.mode,xp:d.xp,pendingLevel:d.pendingLevel}:
     staged.cmd.type==='magicalCunning'?{action:'magical-cunning',minutes:d.minutes,recovered:d.recovered,pactMagic:d.pactMagic,magicalCunning:d.magicalCunning}:
     staged.cmd.type==='chatLevel'?{action:'level-up',level:d.level,...(d.subclass?{subclass:d.subclass}:{}),maxHp:d.maxHp,hp:d.hp,hpIncrease:d.hpIncrease,hitDice:d.hitDice,...(d.actionSurge?{actionSurge:d.actionSurge}:{invocations:d.invocations,preparedSpell:d.preparedSpell,pactMagic:d.pactMagic,magicalCunning:d.magicalCunning}),pendingLevel:d.pendingLevel,manualFeatures:d.manualFeatures}:

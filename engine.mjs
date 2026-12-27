@@ -322,6 +322,26 @@ export function engine(random=Math.random){
   pr.awards.push({id:awardId,amount,recipients:recipients.map(a=>a.id),reason,revision:s.revision+1});return recipients.map(a=>a.id)
  }
  // DM-reviewed chat progression uses the existing challenge/milestone ledger.
+ // Explicit, source-bound loot. Legacy grantItem and authored quest rewards remain separate.
+ function chatLootReady(s,cmd){
+  const a=entity(s,cmd.actor);
+  check(!s.combat&&a.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&cmd.dmApproved===true&&cmd.playerApproved===true,"Loot requires a finalized conscious player, DM review and no combat");
+  check(Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","sourceId","reason","gold","items","dmApproved","playerApproved"].includes(k))&&key(cmd.sourceId)&&words(cmd.reason,500)&&int(cmd.gold,0,10000)&&Array.isArray(cmd.items)&&cmd.items.length<=20&&(cmd.items.length||cmd.gold>0),"Invalid reviewed loot bundle");
+  check(!s.events.some(e=>e.command?.type==="chatLoot"&&e.command.sourceId===cmd.sourceId),"Loot source already claimed");
+  check(a.gold+cmd.gold<=100000000,"Gold limit exceeded");
+  const ids=new Set(),items=[];
+  for(const offer of cmd.items){
+   check(offer&&Object.keys(offer).sort().join(",")==="id,quantity"&&int(offer.quantity,1,1000)&&!ids.has(offer.id),"Loot requires unique item IDs and positive quantities");
+   const record=equipment.find(x=>x.id===offer.id),existing=a.inventory.filter(x=>x.id===offer.id);
+   check(record&&existing.length<=1&&existing.every(x=>!x.ruleRef&&(x.qty+offer.quantity)<=100000),"Loot item must be a reviewed stock item with compatible inventory");
+   ids.add(offer.id);items.push({id:offer.id,name:record.name,quantity:offer.quantity,totalQuantity:(existing[0]?.qty??0)+offer.quantity});
+  }
+  return {gold:cmd.gold,totalGold:a.gold+cmd.gold,items};
+ }
+ function addChatGold(a,gold){
+  a.gold+=gold;
+  if(Number.isInteger(a.startingCopper))a.startingCopper=a.gold*100+a.startingCopper%100;
+ }
  function chatProgressReady(s,cmd){
   const a=entity(s,cmd.actor);
   check(!s.combat&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&a.characterFinalized&&cmd.dmApproved===true&&cmd.playerApproved===true&&s.config&&s.progress,"Progression requires a finalized conscious player, approved DM review, and no combat");
@@ -1340,7 +1360,7 @@ export function engine(random=Math.random){
     check(!s.progress?.awards.some(x=>x.id===awardId)&&!s.world.waypostReward,"Waypost already rewarded");
     const xp=settings(s).progression==="xp"?100:0,gold=35;
     if(xp)details.recipients=awardXP(s,a.id,xp,awardId,"Completed the Waypost lantern quest");
-    a.gold+=gold;
+    addChatGold(a,gold);
     s.quests.lantern.progress=1;s.quests.lantern.status="completed";
     s.world.waypostReward={awardId,actor:a.id,xp,gold,revision:s.revision+1};
     Object.assign(details,{returnedLantern:true,peaceful,xp,gold,totalXP:a.xp,totalGold:a.gold});break;
@@ -1539,6 +1559,11 @@ export function engine(random=Math.random){
    case "journal":{check(typeof cmd.summary==="string"&&Array.isArray(cmd.present)&&cmd.present.every(id=>s.actors[id]),"invalid scene");s.scene={summary:cmd.summary,present:cmd.present};break}
    case "knowledge":{check(a&&typeof cmd.fact==="string"&&typeof cmd.source==="string","knowledge needs source");a.known.push({fact:cmd.fact,source:cmd.source,revision:s.revision+1});break}
    case "quest":{const q=s.quests[cmd.quest];check(q&&int(cmd.progress,0,q.target)&&["active","completed","failed"].includes(cmd.status),"invalid quest update");q.progress=cmd.progress;q.status=cmd.status;break}
+   case "chatLoot":{
+    const q=chatLootReady(s,cmd);addChatGold(a,q.gold);
+    for(const item of q.items){const old=a.inventory.find(x=>x.id===item.id);if(old)old.qty=item.totalQuantity;else a.inventory.push({id:item.id,qty:item.quantity});}
+    Object.assign(details,q);break;
+   }
    case "chatProgress":{const q=chatProgressReady(s,cmd);
     if(cmd.mode==="configure")s.config={...s.config,progression:cmd.progression};
     else if(cmd.mode==="xp")awardXP(s,a.id,cmd.amount,cmd.awardId,cmd.reason);
@@ -1603,5 +1628,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,influenceReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,explorationWaitReady,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,influenceReady,guidedSkillRequest,chatLootReady,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,explorationWaitReady,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
