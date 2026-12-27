@@ -152,8 +152,11 @@ Initiative and other unreviewed rolls remain manual/general dice-tray support.
   and reports actual healing after the maximum-HP cap. Preview is read-only;
   commit with player intent, not player dice. No out-of-combat use or
   higher-level Fighter rider is automated through this chat action.
-* `minor-illusion` is a bounded static visual image outside combat within
-  range of a visible position; one-minute expiry. It does not impose
+* `minor-illusion` is a bounded static visual image or sound outside combat at a visible
+  local map cell within 30 feet; one-minute expiry, replacing the prior illusion.
+  Use mode `image` with sizeFeet 1–5, or `sound` without a size.
+  Use position {x,y}, or the existing authored encounter target shortcut.
+  The current illusion appears on the player projection and survives reopening. It does not impose
   automatic distraction, move NPCs or alter their health or attitudes.
   Further outcomes require DM adjudication.
 * A **peaceful** path through the original Waypost quest can follow the

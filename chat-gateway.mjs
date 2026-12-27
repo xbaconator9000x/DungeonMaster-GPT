@@ -52,6 +52,7 @@ export function chatGateway(path,e=engine()) {
     return {tacticalMind:{checkRevision:s.revision,skill:proof.details.skill}};
    })(),
    ...(()=>{const a=Object.values(s.actors).find(a=>a.control==='player');const budget=e.athleteMoveBudget(s,a);return {...(budget?{athleteMove:{checkRevision:s.revision,budget}}:{}),...(a?.concentration?{concentration:{spell:a.concentration.spell}}:{})};})(),
+   ...(()=>{const a=party.find(x=>x.control==='player'),i=a?.minorIllusion;if(!i||!['image','sound'].includes(i.mode??'image')||!words(i.description,160)||!Number.isInteger(i.position?.x)||!Number.isInteger(i.position?.y)||!Number.isInteger(i.expiresMinute)||i.mapId!==undefined&&i.mapId!==s.activeMap||i.expiresMinute<=s.clock.day*1440+s.clock.minute)return {};return {minorIllusion:{mode:i.mode??'image',description:i.description,position:{x:i.position.x,y:i.position.y},...(i.sizeFeet===undefined?{}:{sizeFeet:i.sizeFeet}),expiresMinute:i.expiresMinute}};})(),
    canAdoptWaypostPorter:!!waypostPorter(s),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending),
     ...((s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
@@ -195,8 +196,11 @@ export function chatGateway(path,e=engine()) {
     return cmd('waypostPeacefulHandover',{actor:a.id,checkRevision:input.checkRevision,terms:input.terms,dmApproved:true,playerApproved:true});
    }
    case 'minor-illusion': {
-    available();requireThat(!c&&a.control==='player'&&a.characterPlan?.casting?.cantrips?.includes('minor-illusion')&&view(s).encounters.some(t=>t.id===input.target)&&words(input.description,160),'Choose a visible object position for the known Minor Illusion cantrip.');
-    return cmd('minorIllusion',{actor:a.id,target:input.target,description:input.description,sizeFeet:input.sizeFeet,playerApproved:true});
+    available();requireThat(!c&&a.control==='player'&&a.characterPlan?.casting?.cantrips?.includes('minor-illusion')&&words(input.description,160),'Choose a visible object position for the known Minor Illusion cantrip.');
+    requireThat(Object.keys(input).every(k=>['kind','actor','target','position','mode','description','sizeFeet'].includes(k)),'Minor Illusion cannot include mechanical effects.');
+    const target=input.target!==undefined;
+    requireThat(target?input.position===undefined&&view(s).encounters.some(t=>t.id===input.target):input.position&&Object.keys(input.position).sort().join(',')==='x,y'&&Number.isInteger(input.position.x)&&Number.isInteger(input.position.y),'Choose exactly one visible target position or map cell.');
+    return cmd('minorIllusion',{actor:a.id,...(target?{target:input.target}:{position:input.position}),...(input.mode===undefined?{}:{mode:input.mode}),description:input.description,...(input.sizeFeet===undefined?{}:{sizeFeet:input.sizeFeet}),playerApproved:true});
    }
    case 'shield': {
     controlled();requireThat((s.missileShieldPending??s.attackShieldPending??s.spellShieldPending)?.actor===a.id&&["shield","decline"].includes(input.choice),'Choose whether to cast Shield or decline this incoming attack reaction.');

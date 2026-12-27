@@ -1315,10 +1315,14 @@ export function engine(random=Math.random){
     s.quests.lantern.progress=1;s.quests.lantern.status="completed";details.returnedLantern=true;break;
    }
    case "minorIllusion":{
-    check(!c&&a?.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&cmd.playerApproved===true&&a.characterPlan?.casting?.cantrips?.includes("minor-illusion"),"Minor Illusion requires a known cantrip outside combat");
-    const t=entity(s,cmd.target);check(onMap(s,t)&&distance3(s,a.pos,t.pos)<=30&&!coverBetween(s,a.pos,t.pos).total&&words(cmd.description,160)&&int(cmd.sizeFeet,1,5),"illusion needs a visible position within 30 ft and a small static image");
-    a.minorIllusion={description:cmd.description,position:copy(t.pos),sizeFeet:cmd.sizeFeet,expiresMinute:s.clock.day*1440+s.clock.minute+1};
-    details.description=cmd.description;details.position=copy(t.pos);details.durationMinutes=1;break;
+    check(!c&&a?.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&a.characterPlan?.casting?.cantrips?.includes("minor-illusion"),"Minor Illusion requires a known cantrip outside combat");
+    const mode=cmd.mode??"image",t=cmd.target===undefined?null:entity(s,cmd.target),pos=t?.pos??cmd.position;
+    check((t?cmd.position===undefined&&onMap(s,t):cmd.target===undefined&&pos&&Object.keys(pos).sort().join(",")==="x,y")&&point(s,pos)&&["image","sound"].includes(mode)&&words(cmd.description,160),"choose one illusion position and description");
+    const map=currentMap(s),cov=coverBetween(s,a.pos,pos);
+    check(distance3(s,a.pos,pos)<=30&&cov.visible&&!cov.total&&!has(a,"blinded")&&(!map||!settings(s).fogOfWar||map.discovered.some(p=>cellKey(p)===cellKey(pos))),"illusion needs a visible position within 30 ft");
+    check(mode==="image"?int(cmd.sizeFeet,1,5):cmd.sizeFeet===undefined,"illusion requires a small static image or a sound without image size");
+    a.minorIllusion={mode,description:cmd.description,position:copy(pos),...(mode==="image"?{sizeFeet:cmd.sizeFeet}:{}),...(s.maps?{mapId:s.activeMap}:{}),expiresMinute:s.clock.day*1440+s.clock.minute+1};
+    Object.assign(details,{mode,description:cmd.description,position:copy(pos),durationMinutes:1});break;
    }
    case "armorOfShadows":{
     check(a&&a.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&a.class==="warlock"&&hasInvocation(a,"armor-of-shadows")&&!a.equipment?.armor&&!a.equipment?.shield&&cmd.playerApproved===true,"Armor of Shadows requires an unarmoured trained Warlock");
@@ -1518,7 +1522,7 @@ export function engine(random=Math.random){
    default:fail("unsupported command: "+cmd.type);
   }
   for(const a of Object.values(s.actors))if(a.mageArmor&&s.clock.day*1440+s.clock.minute>=a.mageArmor.expiresMinute){a.ac=a.mageArmor.baseAc;delete a.mageArmor}
-  for(const a of Object.values(s.actors))if(a.minorIllusion&&s.clock.day*1440+s.clock.minute>=a.minorIllusion.expiresMinute)delete a.minorIllusion;
+  for(const a of Object.values(s.actors))if(a.minorIllusion&&(s.clock.day*1440+s.clock.minute>=a.minorIllusion.expiresMinute||a.minorIllusion.mapId===undefined&&s.activeMap!==input.activeMap))delete a.minorIllusion;
   updateHiding(s,cmd,details);
   for(const t of Object.values(input.actors))if(t.hiding&&!s.actors[t.id].hiding&&!details.hideEnded?.some(x=>x.actor===t.id))(details.hideEnded??=[]).push({actor:t.id,reason:"exposed"});
   updateVision(s);s.revision++;s.events.push({revision:s.revision,id:cmd.id,command:copy(cmd),details});return {state:validate(s),details};
