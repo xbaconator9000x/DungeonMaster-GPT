@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-progression-')),rng=join(dir,'fictional-rng.mjs');
 writeFileSync(rng,'Math.random=()=>0.99;\n');
 let path,v;
-const cli=(op,input)=>spawnSync(process.execPath,['--import',rng,'chat-cli.mjs',op,path,...(input===undefined?[]:[JSON.stringify(input)])],{encoding:'utf8'});
+const cli=(op,input)=>spawnSync(process.execPath,['--import',rng,'chat-cli.mjs',op,path,...(input===undefined?[]:[op==='commit-roll'?input:JSON.stringify(input)])],{encoding:'utf8'});
 const run=(op,input)=>{const r=cli(op,input);assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout)};
 const read=()=>readFileSync(path,'utf8'),stage=()=>existsSync(path+'.chat-pending')?readFileSync(path+'.chat-pending','utf8'):null;
 const reject=(op,input,message)=>{const a=read(),b=stage(),r=cli(op,input);assert.equal(r.status,1);assert.match(r.stderr,message);assert.equal(read(),a);assert.equal(stage(),b)};
@@ -44,6 +44,26 @@ try{
   assert.deepEqual(run('resume'),v);reject('commit',cmd,/already|staged|pending/i);
   reject('preview',{revision:v.revision,intent:level},/level two/);
   play({kind:'change-gear',slot:'weapon',value:'mace',dmReviewed:true});assert.equal(v.sheet.attack.sides,6);
+  const check={kind:'skill-check',skill:'athletics',dc:18,reason:'Fictional barred gate',rollByPlayer:true};
+  const makeCheck=(die)=>v=commit(preview(check),'player-intent',{d20:[die]}).view;
+  const tactical=()=>({kind:'tactical-mind',checkRevision:v.revision,rollByPlayer:true});
+  reject('preview',{revision:v.revision,intent:tactical()},/failed exploration/);
+  makeCheck(5);
+  assert.equal(v.tacticalMind.checkRevision,v.revision);
+  reject('preview',{revision:v.revision,intent:{...tactical(),checkRevision:v.revision-1}},/failed exploration/);
+  const mind=preview(tactical());assert.deepEqual(mind.rollRequest,{requestId:mind.requestId,kind:'tactical-mind',diceCount:1,diceSides:10});
+  assert.deepEqual(run('pending-roll').rollRequest,mind.rollRequest);
+  reject('commit',{requestId:mind.requestId,authorization:'player-intent',playerDice:{tacticalMind:11}},/one Tactical Mind d10/);
+  reject('commit',{requestId:mind.requestId,authorization:'player-intent',playerDice:{d20:[10],tacticalMind:1}},/one Tactical Mind d10/);
+  const stillFails=run('commit-roll','Roll '+mind.requestId+' | tacticalMind: 1');
+  v=stillFails.view;assert.equal(stillFails.outcome.success,false);assert.equal(v.sheet.secondWind.current,2);
+  reject('preview',{revision:v.revision,intent:tactical()},/failed exploration/);
+  makeCheck(5);
+  const rescue=preview(tactical()),success=run('commit-roll','Roll '+rescue.requestId+' | tacticalMind: 10');
+  v=success.view;assert.equal(success.outcome.total,20);assert.equal(success.outcome.success,true);
+  assert.equal(v.sheet.secondWind.current,1);assert.equal(v.sheet.hp,v.sheet.maxHp);
+  assert.deepEqual(run('resume'),v);
+  reject('commit-roll','Roll '+rescue.requestId+' | tacticalMind: 10',/already|staged|pending/i);
   play({kind:'begin',target:'sentinel'});
   const surge={kind:'action-surge-attack',target:'sentinel',rollByPlayer:true};
   reject('preview',{revision:v.revision,intent:surge},/spent action/);
@@ -55,5 +75,5 @@ try{
   assert.equal(v.combat,null);
   play({kind:'short-rest',hitDice:0,dmReviewed:true});assert.equal(v.sheet.actionSurge.current,1);assert.deepEqual(run('resume'),v);
  }
- console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, recovery and cold/replay PASS');
+ console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, Tactical Mind d10 success-only spend, recovery and cold/replay PASS');
 }finally{rmSync(dir,{recursive:true,force:true})}

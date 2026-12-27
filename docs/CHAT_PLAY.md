@@ -371,8 +371,7 @@ the exact new HP, Hit Dice and feature tracker. On approval the engine
 applies one level, fixed d10 average of 6 plus Constitution and validated
 Tough/Dwarven toughness bonuses, preserves the existing HP deficit, adds
 one available Hit Die, and initializes one Action Surge. A higher pending
-target is retained but cannot yet be applied. Tactical Mind stays an
-explicit manual ruling. Classes other than Fighter and Warlock, multiclassing, rolled HP and levels
+target is retained but cannot yet be applied. Classes other than Fighter and Warlock, multiclassing, rolled HP and levels
 above two are unimplemented here: they retain their pending advancement.
 Unsupported or mismatched starting HP snapshots are refused.
 
@@ -420,3 +419,18 @@ Pact slots but does not recharge this feature.
 
 Rules reference for reviewed level progression and invocation scope:
 [2024 Free Rules, Warlock](https://www.dndbeyond.com/sources/dnd/br-2024/character-classes).
+
+
+### Tactical Mind after a failed exploration check
+
+After the main level-two Fighter fails an exploration skill check, the chat
+view offers `tacticalMind.checkRevision` if Second Wind is available.
+If the player elects to use it before any other action, preview
+`{"kind":"tactical-mind","checkRevision":REVISION,"rollByPlayer":true}`.
+Use the usual dice tray and return its single d10 receipt. The engine adds
+that die to the original total, without rerolling the check or healing.
+Second Wind is used only if the revised check succeeds. The receipt
+cannot be reused, and an unrelated action closes this opportunity.
+Other contexts (such as checks inside combat) still require adjudication.
+
+Rule reference: [2024 Fighter, Tactical Mind](https://www.dndbeyond.com/classes/2190879-fighter).

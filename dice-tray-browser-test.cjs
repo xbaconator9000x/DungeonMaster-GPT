@@ -28,5 +28,16 @@ await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({s
 assert.equal(await page.locator('#chatOutput').inputValue(),'Roll '+shortRest.requestId+' | hitDice: 1, 5');
 assert.equal(await page.locator('#total').textContent(),'3');
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
-assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum.');
+await page.locator('#new').click();
+const tactical={requestId:'00000000-0000-0000-0000-000000000015',kind:'tactical-mind',diceCount:1,diceSides:10};
+if(!(await page.locator('#requestInput').isVisible()))await page.locator('#requestPanel summary').click();
+await page.locator('#requestInput').fill(JSON.stringify(tactical));await page.locator('#loadRequest').click();
+await page.evaluate(()=>{crypto.getRandomValues=a=>{a[0]=9;return a;};});
+await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({state:'visible'});
+const tacticalText='Roll '+tactical.requestId+' | tacticalMind: 10';
+assert.equal(await page.locator('#chatOutput').inputValue(),tacticalText);
+assert.equal(await page.locator('#total').textContent(),'10');
+await page.reload();assert.equal(await page.locator('#chatOutput').inputValue(),tacticalText);
+assert(await page.locator('#roll').isDisabled());
+assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum, Tactical Mind bound d10 and reload.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})

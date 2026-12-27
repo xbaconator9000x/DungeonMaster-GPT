@@ -377,9 +377,15 @@ export function engine(random=Math.random){
   check(a.maxHp===Math.max(1,a.hitDie+a.ability.con)+tough+dwarven,"Existing maximum HP is not the reviewed starting profile");
   const hpIncrease=Math.max(1,(fighter?6:5)+a.ability.con)+tough+dwarven;
   const common={level:2,maxHp:a.maxHp+hpIncrease,hp:a.hp+hpIncrease,hpIncrease,hitDice:a.hitDice+1,pendingLevel:pr.pendingLevels[a.id]>2?pr.pendingLevels[a.id]:null};
-  if(fighter){check(cmd.invocations===undefined&&cmd.preparedSpell===undefined,"Fighter advancement takes no Warlock choices");return {...common,actionSurge:{current:1,max:1},manualFeatures:["Tactical Mind: manual adjudication"]};}
+  if(fighter){check(cmd.invocations===undefined&&cmd.preparedSpell===undefined,"Fighter advancement takes no Warlock choices");return {...common,actionSurge:{current:1,max:1},manualFeatures:[]};}
   const q=warlockLevelChoices(a,cmd);
   return {...common,...q,pactMagic:{current:a.resources.pactMagic.current+1,max:2,slotLevel:1},magicalCunning:{current:1,max:1}};
+ }
+ function tacticalMindRequest(s,cmd){
+  const a=entity(s,cmd.actor),proof=s.events.at(-1);
+  check(!s.combat&&a.class==="fighter"&&a.level===2&&a.characterFinalized&&a.control==="player"&&!a.pet&&!a.importSource&&a.resources?.actionSurge?.max===1&&a.resources?.secondWind?.current>0&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&cmd.rollMode==="player","Tactical Mind requires a reviewed level-two Fighter with Second Wind available");
+  check(proof?.revision===s.revision&&cmd.checkRevision===proof.revision&&proof.command?.type==="guidedSkillCheck"&&proof.command.actor===a.id&&proof.details?.success===false&&Number.isInteger(proof.details.total)&&int(proof.command.dc,1,40)&&proof.details.total<proof.command.dc,"Tactical Mind requires the current failed exploration skill check");
+  return {kind:"tactical-mind",diceCount:1,diceSides:10};
  }
  function surgeAttackReady(s,a,cmd){
   const c=s.combat;
@@ -1254,7 +1260,7 @@ export function engine(random=Math.random){
    case "waypostPeacefulHandover":{
     check(!c&&s.chatCharacterFinished&&s.campaign?.id==="waypost-mini"&&s.activeMap==="waypost"&&a?.control==="player"&&a.hp>0&&s.actors.sentinel?.hp>0&&!s.world.waypostPeaceful&&cmd.dmApproved===true&&cmd.playerApproved===true,"invalid peaceful handover");
     const proof=s.events.find(e=>e.revision===cmd.checkRevision);
-    check(proof?.command?.type==="guidedSkillCheck"&&proof.command.actor===a.id&&proof.details?.skill==="persuasion"&&proof.details.success===true&&cmd.checkRevision===s.revision&&words(cmd.terms,300),"peaceful handover requires the just-resolved successful persuasion");
+    check(["guidedSkillCheck","tacticalMind"].includes(proof?.command?.type)&&proof.command.actor===a.id&&proof.details?.skill==="persuasion"&&proof.details.success===true&&cmd.checkRevision===s.revision&&words(cmd.terms,300),"peaceful handover requires the just-resolved successful persuasion");
     check(!a.inventory.some(i=>i.id==="waypost-lantern"&&i.qty>0),"lantern already carried");
     a.inventory.push({id:"waypost-lantern",qty:1});
     s.world.waypostPeaceful={checkRevision:cmd.checkRevision,terms:cmd.terms,lanternOwner:a.id};
@@ -1342,6 +1348,14 @@ export function engine(random=Math.random){
    case "dash":active(s,a.id);petActionAllowed(s,a,"dash");spend(c,"action");c.economy.move+=speed(a);break;
    case "endTurn":{check(c&&c.order[c.index]===a.id,"not current turn");const grouped=!!c.group;if(finishGroupActor(s,a,details))break;if(a.pet&&!grouped){if(c.economy.action&&capable(a)){a.dodging=true;details.defaultDodge=true}if(c.petCommands)delete c.petCommands[a.id]}c.index++;if(c.index===c.order.length){c.index=0;c.round++}details.nextActor=c.order[c.index];details.deathSave=resetTurn(s);break}
    case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");for(const id of c.order)s.actors[id].dodging=false;s.combat=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
+   case "tacticalMind":{
+    tacticalMindRequest(s,cmd);
+    const proof=s.events.at(-1),dice=cmd.playerDice;
+    check(dice&&Object.keys(dice).join(",")==="tacticalMind"&&int(dice.tacticalMind,1,10),"Submit exactly one Tactical Mind d10");
+    const total=proof.details.total+dice.tacticalMind,success=total>=proof.command.dc;
+    if(success)a.resources.secondWind.current--;
+    Object.assign(details,{skill:proof.details.skill,checkRevision:proof.revision,originalTotal:proof.details.total,d10:dice.tacticalMind,total,success,spent:success,secondWind:a.resources.secondWind.current});break;
+   }
    case "guidedSkillCheck":{
     const abilities=SKILL_ABILITIES;
     check(!c&&a?.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&Object.hasOwn(abilities,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200)&&cmd.playerApproved===true,"invalid exploration skill check");
@@ -1503,5 +1517,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
