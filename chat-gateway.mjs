@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','wait','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','search','study','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','wait','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','search','study','influence','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -222,6 +222,12 @@ export function chatGateway(path,e=engine()) {
     available();requireThat(input.rollByPlayer===true&&Number.isInteger(input.checkRevision)&&Object.keys(input).every(k=>['kind','actor','checkRevision','rollByPlayer'].includes(k)),'Choose to roll Tactical Mind immediately after the failed check.');
     return cmd('tacticalMind',{actor:a.id,checkRevision:input.checkRevision,rollMode:'player',playerApproved:true});
    }
+   case 'influence': {
+    available();requireThat(input.dmReviewed===true&&Object.keys(input).every(k=>['kind','actor','target','requestKey','reason','disposition','attitude','skill','dc','retryMinutes','dmReviewed','rollByPlayer'].includes(k)),'Influence requires DM review without custom modifiers.');
+    requireThat(input.disposition==='hesitant'?input.rollByPlayer===true:input.rollByPlayer===undefined,'Only a hesitant target requires player dice.');
+    const action=cmd('influence',{actor:a.id,target:input.target,requestKey:input.requestKey,reason:input.reason,disposition:input.disposition,...Object.fromEntries(['attitude','skill','dc','retryMinutes'].filter(k=>Object.hasOwn(input,k)).map(k=>[k,input[k]])),...(input.rollByPlayer===true?{rollMode:'player'}:{}),dmReviewed:true,playerApproved:true});
+    e.influenceReady(s,action);return action;
+   }
    case 'search':
    case 'study': {
     available();
@@ -370,6 +376,7 @@ export function chatGateway(path,e=engine()) {
    case 'playerDeathSave':request=e.playerDeathSaveRequest(s,cmd);break;
    case 'savingThrow':request=e.playerSavingRequest(s,cmd);break;
    case 'tacticalMind':request=e.tacticalMindRequest(s,cmd);break;
+   case 'influence':request=e.influenceReady(s,cmd);break;
    case 'guidedSkillCheck':request=e.guidedSkillRequest(s,cmd);break;
    case 'firstAid':request=e.firstAidRequest(s,cmd);break;
    case 'hide':request=e.hideRequest(s,cmd);break;
@@ -457,7 +464,7 @@ export function chatGateway(path,e=engine()) {
    requireThat(requestId!==undefined,'This turn has already been applied or the receipt is invalid.');
    const staged=verifiedStage(s,requestId);
    requireThat(authorization===(staged.needsApproval?'approved':'player-intent'),staged.needsApproval?'The player must explicitly approve this ruling or change.':'Clear player intent is required.');
-   const playerRoll=staged.cmd.rollMode==='player'&&(['guidedSkillCheck','tacticalMind','firstAid','hide','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
+   const playerRoll=staged.cmd.rollMode==='player'&&(['influence','guidedSkillCheck','tacticalMind','firstAid','hide','attack','cast','shortRest','playerHealingWord','playerDeathSave','playerConcentrationSave'].includes(staged.cmd.type)||staged.cmd.type==='savingThrow'&&!e.playerSavingRequest(s,staged.cmd).automaticFailure);
    if(requirePlayerRoll)requireThat(playerRoll||(staged.cmd.type==='savingThrow'&&staged.cmd.rollMode==='player'&&e.playerSavingRequest(s,staged.cmd).automaticFailure),'This receipt is not for a staged player roll.');
    requireThat(playerRoll?playerDice!==undefined:playerDice===undefined,playerRoll?'Waiting for the player to submit this exact roll.':'Unexpected dice for this action.');
    const applied=e.resolve(s,playerRoll?{...staged.cmd,playerDice}:staged.cmd);
@@ -474,6 +481,7 @@ export function chatGateway(path,e=engine()) {
    // Never return raw details, enemy rolls, AC/DC, source text, event logs, or hidden descriptions.
    const outcome=staged.cmd.type==='attack'?(d.pending?{reactionPending:true,...(d.actionSurge?{actionSurge:true}:{})}:{hit:!!d.hit,...(d.actionSurge?{actionSurge:true}:{}),...(d.hit?{damage:d.damage,critical:!!d.critical}:{}),...(d.roller==='player'?{roller:d.roller,d20:d.dice,kept:d.value,total:d.total,damageDice:d.submittedDamage}:{})}):
     staged.cmd.type==='tacticalMind'?{action:'tactical-mind',skill:d.skill,checkRevision:d.checkRevision,originalTotal:d.originalTotal,d10:d.d10,total:d.total,success:d.success,spent:d.spent,secondWind:d.secondWind}:
+    staged.cmd.type==='influence'?{action:'influence',success:d.success,...(d.dice?{skill:d.skill,dice:d.dice,d20:d.d20,modifier:d.modifier,total:d.total,roller:d.roller}:{})}:
     staged.cmd.type==='guidedSkillCheck'?{...(d.combatAction?{action:d.combatAction}:{}),skill:d.skill,d20:d.d20,modifier:d.modifier,guidance:d.guidance,total:d.total,success:d.success,...(d.helpedBy?{helpedBy:d.helpedBy}:{}),...(d.dice?{dice:d.dice,roller:d.roller}:{})}:
     ['shieldMagicMissile','shieldWeaponAttack','shieldSpellAttack'].includes(staged.cmd.type)?{spell:'shield',used:d.shield===true}:
     staged.cmd.type==='playerConcentrationSave'?{roller:d.roller,d20:d.dice,kept:d.value,modifier:d.modifier,bless:d.extra,total:d.total,dc:d.dc,maintained:d.maintained}:

@@ -486,3 +486,26 @@ check, not what secret or knowledge it exposes. The DM narrates that result,
 and adjudicates unsupported sensory, Help, Guidance or specialised features.
 The DC and private reason stay out of the player receipt.
 Reference: [2024 Basic Rules, Rules Glossary](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary), Search and Study.
+
+### Influence a creature
+
+For a present, visible DM-controlled creature, roleplay the request first.
+The DM reviews communication, the target's willingness, and the request
+identity. Preview an Influence action with a consistent `requestKey` for the
+same request and approach, plus a private `reason`. Example:
+
+`{"kind":"influence","target":"sentinel","requestKey":"ask-passage","reason":"DM-reviewed request","dmReviewed":true,"disposition":"hesitant","attitude":"indifferent","skill":"persuasion","dc":15,"rollByPlayer":true}`
+
+If the DM determines the creature is willing or unwilling, use that disposition
+and omit attitude, skill, DC and dice entirely. For a hesitant creature, the
+DM selects the applicable skill, with the default DC being the larger of 15
+and the creature's Intelligence score (the engine does not infer a score from
+a modifier). Friendly gives advantage, hostile disadvantage; poison cancels
+advantage. A failed roll blocks the same approach for one game day, or the
+DM's reviewed `retryMinutes` override. The clock and block survive a restart.
+In combat this spends one Action. The result never automatically grants loot,
+rewrites personality, changes control or reveals secret information. The DM
+narrates the consequences and handles non-map NPCs, special senses, impossible
+communication, unusual skill modifiers and any unsupported features manually.
+
+Reference: [2024 Basic Rules, Rules Glossary](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary), Influence and Attitudes.

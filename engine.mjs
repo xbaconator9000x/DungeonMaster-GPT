@@ -698,6 +698,24 @@ export function engine(random=Math.random){
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
  // A skill-check Help is bound to one immediate, DM-reviewed exploration task.
  // No lingering advantage token; an unrelated check never consumes or gains it.
+ // Social results are DM-reviewed requests, not mind control or an automatic scene rewrite.
+ function influenceReady(s,cmd){
+  const a=entity(s,cmd.actor),t=entity(s,cmd.target),c=s.combat;
+  check(a.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&!playerControlled(t)&&t.id!==a.id&&capable(t)&&onMap(s,t)&&sight(s,a.pos,t.pos)&&cmd.playerApproved===true&&cmd.dmReviewed===true,"Influence needs a capable player, visible DM-controlled target and reviewed communication");
+  check(!c||active(s,a.id)===a&&c.economy.action&&!c.pending,"Influence requires the player's unused action in combat");
+  check(Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","target","requestKey","reason","disposition","attitude","skill","dc","retryMinutes","dmReviewed","playerApproved","rollMode","playerDice"].includes(k))&&key(cmd.requestKey)&&words(cmd.reason,200)&&["willing","unwilling","hesitant"].includes(cmd.disposition),"Invalid reviewed Influence request");
+  const now=s.clock.day*1440+s.clock.minute;
+  check(Number.isSafeInteger(now)&&now>=0&&now<=Number.MAX_SAFE_INTEGER-10080,"Invalid Influence clock");
+  const blocked=s.events.some(e=>e.command?.type==="influence"&&e.command.actor===a.id&&e.command.target===t.id&&e.command.requestKey===cmd.requestKey&&e.details?.retryAfter>now);
+  check(!blocked,"This approach cannot be repeated yet");
+  if(cmd.disposition!=="hesitant"){
+   check(["attitude","skill","dc","retryMinutes","rollMode","playerDice"].every(k=>!Object.hasOwn(cmd,k)),"An automatic Influence result takes no dice or check settings");
+   return null;
+  }
+  check(["friendly","indifferent","hostile"].includes(cmd.attitude)&&["deception","intimidation","performance","persuasion","animal-handling"].includes(cmd.skill)&&int(cmd.dc,1,40)&&int(cmd.retryMinutes??1440,1,10080)&&cmd.rollMode==="player","Hesitant Influence requires a reviewed skill, attitude, DC and player dice");
+  const mode=modeWith(0,cmd.attitude==="friendly",cmd.attitude==="hostile"||has(a,"poisoned"));
+  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:false,modifier:a.ability[SKILL_ABILITIES[cmd.skill]]+(a.skills?.includes(cmd.skill)?a.proficiency:0)};
+ }
  function guidedSkillRequest(s,cmd){
   const a=entity(s,cmd.actor),ability=SKILL_ABILITIES[cmd.skill],h=cmd.help;
   if(cmd.combatAction!==undefined){
@@ -1407,6 +1425,18 @@ export function engine(random=Math.random){
     if(success)a.resources.secondWind.current--;
     Object.assign(details,{skill:proof.details.skill,checkRevision:proof.revision,originalTotal:proof.details.total,d10:dice.tacticalMind,total,success,spent:success,secondWind:a.resources.secondWind.current});break;
    }
+   case "influence":{
+    const request=influenceReady(s,cmd);
+    if(c)spend(c,"action");
+    details.target=cmd.target;
+    if(!request){details.success=cmd.disposition==="willing";break;}
+    const supplied=cmd.playerDice;
+    check(supplied&&Object.keys(supplied).length===1&&Array.isArray(supplied.d20)&&supplied.d20.length===request.d20Count&&supplied.d20.every(n=>int(n,1,20)),"Submit exactly the requested Influence dice");
+    const dice=copy(supplied.d20),d20=request.mode==="advantage"?Math.max(...dice):request.mode==="disadvantage"?Math.min(...dice):dice[0],total=d20+request.modifier;
+    Object.assign(details,{skill:cmd.skill,dice,d20,modifier:request.modifier,total,success:total>=cmd.dc,roller:"player"});
+    if(!details.success)details.retryAfter=s.clock.day*1440+s.clock.minute+(cmd.retryMinutes??1440);
+    break;
+   }
    case "guidedSkillCheck":{
     const abilities=SKILL_ABILITIES;
     check((!c&&cmd.combatAction===undefined||c&&cmd.combatAction!==undefined)&&a?.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&Object.hasOwn(abilities,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200)&&cmd.playerApproved===true,"invalid exploration skill check");
@@ -1573,5 +1603,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,explorationWaitReady,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,influenceReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,explorationWaitReady,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
