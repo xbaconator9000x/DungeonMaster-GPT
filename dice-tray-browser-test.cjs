@@ -47,5 +47,15 @@ await page.evaluate(()=>{let i=0;crypto.getRandomValues=a=>{a[0]=[18,5,5][i++];r
 await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({state:'visible'});
 assert.equal(await page.locator('#chatOutput').inputValue(),'Roll '+champion.requestId+' | d20: 19 | damage: 6, 6');
 await page.reload();assert(await page.locator('#roll').isDisabled());
+await page.locator('#new').click();
+const healing={requestId:'00000000-0000-0000-0000-000000000017',kind:'healing',spell:'healing-word',source:'feat-pact',level:1,diceCount:2,diceSides:4,modifier:3};
+if(!(await page.locator('#requestInput').isVisible()))await page.locator('#requestPanel summary').click();
+await page.locator('#requestInput').fill(JSON.stringify(healing));await page.locator('#loadRequest').click();
+await page.evaluate(()=>{let i=0;crypto.getRandomValues=a=>{a[0]=[0,3][i++];return a;};});
+await page.locator('#roll').click();await page.locator('#chatOutput').waitFor({state:'visible'});
+assert.deepEqual(JSON.parse(await page.locator('#output').inputValue()),{requestId:healing.requestId,authorization:'player-intent',playerDice:{healing:[1,4]}});
+assert.equal(await page.locator('#total').textContent(),'8');
+await page.reload();assert(await page.locator('#roll').isDisabled());
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
 assert.equal(errors.length,0);console.log('Reusable tray browser pass: mobile, guided roll, roll lock, reload, advantage, custom dice, layout, cross-tab receipt, raw Hit Dice with per-die minimum, Tactical Mind bound d10 and reload, Champion nat19 double dice.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1})

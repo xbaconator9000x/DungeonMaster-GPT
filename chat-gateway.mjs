@@ -264,7 +264,7 @@ export function chatGateway(path,e=engine()) {
     available();
     if(input.spell==='healing-word'&&input.rollByPlayer===true){
      const targets=input.targets??[input.target];
-     requireThat(c&&Array.isArray(targets)&&targets.length===1&&view(s).party.some(t=>t.id===targets[0]),'Choose one visible party target for Healing Word.');
+     requireThat(Array.isArray(targets)&&targets.length===1&&view(s).party.some(t=>t.id===targets[0]),'Choose one visible party target for Healing Word.');
      return cmd('playerHealingWord',{actor:a.id,target:targets[0],source:input.healingSource,level:input.level??1,playerApproved:true,rollMode:'player'});
     }
     requireThat(input.healingSource===undefined,'Explicit healing sources require player dice.');

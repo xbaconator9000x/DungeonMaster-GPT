@@ -938,9 +938,9 @@ export function engine(random=Math.random){
   else if(a.level===1&&cmd.dmApproved===true){a.resources??={};a.resources.pactMagic={current:1,max:1,slotLevel:1}}
  }
  function playerHealingWordRequest(s,cmd){
-  const a=active(s,cmd.actor),c=s.combat;
-  check(cmd.type==="playerHealingWord"&&cmd.rollMode==="player"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&!c.pending&&!has(a,"blinded"),"Healing Word requires a capable player caster able to see a target");
-  check(c.economy.bonus,"resource unavailable: bonus");
+  const c=s.combat,a=c?active(s,cmd.actor):entity(s,cmd.actor);
+  check(cmd.type==="playerHealingWord"&&cmd.rollMode==="player"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&capable(a)&&onMap(s,a)&&!c?.pending&&!has(a,"blinded"),"Healing Word requires a capable player caster able to see a target");
+  check(!c||c.economy.bonus,"resource unavailable: bonus");
   check(["class-slot","feat-free","feat-slot","feat-pact"].includes(cmd.source),"explicit Healing Word casting source required");
   const feat=cmd.source==="class-slot"?null:healingWordFeat(a);
   check(cmd.source==="class-slot"?a.spells.includes("healing-word")&&["int","wis","cha"].includes(a.spellAbility):!!feat,"Healing Word is not known from the selected source");
@@ -948,8 +948,8 @@ export function engine(random=Math.random){
   if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:healing-word");
   check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:healing-word"),"spell source unresolved");
   if(cmd.source==="feat-free")check(a.resources?.magicInitiateHealingWord?.current===1,"feat free use unavailable or not tracked; review manually");
-  else if(cmd.source==="feat-pact")check(pactMagicEligible(a)&&a.resources?.pactMagic?.current>0&&a.resources.pactMagic.slotLevel===1&&!c.economy.slotSpent,"rank-one Pact Magic slot unavailable or not tracked; review manually");
-  else check(int(cmd.level??1,1,1)&&a.slots[1]>0&&!c.economy.slotSpent,"level-one slot unavailable");
+  else if(cmd.source==="feat-pact")check(pactMagicEligible(a)&&a.resources?.pactMagic?.current>0&&a.resources.pactMagic.slotLevel===1&&!c?.economy.slotSpent,"rank-one Pact Magic slot unavailable or not tracked; review manually");
+  else check(int(cmd.level??1,1,1)&&a.slots[1]>0&&!c?.economy.slotSpent,"level-one slot unavailable");
   check(cmd.level===undefined||cmd.level===1,"only level-one Healing Word is supported");
   const t=entity(s,cmd.target),cov=coverBetween(s,a.pos,t.pos);
   check(t.control!=="enemy"&&onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=60&&cov.visible&&!cov.total,"choose one living visible party target within 60 feet");
@@ -1330,10 +1330,10 @@ export function engine(random=Math.random){
    }
    case "playerHealingWord":{
     const request=playerHealingWordRequest(s,cmd),dice=suppliedHealingDice(request,cmd.playerDice),t=entity(s,cmd.target);
-    spend(c,"bonus");endHiding(a,details,"verbal spell");
+    if(c)spend(c,"bonus");endHiding(a,details,"verbal spell");
     if(cmd.source==="feat-free")a.resources.magicInitiateHealingWord.current--;
-    else if(cmd.source==="feat-pact"){a.resources.pactMagic.current--;c.economy.slotSpent=true}
-    else {a.slots[1]--;c.economy.slotSpent=true}
+    else if(cmd.source==="feat-pact"){a.resources.pactMagic.current--;if(c)c.economy.slotSpent=true}
+    else {a.slots[1]--;if(c)c.economy.slotSpent=true}
     const before=t.hp,amount=Math.max(0,sum(dice)+request.modifier);heal(t,amount);
     Object.assign(details,{spell:"healing-word",roller:"player",source:cmd.source,level:1,dice,modifier:request.modifier,healing:t.hp-before,hp:t.hp,target:t.id});break
    }

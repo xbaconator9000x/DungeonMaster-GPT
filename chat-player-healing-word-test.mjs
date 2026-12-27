@@ -29,6 +29,25 @@ try{
  v=choose(v,'gear',{classPackage:'cash',backgroundPackage:'b',purchases:[]});
  v=choose(v,'spells',{cantrips:['eldritch-blast','minor-illusion'],prepared:['charm-person','expeditious-retreat']});
  v=act(v,{kind:'finalize-character'},'approved');assert.deepEqual(v.sheet.magicInitiateHealingWord,{current:1,max:1});assert.deepEqual(v.sheet.pactMagic,{current:1,max:1,slotLevel:1});
+ // Outside initiative, reuse the exact player receipt and explicit resources
+ // without opening combat or manufacturing a bonus-action/slot ledger.
+ const exploration=raw();
+ edit(s=>{s.actors.pc.hp=1});
+ const beforeExplore=JSON.parse(raw());
+ const explore=preview(v,intent('feat-free'));
+ reject('commit',{requestId:explore.requestId,authorization:'player-intent',playerDice:{healing:[4,5]}},/requested healing dice/);
+ const healed=commit(explore,{healing:[1,4]});v=healed.view;
+ assert.equal(v.combat,null);assert.equal(v.sheet.hp,9);assert.equal(v.sheet.magicInitiateHealingWord.current,0);assert.equal(v.sheet.pactMagic.current,1);
+ assert.deepEqual(JSON.parse(raw()).clock,beforeExplore.clock);assert.deepEqual(cli('resume'),v);
+ reject('commit',{requestId:explore.requestId,authorization:'player-intent',playerDice:{healing:[1,4]}},/already been applied/);
+ reject('preview',{revision:v.revision,intent:intent()},/feat free use unavailable/);
+ const ep=commit(preview(v,intent('feat-pact')),{healing:[2,3]});v=ep.view;
+ assert.equal(v.combat,null);assert.equal(v.sheet.pactMagic.current,0);assert.equal(v.sheet.hp,11);
+ reject('preview',{revision:v.revision,intent:intent('feat-pact')},/Pact Magic slot unavailable/);
+ writeFileSync(path,exploration);v=cli('resume');
+ edit(s=>{s.actors.pc.hp=1;s.actors.pc.conditions.push('blinded')});
+ reject('preview',{revision:v.revision,intent:intent()},/able to see/);
+ writeFileSync(path,exploration);v=cli('resume');
  edit(s=>{s.actors.pc.hp=1});
  v=act(v,{kind:'begin',target:'sentinel'});
  const fixture=raw(),initial=JSON.parse(fixture);
@@ -166,6 +185,14 @@ try{
  cmd={...cmd,target:'ally'};
  assert.equal(e.resolve(s,cmd).state.actors.ally.hp,8);
  s.actors.ally.pos.x=16;assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
- s.actors.ally.pos.x=15;s.map.walls.push({x:10,y:5});s.maps.waypost.walls.push({x:10,y:5});assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
+ s.actors.ally.pos.x=15;
+ const exploreAlly=structuredClone(s);exploreAlly.combat=null;
+ const revived=e.resolve(exploreAlly,cmd).state;
+ assert.equal(revived.actors.ally.hp,8);assert.equal(revived.actors.ally.death.success,0);assert.equal(revived.actors.ally.death.failure,0);assert.equal(revived.combat,null);
+ assert.equal(revived.actors.pc.resources.magicInitiateHealingWord.current,0);
+ const distant=structuredClone(exploreAlly);distant.actors.ally.pos.x=16;assert.throws(()=>e.resolve(distant,cmd),/within 60 feet/);
+ const stunned=structuredClone(exploreAlly);stunned.actors.pc.conditions.push('stunned');assert.throws(()=>e.resolve(stunned,cmd),/capable player caster/);
+ s.map.walls.push({x:10,y:5});s.maps.waypost.walls.push({x:10,y:5});assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
+ s.combat=null;assert.throws(()=>e.resolve(s,cmd),/within 60 feet/);
 }finally{rmSync(dir,{recursive:true,force:true})}
-console.log('Fictional CLI reviewed Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, explicit one-hour short and eight-hour long rests, cooldown, recovery and cold resume passed.');
+console.log('Fictional CLI reviewed exploration and combat Healing Word: feat-free vs explicit ordinary/Pact slots, selected CHA vs class ability, bonus action, raw healing, no double spend/forgery/replay, range and cover, explicit one-hour short and eight-hour long rests, cooldown, recovery and cold resume passed.');
