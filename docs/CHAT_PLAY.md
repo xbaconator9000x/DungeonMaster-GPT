@@ -470,3 +470,19 @@ Use 1–59 whole minutes per action, outside combat and without an unresolved
 dying party member. No dice, movement, healing, or resource recovery; use the
 separate rest actions if eligible. The clock persists and existing timed
 effects that expire on the clock, such as Minor Illusion, end normally.
+
+### Search and Study during combat
+
+For an in-combat inspection or recollection, the DM reviews what is possible
+and the hidden DC. Preview
+`{"kind":"search","skill":"perception","sense":"sight","dc":15,"reason":"DM task","dmReviewed":true,"rollByPlayer":true}`
+or use `kind:"study"` with an appropriate Intelligence skill (such as Arcana
+or Investigation). Search supports Insight, Medicine, Perception and Survival.
+Perception requires a reviewed sense: sight, hearing, or other. Impossible
+checks involving a lost sense are referred to the DM. Study supports Arcana,
+History, Investigation, Nature and Religion. Roll the existing tray request;
+success and failure both spend the current Action. The engine resolves the
+check, not what secret or knowledge it exposes. The DM narrates that result,
+and adjudicates unsupported sensory, Help, Guidance or specialised features.
+The DC and private reason stay out of the player receipt.
+Reference: [2024 Basic Rules, Rules Glossary](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary), Search and Study.

@@ -700,6 +700,14 @@ export function engine(random=Math.random){
  // No lingering advantage token; an unrelated check never consumes or gains it.
  function guidedSkillRequest(s,cmd){
   const a=entity(s,cmd.actor),ability=SKILL_ABILITIES[cmd.skill],h=cmd.help;
+  if(cmd.combatAction!==undefined){
+   const c=s.combat,allowed=cmd.combatAction==="search"?["insight","medicine","perception","survival"]:cmd.combatAction==="study"?["arcana","history","investigation","nature","religion"]:[];
+   check(c&&active(s,cmd.actor)===a&&a.control==="player"&&a.characterFinalized&&!a.pet&&onMap(s,a)&&c.economy.action&&!c.pending&&cmd.playerApproved===true&&cmd.dmReviewed===true&&cmd.rollMode==="player","Combat Search or Study requires the current player's unused action and DM review");
+   check(allowed.includes(cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200)&&h===undefined&&cmd.guidance===false&&Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","combatAction","skill","dc","reason","sense","dmReviewed","playerApproved","guidance","rollMode","playerDice"].includes(k)),"Choose a reviewed Search or Study skill without a custom modifier");
+   check(cmd.skill==="perception"?["sight","hearing","other"].includes(cmd.sense):cmd.sense===undefined,"Select the sense for a Perception search");
+   check(!(cmd.sense==="sight"&&has(a,"blinded")||cmd.sense==="hearing"&&has(a,"deafened")),"That sensory check automatically fails; ask the DM to adjudicate instead");
+  }
+
   if(h!==undefined){
    check(!s.combat&&a.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&cmd.playerApproved===true&&Object.hasOwn(SKILL_ABILITIES,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200),"invalid assisted exploration skill check");
    check(h&&typeof h==="object"&&!Array.isArray(h)&&Object.keys(h).sort().join(",")==="dmReviewed,helper,task"&&h.dmReviewed===true&&key(h.helper)&&words(h.task,200)&&Object.hasOwn(s.actors,h.helper),"Help requires a named ally and DM-reviewed task");
@@ -1401,7 +1409,7 @@ export function engine(random=Math.random){
    }
    case "guidedSkillCheck":{
     const abilities=SKILL_ABILITIES;
-    check(!c&&a?.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&Object.hasOwn(abilities,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200)&&cmd.playerApproved===true,"invalid exploration skill check");
+    check((!c&&cmd.combatAction===undefined||c&&cmd.combatAction!==undefined)&&a?.control==="player"&&a.characterFinalized&&a.hp>0&&onMap(s,a)&&Object.hasOwn(abilities,cmd.skill)&&int(cmd.dc,1,40)&&words(cmd.reason,200)&&cmd.playerApproved===true,"invalid exploration skill check");
     const ability=abilities[cmd.skill],knownGuidance=(a.characterPlan?.choices?.feats??[]).some(f=>f.id==="magic-initiate"&&f.selected?.cantrips?.includes("guidance"))||a.characterPlan?.casting?.cantrips?.includes("guidance");
     check(cmd.guidance!==true||knownGuidance,"Guidance is not known");
     check(!Object.hasOwn(cmd,"guidance")||typeof cmd.guidance==="boolean","invalid Guidance choice");
@@ -1416,6 +1424,7 @@ export function engine(random=Math.random){
       value=d20(mode).value;guidance=cmd.guidance?roll(1,4)[0]:0;
     }
     const proficiency=a.skills?.includes(cmd.skill)?a.proficiency:0,modifier=a.ability[ability]+proficiency,total=value+modifier+guidance;
+    if(cmd.combatAction!==undefined){spend(c,"action");details.combatAction=cmd.combatAction;}
     Object.assign(details,{skill:cmd.skill,d20:value,modifier,guidance,total,success:total>=cmd.dc,...(cmd.help?{helpedBy:cmd.help.helper,mode}:{}),...(dice?{dice,roller:"player"}:{})});break;
    }
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
