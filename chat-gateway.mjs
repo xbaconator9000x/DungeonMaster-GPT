@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -51,6 +51,7 @@ export function chatGateway(path,e=engine()) {
     catch{return {};}
     return {tacticalMind:{checkRevision:s.revision,skill:proof.details.skill}};
    })(),
+   ...(()=>{const a=Object.values(s.actors).find(a=>a.control==='player');const budget=e.athleteMoveBudget(s,a);return {...(budget?{athleteMove:{checkRevision:s.revision,budget}}:{}),...(a?.concentration?{concentration:{spell:a.concentration.spell}}:{})};})(),
    canAdoptWaypostPorter:!!waypostPorter(s),
    combat:c?{round:c.round,turn:publicName(turn),waitingForPlayer:!!(waiting||s.concentrationSavePending||s.missileShieldPending||s.attackShieldPending||s.spellShieldPending),
     ...((s.missileShieldPending||s.attackShieldPending||s.spellShieldPending)?{reaction:"shield"}:waiting&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
@@ -274,6 +275,13 @@ export function chatGateway(path,e=engine()) {
     requireThat(Array.isArray(targets)&&targets.length>0&&targets.length<=11&&targets.every(id=>publicTargets.some(t=>t.id===id)),'Choose supported visible spell targets.');
     return cmd('cast',{actor:a.id,spell:input.spell,targets,playerApproved:true,...(input.spell==='magic-missile'&&input.rollByPlayer===true?{level:input.level??1}:{}),...(input.rollByPlayer===true?{rollMode:'player'}:{})});
    }
+   case 'athlete-move': {
+    available();requireThat(Object.keys(input).every(k=>['kind','actor','x','y','checkRevision'].includes(k))&&Number.isInteger(input.x)&&Number.isInteger(input.y),'Choose a destination for Remarkable Athlete.');
+    const action=cmd('athleteMove',{actor:a.id,checkRevision:input.checkRevision,destination:{x:input.x,y:input.y},playerApproved:true});e.athleteMoveReady(s,action);return action;
+   }
+   case 'drop-concentration':
+    controlled();requireThat(a===pc&&a.concentration&&Object.keys(input).every(k=>['kind','actor'].includes(k)),'No active player concentration to release.');
+    return cmd('dropConcentration',{actor:a.id,playerApproved:true});
    case 'move': {
     available();
     const destination={x:input.x,y:input.y};
@@ -398,7 +406,7 @@ export function chatGateway(path,e=engine()) {
     ...(cmd.type==='chatProgress'?{progression:e.chatProgressReady(s,cmd)}:{}),
     ...(cmd.type==='chatLevel'?{levelUp:e.chatLevelReady(s,cmd)}:{}),
     ...(cmd.type==='magicalCunning'?{cunning:e.magicalCunningReady(s,cmd)}:{}),
-    ...(intent.kind==='move'?{destination:cmd.destination}:{}),
+    ...(['move','athlete-move'].includes(intent.kind)?{destination:cmd.destination}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
@@ -468,6 +476,8 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='helpAttack'?{action:'help-attack',actor:staged.cmd.actor,target:staged.cmd.target}:
     staged.cmd.type==='dodge'?{action:'dodge',actor:staged.cmd.actor,dodging:e.dodgeActive(applied.state,applied.state.actors[staged.cmd.actor])}:
     ['dash','disengage','stand'].includes(staged.cmd.type)?{action:staged.cmd.type,movementRemaining:applied.state.combat.economy.move,...(staged.cmd.type==='stand'?{movementCost:d.cost}:staged.cmd.type==='dash'?{movementAdded:applied.state.combat.economy.move-s.combat.economy.move}:{})}:
+    staged.cmd.type==='athleteMove'?{action:'athlete-move',position:d.position,moved:d.moved,movementRemaining:d.movementRemaining}:
+    staged.cmd.type==='dropConcentration'?{action:'drop-concentration',spell:d.spell}:
     staged.cmd.type==='secondWind'?{dice:d.dice,modifier:s.actors[staged.cmd.actor].level,healing:d.hp-s.actors[staged.cmd.actor].hp,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='longRest'?{minutes:d.minutes,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining}:
     staged.cmd.type==='shortRest'?{minutes:d.minutes,hitDice:d.dice,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining,...(d.roller==='player'?{roller:d.roller}:{})}:

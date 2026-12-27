@@ -87,15 +87,35 @@ try{
   assert.deepEqual(run('resume'),v);reject('commit',{requestId:third.requestId,authorization:'approved'},/already|staged|pending/i);
   const athletics=preview(check);assert.equal(athletics.rollRequest.mode,'advantage');
   v=commit(athletics,'player-intent',{d20:[1,19]}).view;
-  const fixture=JSON.parse(read());fixture.actors.sentinel.ac=30;writeFileSync(path,JSON.stringify(fixture));v=run('resume');
+  const fixture=JSON.parse(read());fixture.actors.sentinel.ac=30;fixture.actors.sentinel.hp=fixture.actors.sentinel.maxHp=40;fixture.actors.pc.pos={x:3,y:3};fixture.actors.sentinel.pos={x:4,y:3};writeFileSync(path,JSON.stringify(fixture));v=run('resume');
   process.env.DMGPT_FIXTURE_INIT='1';play({kind:'begin',target:'sentinel'});delete process.env.DMGPT_FIXTURE_INIT;
   assert.equal(JSON.parse(read()).combat.initiative.find(x=>x.id==='pc').die,20);
   assert.equal(JSON.parse(read()).combat.initiative.find(x=>x.id==='sentinel').die,1);
+  const athlete={kind:'athlete-move',x:2,y:3};
+  reject('preview',{revision:v.revision,intent:{...athlete,checkRevision:v.revision}},/critical-hit window/);
   const attack=preview({kind:'attack',target:'sentinel',rollByPlayer:true});assert.equal(attack.rollRequest.criticalMinimum,19);
   reject('commit',{requestId:attack.requestId,authorization:'player-intent',playerDice:{d20:[19],damage:[6]}},/requested damage dice/);
   const critical=commit(attack,'player-intent',{d20:[19],damage:[6,6]});v=critical.view;
   assert.equal(critical.outcome.critical,true);assert.equal(critical.outcome.damage,15);assert.deepEqual(run('resume'),v);
+  assert.equal(v.athleteMove.budget,15);
+  const afterCritical=read(),saved=JSON.parse(afterCritical);
+  reject('preview',{revision:v.revision,intent:{...athlete,checkRevision:v.revision-1}},/critical-hit window/);
+  reject('preview',{revision:v.revision,intent:{...athlete,x:4,checkRevision:v.revision}},/reachable destination/);
+  reject('preview',{revision:v.revision,intent:{...athlete,x:saved.map.width-1,y:saved.map.height-1,checkRevision:v.revision}},/reachable destination/);
+  reject('preview',{revision:v.revision,intent:{...athlete,checkRevision:v.revision,move:999}},/Choose a destination/);
+  // This movement is additional, even after all ordinary movement was spent.
+  saved.combat.economy.move=0;writeFileSync(path,JSON.stringify(saved));v=run('resume');
+  const bonus=preview({...athlete,checkRevision:v.revision});
+  reject('commit',{requestId:bonus.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
+  const walked=commit(bonus);v=walked.view;
+  assert.deepEqual(walked.outcome,{action:'athlete-move',position:{x:2,y:3},moved:5,movementRemaining:0});
+  const afterMove=JSON.parse(read());
+  assert.equal(afterMove.combat.reactions.sentinel,true);assert.deepEqual(afterMove.combat.economy,saved.combat.economy);
+  assert.equal(v.athleteMove,undefined);assert.deepEqual(run('resume'),v);
+  reject('commit',{requestId:bonus.requestId,authorization:'player-intent'},/already|pending/i);
+  reject('preview',{revision:v.revision,intent:{...athlete,checkRevision:v.revision}},/critical-hit window/);
+
 
  }
- console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, Tactical Mind d10 success-only spend, Champion 19 crit and Athletics advantage, recovery and cold/replay PASS');
+ console.log('Chat progression actual CLI: XP/milestone approvals, pending level two, fixed HP/Tough, Action Surge bound attack, Tactical Mind d10 success-only spend, Champion 19 crit, Athletics advantage and protected movement, recovery and cold/replay PASS');
 }finally{rmSync(dir,{recursive:true,force:true})}

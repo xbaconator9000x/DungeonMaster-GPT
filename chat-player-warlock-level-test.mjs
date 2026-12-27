@@ -45,6 +45,17 @@ try{
  let review=JSON.parse(read());review.actors.pc.concentration={spell:'bless',targets:['pc'],expiresRound:100};
  review.actors.sentinel.attack={name:'Fictional club',bonus:5,fixedDamage:6,mod:0,range:5,type:'bludgeoning'};
  delete review.actors.sentinel.attackOptions;writeFileSync(path,JSON.stringify(review));v=run('resume');
+ const activeConcentration=read(),beforeDrop=JSON.parse(activeConcentration);
+ assert.equal(v.concentration.spell,'bless');
+ const drop=preview({kind:'drop-concentration'});
+ reject('commit',{requestId:drop.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
+ v=commit(drop).view;
+ assert.equal(v.concentration,undefined);assert.equal(JSON.parse(read()).actors.pc.concentration,null);
+ assert.deepEqual(JSON.parse(read()).combat.economy,beforeDrop.combat.economy);
+ assert.deepEqual(run('resume'),v);reject('commit',{requestId:drop.requestId,authorization:'player-intent'},/already|pending/i);
+ reject('preview',{revision:v.revision,intent:{kind:'drop-concentration'}},/No active/);
+ writeFileSync(path,activeConcentration);v=run('resume');
+
  play({kind:'end-turn'});assert.equal(v.concentrationSave.needsRoll,true);
  const concentration=preview({kind:'concentration-save',rollByPlayer:true});
  assert.equal(concentration.rollRequest.mode,'advantage');assert.equal(concentration.rollRequest.d20Count,2);
@@ -66,5 +77,5 @@ try{
  reject('preview',{revision:v.revision,intent:cunning},/unused feature/);
  play({kind:'short-rest',hitDice:0,dmReviewed:true});assert.equal(v.sheet.magicalCunning.current,0);
  play({kind:'long-rest',dmReviewed:true});assert.equal(v.sheet.magicalCunning.current,1);assert.deepEqual(run('resume'),v);
- console.log('Warlock level two actual CLI: invocation/spell choices, preserved Pact usage, HP/slots, Healing Word, Agonizing Blast, Magical Cunning minute/recovery, Eldritch Mind request and cold PASS');
+ console.log('Warlock level two actual CLI: invocation/spell choices, preserved Pact usage, HP/slots, Healing Word, Agonizing Blast, Magical Cunning minute/recovery, Eldritch Mind request, voluntary concentration release and cold PASS');
 }finally{rmSync(dir,{recursive:true,force:true})}

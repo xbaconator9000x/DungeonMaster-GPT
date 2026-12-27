@@ -444,6 +444,15 @@ The approval adds fixed HP and a Hit Die, retains current Second Wind and
 Action Surge charges and records the selected subclass. Weapons crit on
 a kept 19 or 20, and the bound dice tray requests two damage dice sets on
 either. Athletics checks and engine-managed initiative have advantage.
-The immediate movement after a critical is still a manual DM ruling; do
-not grant a full automated movement allowance. Other subclasses and higher
+The immediate movement after a standard weapon critical is now an explicit chat choice. On scoring a critical during the player turn, the view offers `athleteMove` with the trigger revision and a separate half-Speed budget. Preview `{"kind":"athlete-move","checkRevision":REVISION,"x":2,"y":3}`. Only an immediately reachable route is allowed. It does not spend ordinary movement or grant Disengage for later steps. Opportunity attacks and other critical reactions outside the turn still require manual adjudication. Other subclasses and higher
 levels remain unsupported. See [2024 Champion](https://www.dndbeyond.com/subclasses/2190931-champion).
+
+
+### End concentration
+
+A player with an active concentration spell can preview
+`{"kind":"drop-concentration"}` and commit their intent. This clears the
+spell without consuming an action, bonus action, spell slot or movement.
+The HUD shows the active concentration spell. Resolve any already pending
+reaction or save before using this supported action. Other adjudication
+during unresolved interrupts remains manual.

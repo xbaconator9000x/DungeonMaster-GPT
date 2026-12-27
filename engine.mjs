@@ -380,7 +380,7 @@ export function engine(random=Math.random){
    check(cmd.subclass==="champion"&&cmd.invocations===undefined&&cmd.preparedSpell===undefined,"Choose the reviewed Champion subclass explicitly");
    const bonus=(a.feats?.includes("tough")?2:0)+(a.characterPlan?.features?.includes("dwarven-toughness")?1:0),hpIncrease=Math.max(1,6+a.ability.con)+bonus;
    check(a.maxHp===Math.max(1,10+a.ability.con)+bonus+hpIncrease,"Existing maximum HP is not the reviewed level-two profile");
-   return {level:3,subclass:"champion",hpIncrease,maxHp:a.maxHp+hpIncrease,hp:a.hp+hpIncrease,hitDice:a.hitDice+1,pendingLevel:pr.pendingLevels[a.id]>3?pr.pendingLevels[a.id]:null,actionSurge:copy(a.resources.actionSurge),manualFeatures:["Remarkable Athlete: immediate post-critical movement requires DM adjudication"]};
+   return {level:3,subclass:"champion",hpIncrease,maxHp:a.maxHp+hpIncrease,hp:a.hp+hpIncrease,hitDice:a.hitDice+1,pendingLevel:pr.pendingLevels[a.id]>3?pr.pendingLevels[a.id]:null,actionSurge:copy(a.resources.actionSurge),manualFeatures:["Remarkable Athlete: critical reactions outside the player turn require DM adjudication"]};
   }
   check(cmd.subclass===undefined,"Subclass choice is not available at level two");
   check(int(pr?.pendingLevels?.[a.id],2,20)&&cmd.hpMethod==="fixed","A pending level and fixed HP method are required");
@@ -1053,12 +1053,24 @@ export function engine(random=Math.random){
  }
 
  function eligibleReactor(s,r,a,p){const reach=r.pet?.actionPolicy==="no-attack"?0:meleeOption(r)?.range??0;return reach>0&&!a.hiding&&hostile(r,a)&&capable(r)&&s.combat.reactions[r.id]&&sight(s,r.pos,a.pos)&&distance3(s,r.pos,a.pos)<=reach&&distance3(s,r.pos,p)>reach}
- function advancePath(s,a,path,skipFirst=false){
+ function advancePath(s,a,path,skipFirst=false,protectedMove=false){
   const c=s.combat;let moved=0;
   for(let i=0;i<path.length;i++){const p=path[i],cost=stepCost(s,a,p);check(c.economy.move>=cost,"movement exceeded");
-   if(!(skipFirst&&i===0)&&!c.economy.disengaged){const reactors=c.order.filter(id=>eligibleReactor(s,entity(s,id),a,p));if(reactors.length){c.pending={type:"opportunity",mover:a.id,reactors,path:copy(path.slice(i))};return {position:copy(a.pos),moved,pending:copy(c.pending)}}}
+   if(!protectedMove&&!(skipFirst&&i===0)&&!c.economy.disengaged){const reactors=c.order.filter(id=>eligibleReactor(s,entity(s,id),a,p));if(reactors.length){c.pending={type:"opportunity",mover:a.id,reactors,path:copy(path.slice(i))};return {position:copy(a.pos),moved,pending:copy(c.pending)}}}
    c.economy.move-=cost;a.pos=copy(p);for(const t of Object.values(s.actors))if(t.hiding&&!hideSheltered(s,t))delete t.hiding;if(s.maps&&a.control!=="enemy"){const m=currentMap(s);if(!m.discovered.some(q=>cellKey(q)===cellKey(p)))m.discovered.push(copy(p))}moved+=cost;
   }return {position:copy(a.pos),moved,pending:null}
+ }
+ function athleteMoveBudget(s,a){
+  const c=s.combat,p=s.events.at(-1);
+  return champion(a)&&c&&c.order[c.index]===a.id&&!c.pending&&!c.deathSavePending&&!s.concentrationSavePending&&!s.attackShieldPending&&!s.spellShieldPending&&!s.missileShieldPending&&capable(a)&&onMap(s,a)&&p?.revision===s.revision&&p.command?.type==="attack"&&p.command.actor===a.id&&p.details?.critical===true?Math.floor(speed(a)/2):0;
+ }
+ function athleteMoveReady(s,cmd){
+  const a=entity(s,cmd.actor),budget=athleteMoveBudget(s,a);
+  check(budget>0&&cmd.playerApproved===true&&cmd.checkRevision===s.revision,"Remarkable Athlete requires the immediate critical-hit window");
+  const trial=copy(s);trial.combat.economy.move=budget;
+  const plan=planPath(trial,a.id,cmd.destination);
+  check(plan.reachable&&plan.path.length>0,"Choose a reachable destination within half your current Speed");
+  return plan;
  }
  function resumeOpportunity(s,mover,pending){
   const c=s.combat;
@@ -1151,6 +1163,12 @@ export function engine(random=Math.random){
    case "editScene":{Object.assign(details,editAssets(s,cmd));break}
    case "door":{check(s.maps&&a&&onMap(s,a)&&capable(a)&&["open","close"].includes(cmd.choice),"invalid door interaction");if(c){active(s,a.id);petActionAllowed(s,a,"interact")}else if(a.control==="player")check(cmd.playerApproved===true,"player approval required");const door=currentMap(s).obstacles?.find(o=>o.id===cmd.obstacle);check(door&&door.kind==="door"&&!door.hidden&&distance3(s,a.pos,door)<=5&&door.open!==(cmd.choice==="open"),"door unavailable");check(!door.locked,"door is locked");if(cmd.choice==="close")check(!occupied(s,door,null),"doorway occupied");if(c){check(!c.economy.interaction,"free object interaction already used");c.economy.interaction=true}door.open=cmd.choice==="open";door.blocksMove=door.blocksSight=door.blocksEffect=!door.open;if(door.assetId){const a=currentMap(s).assets.find(a=>a.id===door.assetId);check(a,"asset door missing");a.open=door.open;}details.open=door.open;break}
    case "forcedDrop":{check(s.maps&&a&&onMap(s,a)&&!a.death.dead&&cmd.dmApproved===true&&words(cmd.reason)&&point(s,cmd.destination)&&distance(a.pos,cmd.destination)===5&&!blocked(s,cmd.destination)&&!occupied(s,cmd.destination,a.id),"invalid forced drop");const feet=elevation(s,a.pos)-elevation(s,cmd.destination);check(feet>0,"destination must be below actor");const n=Math.min(20,Math.floor(feet/10)),dice=n?roll(n,6):[],raw=sum(dice),dealt=mitigate(a,raw,"bludgeoning");a.pos=copy(cmd.destination);const concentration=harm(s,a,dealt);if(dealt>0&&!a.conditionImmunities?.includes("prone")&&!a.death.dead)a.conditions=[...new Set([...a.conditions,"prone"])];Object.assign(details,{feet,dice,rawDamage:raw,damage:dealt,concentration,hp:a.hp,position:copy(a.pos)});break}
+   case "athleteMove":{const plan=athleteMoveReady(s,cmd),remaining=c.economy.move;
+    c.economy.move=Math.floor(speed(a)/2);
+    Object.assign(details,advancePath(s,a,plan.path,false,true));c.economy.move=remaining;
+    details.movementRemaining=remaining;break;
+   }
+   case "dropConcentration":{check(a?.control==="player"&&a.characterFinalized&&a.concentration&&cmd.playerApproved===true&&!a.pet&&!c?.pending&&!s.concentrationSavePending,"No active player concentration to release");details.spell=a.concentration.spell;a.concentration=null;break;}
    case "moveTo":{active(s,a.id);const plan=planPath(s,a.id,cmd.destination);check(plan.reachable&&plan.path.length,"destination unreachable");Object.assign(details,advancePath(s,a,plan.path));break}
    case "exploreTo":{check(!c&&a&&playerControlled(a)&&cmd.playerApproved===true,"exploration requires player approval outside combat");const plan=planPath(s,a.id,cmd.destination);check(plan.reachable&&plan.path.length,"destination unreachable");a.pos=copy(plan.path.at(-1));details.path=plan.path;details.cost=plan.cost;details.position=copy(a.pos);break}
    case "move":{active(s,a.id);check(speed(a)>0,"speed is zero");check(Array.isArray(cmd.path)&&cmd.path.length>0,"path required");let total=0,from=a.pos;for(const p of cmd.path){total+=stepCost(s,a,p,from);from=p}check(c.economy.move>=total,"movement exceeded");Object.assign(details,advancePath(s,a,cmd.path));break}
@@ -1528,5 +1546,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
