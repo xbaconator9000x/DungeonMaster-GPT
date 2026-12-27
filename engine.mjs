@@ -1078,6 +1078,16 @@ export function engine(random=Math.random){
   if(pending.reactors.length){c.pending=copy(pending);return {pending:copy(c.pending)}}
   c.pending=null;return advancePath(s,mover,pending.path,true);
  }
+ // Waiting advances elapsed game time, never awards rest benefits or resolves an event.
+ function explorationWaitReady(s,cmd){
+  const a=s.actors[cmd.actor],clock=s.clock;
+  check(!s.combat&&!s.srdCreation&&!s.chatCharacter&&a?.control==="player"&&a.characterFinalized&&capable(a)&&onMap(s,a)&&cmd.dmApproved===true&&cmd.playerApproved===true,"Waiting requires a capable player and DM-reviewed exploration");
+  check(Object.keys(cmd).every(k=>["id","type","expectedRevision","actor","minutes","dmApproved","playerApproved"].includes(k))&&int(cmd.minutes,1,59),"Wait between 1 and 59 whole minutes without resting");
+  check(!Object.values(s.actors).some(t=>t.control!=="enemy"&&onMap(s,t)&&t.hp===0&&!t.death.dead&&!t.death.stable),"Resolve any dying party member before waiting");
+  check(int(clock?.day,0,Math.floor((Number.MAX_SAFE_INTEGER-1500)/1440))&&int(clock?.minute,0,1439),"Invalid exploration clock");
+  const next=clock.minute+cmd.minutes;
+  return {minutes:cmd.minutes,from:{day:clock.day,minute:clock.minute},until:{day:clock.day+Math.floor(next/1440),minute:next%1440}};
+ }
  function resolve(input,cmd){
   validate(input);check(cmd.expectedRevision===input.revision,"stale save");check(typeof cmd.id==="string"&&cmd.id.length>0&&!input.events.some(e=>e.id===cmd.id),"duplicate/missing command id");
   const s=copy(input),c=s.combat,details={};const a=cmd.actor?entity(s,cmd.actor):null;
@@ -1444,6 +1454,10 @@ export function engine(random=Math.random){
     if(cmd.chatRest)Object.assign(details,{healing:a.hp-before,hp:a.hp,hitDiceRemaining:a.hitDice});
     break
    }
+   case "explorationWait":{
+    Object.assign(details,explorationWaitReady(s,cmd));
+    s.clock=copy(details.until);break;
+   }
    case "longRest":{check(!c&&a?.hp>0&&cmd.dmApproved===true,"long rest requires DM eligibility");
     let rest,before=a.hp;
     if(cmd.chatRest!==undefined){
@@ -1550,5 +1564,5 @@ export function engine(random=Math.random){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,dodgeActive,activeAttackHelp,helpAttackReady,guidedSkillRequest,chatProgressReady,chatLevelReady,warlockLevelOptions,magicalCunningReady,athleteMoveBudget,explorationWaitReady,athleteMoveReady,tacticalMindRequest,hasInvocation,surgeAttackReady,chatGearReady,chatTransferReady,administerPotionReady,firstAidRequest,hideRequest,playerWeaponRequest,playerSpellRequest,playerSavingRequest,playerConcentrationRequest,playerDeathSaveRequest,playerHealingWordRequest,playerShortRestRequest,chatLongRestRequest,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

@@ -11,7 +11,7 @@ const requireThat=(ok,message)=>{if(!ok)fail(message)};
 const words=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max;
 const digest=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
 const current=s=>s.combat?.pending?.reactors[0]??s.combat?.order[s.combat.index];
-const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
+const kinds=Object.freeze(['begin','attack','move','athlete-move','drop-concentration','end-turn','deflect','opportunity','travel','report','checkpoint','ruling','companion-upgrade','character-choice','finalize-character','adopt-waypost-porter','focus-companion','help-attack','give-item','change-gear','progression-mode','award-xp','award-milestone','level-up','tactical-mind','magical-cunning','action-surge-attack','first-aid','hide','withdraw-hide','dodge','dash','disengage','stand','cast','armor-of-shadows','short-rest','long-rest','wait','drink-potion','administer-potion','second-wind','shop-price-adjustment','skill-check','saving-throw','concentration-save','death-save','shield','minor-illusion','peaceful-waypost-handover']);
 const sameMap=(s,a)=>!s.maps||a.mapId===s.activeMap;
 
 export function chatGateway(path,e=engine()) {
@@ -244,6 +244,12 @@ export function chatGateway(path,e=engine()) {
      'Choose how many available Hit Dice to spend, including zero.');
     return cmd('shortRest',{actor:a.id,dice:input.hitDice,chatRest:true,dmApproved:true,playerApproved:true,...(input.rollByPlayer===true&&input.hitDice>0?{rollMode:'player'}:{})});
    }
+   case 'wait': {
+    controlled();
+    requireThat(a===pc&&input.dmReviewed===true&&Object.keys(input).every(k=>['kind','actor','minutes','dmReviewed'].includes(k)),'Wait takes a DM-reviewed duration only, outside combat.');
+    const action=cmd('explorationWait',{actor:a.id,minutes:input.minutes,dmApproved:true,playerApproved:true});
+    e.explorationWaitReady(s,action);return action;
+   }
    case 'long-rest': {
     controlled();requireThat(a===pc&&input.dmReviewed===true,'A long rest needs DM review of an eligible uninterrupted eight hours.');
     const rest=cmd('longRest',{actor:a.id,chatRest:true,dmApproved:true,playerApproved:true});
@@ -395,7 +401,7 @@ export function chatGateway(path,e=engine()) {
   preview:(revision,intent)=>withSaveLock(path,()=>{
    const s=load();signature(s,revision);
    const requestId=randomUUID(),cmd=commandFor(s,intent,'chat-'+requestId);
-   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','change-gear','progression-mode','award-xp','award-milestone','level-up','magical-cunning'].includes(intent.kind);
+   const needsApproval=['ruling','companion-upgrade','finalize-character','adopt-waypost-porter','shop-price-adjustment','short-rest','long-rest','wait','change-gear','progression-mode','award-xp','award-milestone','level-up','magical-cunning'].includes(intent.kind);
    // Store only the validated engine command. The public receipt cannot expose any private state.
    const projected=view(s),rollRequest=publicRollRequest(s,cmd,requestId);
    const preview={action:intent.kind,revision:s.revision,requestId,needsApproval,
@@ -411,6 +417,7 @@ export function chatGateway(path,e=engine()) {
     ...(cmd.type==='chatLevel'?{levelUp:e.chatLevelReady(s,cmd)}:{}),
     ...(cmd.type==='magicalCunning'?{cunning:e.magicalCunningReady(s,cmd)}:{}),
     ...(['move','athlete-move'].includes(intent.kind)?{destination:cmd.destination}:{}),
+    ...(intent.kind==='wait'?{wait:e.explorationWaitReady(s,cmd)}:{}),
     ...(intent.kind==='long-rest'?{rest:{minutes:480}}:{}),
     ...(intent.kind==='short-rest'?{rest:{minutes:60,hitDice:cmd.dice,hitDie:s.actors[cmd.actor].hitDie}}:{}),
     ...(intent.kind==='travel'?{destination:projected.destinations.find(t=>t.id===intent.destination)?.label}:{}),
@@ -481,6 +488,7 @@ export function chatGateway(path,e=engine()) {
     staged.cmd.type==='dodge'?{action:'dodge',actor:staged.cmd.actor,dodging:e.dodgeActive(applied.state,applied.state.actors[staged.cmd.actor])}:
     ['dash','disengage','stand'].includes(staged.cmd.type)?{action:staged.cmd.type,movementRemaining:applied.state.combat.economy.move,...(staged.cmd.type==='stand'?{movementCost:d.cost}:staged.cmd.type==='dash'?{movementAdded:applied.state.combat.economy.move-s.combat.economy.move}:{})}:
     staged.cmd.type==='athleteMove'?{action:'athlete-move',position:d.position,moved:d.moved,movementRemaining:d.movementRemaining}:
+    staged.cmd.type==='explorationWait'?{action:'wait',minutes:d.minutes,from:d.from,until:d.until}:
     staged.cmd.type==='dropConcentration'?{action:'drop-concentration',spell:d.spell}:
     staged.cmd.type==='secondWind'?{dice:d.dice,modifier:s.actors[staged.cmd.actor].level,healing:d.hp-s.actors[staged.cmd.actor].hp,hp:d.hp,remaining:d.remaining}:
     staged.cmd.type==='longRest'?{minutes:d.minutes,healing:d.healing,hp:d.hp,hitDiceRemaining:d.hitDiceRemaining}:

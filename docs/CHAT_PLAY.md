@@ -459,3 +459,14 @@ spell without consuming an action, bonus action, spell slot or movement.
 The HUD shows the active concentration spell. Resolve any already pending
 reaction or save before using this supported action. Other adjudication
 during unresolved interrupts remains manual.
+
+### Wait without resting
+
+When a player wants to wait in place, the DM first checks for interruptions,
+deadlines, or other consequences that need to be handled before time moves.
+Preview `{"kind":"wait","minutes":5,"dmReviewed":true}`, show the start and
+end times, and commit with `authorization:"approved"` once the player agrees.
+Use 1–59 whole minutes per action, outside combat and without an unresolved
+dying party member. No dice, movement, healing, or resource recovery; use the
+separate rest actions if eligible. The clock persists and existing timed
+effects that expire on the clock, such as Minor Illusion, end normally.
