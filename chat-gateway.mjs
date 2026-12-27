@@ -1,7 +1,8 @@
 import { srdStep, srdCreationProjection } from './srd-character.mjs';
 import { nextCharacterStep, creationProjection, finalSheet } from './chat-character.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, openSync, closeSync, linkSync, writeFileSync, fsyncSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { engine, SKILL_ABILITIES } from './engine.mjs';
 import { readSave, withSaveLock, writeSave } from './save-store.mjs';
 import { authoredRoutes, waypostCanReport, waypostDemo, waypostPorter } from './web/waypost-demo.mjs';
@@ -389,11 +390,11 @@ export function chatGateway(path,e=engine()) {
   }
   return {requestId,...request};
  }
- function verifiedStage(s,requestId) {
+ function verifiedStage(s,requestId,provided) {
   const checkId=id=>requireThat(typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id)&&!s.events.some(x=>x.id==='chat-'+id),'This turn has already been applied or the receipt is invalid.');
   if(requestId!==undefined)checkId(requestId);
-  requireThat(existsSync(pendingPath),'No turn is staged. Preview an action first.');
-  const staged=readSave(pendingPath,value=>value);
+  requireThat(provided!==undefined||existsSync(pendingPath),'No turn is staged. Preview an action first.');
+  const staged=provided??readSave(pendingPath,value=>value);
   if(requestId!==undefined)requireThat(staged.requestId===requestId,'That preview was replaced. Review the current preview first.');
   else checkId(staged.requestId);
   requireThat(staged.cmd?.id==='chat-'+staged.requestId&&staged.commandFingerprint===digest(staged.cmd),'The staged action changed. Preview the action again.');
@@ -410,7 +411,69 @@ export function chatGateway(path,e=engine()) {
  function pendingReceipt(s,staged) {
   return {...receipt(s),type:'dmgpt-chat-pending-handoff-1',requestId:staged.requestId,stageFingerprint:digest(staged)};
  }
+ // A bundle is private data, never a player projection. It is immutable,
+ // so an earlier valid snapshot cannot silently overwrite a newer one.
+ function bundleReceipt(body) {
+  return {type:'dmgpt-private-bundle-1',campaignId:body.save.campaign?.id??null,revision:body.save.revision,
+   requestId:body.stage?.requestId??null,fingerprint:digest(body)};
+ }
+ function bundleBody(s,stage) {return {save:s,stage:stage??null};}
+ function verifyBundle(bundle,expected) {
+  requireThat(bundle&&Object.keys(bundle).sort().join() === 'body,receipt','Invalid private checkpoint bundle.');
+  const body=bundle.body;
+  requireThat(body&&Object.keys(body).sort().join()==='save,stage','Invalid private checkpoint body.');
+  const actual=bundleReceipt(body);
+  requireThat(expected&&Object.keys(actual).every(k=>expected[k]===actual[k])&&Object.keys(actual).every(k=>bundle.receipt?.[k]===actual[k]),'Private checkpoint fingerprint, revision or pending request mismatch.');
+  const beforeValidation=digest(body.save),s=e.validate(body.save);
+  requireThat(digest(s)===beforeValidation,'Private checkpoint save changed during validation.');
+  if(body.stage!==null)verifiedStage(s,undefined,body.stage);
+  return body;
+ }
+ function exportBundle(dir,expectedRevision,expectedRequest) {
+  return withSaveLock(path,()=>{
+   const s=load();
+   if(expectedRevision!==undefined)signature(s,expectedRevision);
+   let stage=null;
+   if(existsSync(pendingPath)) {
+    const candidate=readSave(pendingPath,value=>value);
+    // A committed ID can remain if the prior cleanup failed. Do not revive it.
+    if(!s.events.some(row=>row.id==='chat-'+candidate.requestId))stage=verifiedStage(s);
+   }
+   if(expectedRequest!==undefined)requireThat((stage?.requestId??null)===expectedRequest,'The staged action changed before checkpoint export.');
+   const body=bundleBody(s,stage),r=bundleReceipt(body);
+   const folder=resolve(dir),file=join(folder,'checkpoint-'+r.revision+'-'+r.fingerprint+'.json');
+   requireThat(file!==resolve(path)&&file!==resolve(pendingPath),'Checkpoint must not be the active save.');
+   const tmp=join(folder,'.checkpoint-'+randomUUID()+'.tmp');
+   const fd=openSync(tmp,'wx',0o600);
+   try{
+    writeFileSync(fd,JSON.stringify({receipt:r,body})+'\n');fsyncSync(fd);closeSync(fd);
+    try{linkSync(tmp,file);}catch(error){
+     if(error.code!=='EEXIST')throw error;
+     verifyBundle(JSON.parse(readFileSync(file,'utf8')),r);
+    }
+   }finally{try{closeSync(fd);}catch{}rmSync(tmp,{force:true});}
+   return {receipt:r,file};
+  });
+ }
+ function restoreBundle(file,expected) {
+  return withSaveLock(path,()=>{
+   requireThat(!existsSync(path)&&!existsSync(pendingPath)&&!existsSync(path+'.bak'),'Refusing to overwrite an existing private campaign or stage.');
+   requireThat(resolve(file)!==resolve(path)&&resolve(file)!==resolve(pendingPath),'Use a separate checkpoint bundle.');
+   const body=verifyBundle(JSON.parse(readFileSync(file,'utf8')),expected);
+   // Publish the authoritative save last. A process interruption may leave
+   // an orphan stage but never a playable save missing its pending request.
+   let createdStage=false;
+   try{
+    if(body.stage){writeSave(pendingPath,body.stage,{create:true});createdStage=true;}
+    writeSave(path,body.save,{create:true});
+   }catch(error){if(createdStage&&!existsSync(path))rmSync(pendingPath,{force:true});throw error;}
+   const s=load();
+   if(body.stage)verifiedStage(s,body.stage.requestId);
+   return {view:view(s),...(body.stage?{pending:{requestId:body.stage.requestId,needsApproval:body.stage.needsApproval,rollRequest:publicRollRequest(s,body.stage.cmd,body.stage.requestId)??null}}:{})};
+  });
+ }
  return {
+  exportBundle,restoreBundle,
   newSRDCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.srdCreation={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newCampaign:()=>withSaveLock(path,()=>{const s=waypostDemo(e);s.chatCharacter={step:'identity'};writeSave(path,s,{create:true});return view(load());}),
   newDemo:()=>withSaveLock(path,()=>{writeSave(path,waypostDemo(e),{create:true});return view(load());}),

@@ -58,3 +58,84 @@ If the checkpoint receipt command fails, the redirect can leave an empty file; d
 ### Completing the original Waypost quest
 
 Reporting at the shelter now atomically completes the authored quest and awards 35 gp and 100 XP in XP mode, regardless of combat or negotiated resolution. Milestone mode receives gold but no XP or automatic level. The engine chooses the reward, not player-supplied amounts, and a completed quest cannot pay twice. The commit outcome includes awarded and total gold/XP. Existing completed saves are not retroactively paid. Other adventures still require a separately reviewed reward rule.
+
+## Protect a running chat from temporary workspace loss
+
+A turn can be accepted locally, then the computer can disconnect before a
+manual session checkpoint. Set an **existing private directory**, outside
+the repository and accessible to your trusted future DM, before starting
+the CLI:
+
+```sh
+export DMGPT_PRIVATE_CHECKPOINT_DIR="$DUNGEONMASTER_PRIVATE_DIR/checkpoints"
+test -d "$DMGPT_PRIVATE_CHECKPOINT_DIR" && test -w "$DMGPT_PRIVATE_CHECKPOINT_DIR"
+```
+
+The CLI now automatically makes an immutable private JSON bundle after each
+successful new-game, preview, commit or commit-roll. Each filename binds
+revision and SHA-256 fingerprint. The operator-only `privateCheckpoint`
+result includes `saved`, `file` and `receipt`. **Do not show that object,
+the bundle, or the receipt to the player**. The bundle contains the entire
+authoritative save and, if present, a validated pending command. It is
+not encrypted and includes DM-only details. Store and transfer only through
+a location explicitly authorised for this private campaign. A directory on
+a temporary tool computer alone is not durable cloud storage.
+
+After every successful action check `privateCheckpoint.saved`. Have the
+trusted DM transfer the corresponding immutable file and its matching
+receipt to the approved durable destination *before* another action or
+dice request. Track the latest receipt separately, including the pending
+request ID, not just the revision: two previews of the same turn can differ.
+Do not assume a transfer succeeded; verify it. No automatic Library or
+network transfer is built into this project. Manage old copies privately;
+do not put checkpoint JSON into GitHub.
+
+If backup fails, the original action may already be saved. **Do not
+replay it.** Pause and export the existing authoritative state:
+
+```sh
+node chat-cli.mjs export-bundle "$SAVE" '{"directory":"/approved/private/checkpoints"}'
+```
+
+To resume in another trusted tool environment, use an **unused** destination
+save path outside the checkout. Transfer the exact private bundle and the
+latest matching receipt independently. Set the new private checkpoint
+directory for subsequent actions. For example (operator commands only):
+
+```sh
+node chat-cli.mjs restore-bundle "$NEW_SAVE" "$RESTORE_REQUEST"
+```
+
+`RESTORE_REQUEST` is JSON with `file` (local transferred bundle path) and
+`expect` (the trusted latest receipt with type, campaignId, revision,
+requestId, fingerprint). Restore refuses mismatched/tampered receipts or
+bundles and refuses to overwrite an existing save, stage or backup.
+Use the returned safe view; an outstanding player roll has the original
+request and can be supplied once. Do not create another preview for a roll
+already requested. For a non-roll preview, re-preview and obtain any required
+player approval before committing. Character finalisation requires a distinct
+explicit player approval **after** showing the review sheet. A request to
+see the sheet is not approval to start.
+
+These are exact integrity receipts, not signatures or encryption. They
+cannot detect an intentionally substituted bundle *and* substituted trusted
+receipt, or determine that a newer snapshot exists elsewhere. The operator
+must retain the newest verified receipt, close the old active session,
+and maintain only one active successor; do not play multiple forked copies.
+The single-file export is atomically published; save and stage restoration
+publishes the save last, so an interruption may leave an unusable orphan
+stage rather than a falsely resumable pending roll. Use a new empty
+destination and restore again, never overwrite such a partial file.
+
+Paste into the DM session:
+
+> Set up a private checkpoint directory before using the engine and enable
+> DMGPT_PRIVATE_CHECKPOINT_DIR for each CLI call. After every accepted action
+> or dice preview, verify its private checkpoint and transfer the exact
+> bundle and receipt to our explicitly approved private storage. Stop if
+> backup or transfer fails, and do not reapply an accepted action. Keep raw
+> bundle data and receipts out of narration. When restoring, require the
+> latest trusted receipt, a fresh private save path and checked restore-bundle.
+> Continue the exact pending roll if present. Review my sheet before asking
+> me for explicit approval to finalize. Never interpret a request to view
+> the sheet as approval.
