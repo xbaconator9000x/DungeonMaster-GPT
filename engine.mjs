@@ -517,8 +517,37 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function smithExtra(a){return a.classes?.some(x=>x.name==="artificer"&&x.level>=5&&x.subclass?.toLowerCase().replace(/-/g," ")==="battle smith")??false}
  function spendAttack(c,a){if(smithExtra(a)){if(c.economy.action){spend(c,"action");c.economy.attacksRemaining=1}else{check(c.economy.attacksRemaining>0,"no attacks remaining");c.economy.attacksRemaining--}}else spend(c,"action")}
  function attackReady(s,a,t,cmd){const attack=cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);check(attack,"unknown attack");const d=distance3(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&d<=(attack.longRange??attack.range)&&!coverBetween(s,a.pos,t.pos).total,"target invalid/out of range or total cover");check([0,2,5].includes(cmd.cover??0)&&[-1,0,1].includes(cmd.mode??0),"invalid attack modifiers")}
- // Pure preview for a local human GM. Use the same attack validation as resolve,
- // without spending actions, advancing the save or drawing any dice.
+ // Shared pure validation: preview and actual casting use identical source,
+ // slot, action economy, range and cover checks without rolling any dice.
+ function castReady(s,a,cmd){
+    const c=s.combat;active(s,a.id);check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","bless"].includes(cmd.spell),"spell unsupported");
+    const spell=cmd.spell,level=cmd.level??(spell==="fire-bolt"?0:1),cantrip=spell==="fire-bolt",mod=a.ability[a.spellAbility??"int"];check(Number.isInteger(mod),"invalid spell ability");
+    check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
+    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
+    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(spell==="fire-bolt"||cov.visible),"target invalid/out of range or total cover")}
+    const economyKey=spell==="healing-word"?"bonus":"action";check(c.economy[economyKey],"resource unavailable: "+economyKey);
+    return {spell,level,cantrip,mod,ids,ts};
+ }
+ // Narrow local-seat slice: self healing and attacks against an explicitly
+ // shared hostile target. Multi-target allocation and concentration are not
+ // exposed by this interface. All magic missile darts go to the one target.
+ function localPlayerSpells(s,id,visibleEnemyIds=[]){
+  const c=s.combat,a=s.actors[id];
+  if(!localPlayerSeats||!c||c.pending||!a||!playerControlled(a)||!capable(a)||c.order[c.index]!==id)return [];
+  const spells=[["cure-wounds","Cure Wounds"],["healing-word","Healing Word"],["fire-bolt","Fire Bolt"],["magic-missile","Magic Missile"]];
+  return spells.flatMap(([spell,name])=>{
+   const healing=spell==="cure-wounds"||spell==="healing-word",cantrip=spell==="fire-bolt";
+   const targets=healing?[id]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
+   if(!a.spells.includes(spell))return [];
+   const levels=cantrip?[0]:Object.keys(a.slots??{}).map(Number).filter(n=>int(n,1,9)&&a.slots[n]>0);
+   return levels.flatMap(level=>targets.flatMap(target=>{
+    const cmd={type:"cast",spell,level,...(spell==="magic-missile"?{targets:Array(level+2).fill(target)}:{target})};
+    try{castReady(s,a,cmd);}catch{return [];}
+    return [{spell,name,level,target,targetName:healing?"Self":s.actors[target].name,...(cantrip?{}:{remaining:a.slots[level]})}];
+   }));
+  });
+ }
+ // Pure preview using real attack validation without RNG or mutation.
  function localSeatAttacks(s,id,player){
   const c=s.combat,a=s.actors[id];
   if(!localPlayerSeats||!c||c.pending||!a||playerControlled(a)!==player||!capable(a)||c.order[c.index]!==id||
@@ -749,11 +778,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
 
    case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");if(["str","dex"].includes(cmd.ability)&&has(a,"stunned","paralyzed","unconscious")){details.success=false;details.automaticFailure=true;break}check(!cmd.origin||point(s,cmd.origin),"invalid save origin");const cover=cmd.ability==="dex"&&cmd.origin?coverBetween(s,cmd.origin,a.pos).cover:0;const mode=modeWith(cmd.mode??0,cmd.ability==="dex"&&dodgeActive(a),cmd.ability==="dex"&&has(a,"restrained")),r=d20(mode),extra=bless(s,a.id),proficiency=a.saveProficiencies?.includes(cmd.ability)?a.proficiency:0,total=r.value+(a.saveModifiers?.[cmd.ability]??a.ability[cmd.ability]+(a.pet?.kind==="steel-defender"?a.proficiency:proficiency))+extra+cover;Object.assign(details,{...r,mode,extra,proficiency,cover,total,success:total>=cmd.dc});break}
    case "cast":{
-    active(s,a.id);check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","bless"].includes(cmd.spell),"spell unsupported");
-    const spell=cmd.spell,level=cmd.level??(spell==="fire-bolt"?0:1),cantrip=spell==="fire-bolt",mod=a.ability[a.spellAbility??"int"];check(Number.isInteger(mod),"invalid spell ability");
-    check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
-    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
-    for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(spell==="fire-bolt"||cov.visible),"target invalid/out of range or total cover")}
+    const {spell,level,cantrip,mod,ids,ts}=castReady(s,a,cmd);
     spend(c,spell==="healing-word"?"bonus":"action");if(!cantrip){a.slots[level]--;c.economy.slotSpent=true}details.spell=spell;details.level=level;
     if(spell==="cure-wounds"||spell==="healing-word"){check(ts.length===1,"one target");const dice=roll(2*level,spell==="cure-wounds"?8:4),t=ts[0];heal(t,Math.max(0,sum(dice)+mod));Object.assign(details,{dice,target:t.id,hp:t.hp})}
     if(spell==="fire-bolt"){check(ts.length===1&&!ts[0].death.dead,"one living target");const t=ts[0],cov=coverBetween(s,a.pos,t.pos),cover=Math.max(cov.cover,cmd.cover??0),heightBonus=highGround(s,a.pos,t.pos,true),r=d20(attackMode(s,a,t,cmd.mode??0,true,!cov.visible)),extra=bless(s,a.id),total=r.value+a.proficiency+mod+extra+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);check([0,2,5].includes(cmd.cover??0),"invalid cover");const critical=hit&&(r.value===20||(distance(a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));const dice=hit?roll((1+[5,11,17].filter(x=>a.level>=x).length)*(critical?2:1),10):[];const raw=sum(dice),n=mitigate(t,raw,"fire");Object.assign(details,{...r,extra,total,cover,heightBonus,hit,critical,dice,rawDamage:raw,damage:n,concentration:hit?harm(s,t,n,critical):null,targetHp:t.hp})}
@@ -863,5 +888,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
