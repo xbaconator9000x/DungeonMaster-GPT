@@ -2,37 +2,35 @@
 
 A ChatGPT-led, persistent solo D&D campaign: the player talks to the DM in chat, and a rules engine tracks the world, rolls, combat, characters, companions, and consequences. The browser board and character screens are optional views of the same campaign, not the primary way to play. Based on the revised 2024 rules family (SRD 5.2.1); this is a playable prototype, not a complete rules implementation or a one-click ChatGPT integration.
 
-## How the intended game works
+## Quick start
+**Playing in ChatGPT?** Start with [the player quickstart and paste-ready DM cards](docs/CHAT_QUICKSTART.md). You need a private, tool-enabled ChatGPT session with the checkout, Node.js 20+ and a writable private save directory; ordinary chat alone does not connect to the engine.
 
-1. The player describes an action naturally in ChatGPT: "We defeated those robots. Can I recover their legs to upgrade my Steel Defender?"
-2. ChatGPT acts as DM: it considers the scene, asks for a roll or missing details if needed, and proposes a ruling. The player and DM can approve an unusual outcome without pretending it is an automatic published rule.
-3. The engine validates supported mechanics and records approved transactions in a revisioned private campaign save. ChatGPT narrates the result from the committed state; the optional board and companion sheet show that same state when the private save is loaded.
-4. On a later chat, the DM retrieves the latest private save and resumes from its recorded state, not from conversational memory alone.
+For the direct engine CLI (not needed by the player), use Node.js 20+. There are no dependencies. Set `DUNGEONMASTER_PRIVATE_DIR` to an existing private directory outside the checkout.
 
-**Current limit:** the chat-to-engine-to-private-save loop still needs a verified, automatic connection across chats. Today, running this from ChatGPT requires supplying the current private save and executing/verifying engine actions through a trusted tool or local workflow. Simply opening this repository in a ChatGPT conversation does not start an autonomous game. See [DM protocol](docs/DM_PROTOCOL.md), [private persistence](docs/PRIVATE_PERSISTENCE.md), and [roadmap](docs/ROADMAP.md).
+    npm test
+    node cli.mjs new "$DUNGEONMASTER_PRIVATE_DIR/private-save.json"
+    node cli.mjs hud "$DUNGEONMASTER_PRIVATE_DIR/private-save.json"
+    node cli.mjs apply "$DUNGEONMASTER_PRIVATE_DIR/private-save.json" '{"id":"start-1","expectedRevision":0,"type":"start","participants":["pc","mira","aldric","nyssa","raider"]}'
+
+The repository is public: never commit real campaign saves, prompts, personal data, commercial sourcebook text, or signing material. The public repository contains code, original examples and attributed open content.
 
 ## Waymark map maker
 
 [Waymark](map-maker/README.md) is a standalone overhead battle-map editor. Draw walls, enclosed rooms and paths by dragging. Turn on **Snap** for grid-aligned walls, tile-based paths and doors that snap to tile edges. Add doors where you want them, pinch to zoom, and place, rotate or resize props from [13 original asset packs](map-maker/ASSET_CATALOG.md).
 
 - **Web:** Open `map-maker/index.html` from a local checkout, or serve the repository with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost:8000/map-maker/](http://localhost:8000/map-maker/). The separate web preview is not hosted on GitHub Pages.
-- **Android:** [Build the standalone offline app](map-maker-android/README.md). The signed **Waymark Preview 0.3.0** is a separate app on Android 8 and later; it does not replace the original app. This repository contains the build source, not the APK.
+- **Android:** [Build the standalone offline app](map-maker-android/README.md). Version 0.4.0 source supports an upgrade only with the original signing key; the separate Waymark Preview build can be installed alongside the original on Android 8 and later. This repository contains the build source, not the APK; installation is not claimed.
 - **Custom props:** Use **Assets → Make a prop** to design a reusable textured prop for this map, or export it as a transparent PNG.
 - **Maps:** Save editable JSON to back up or move a map. Export a PNG with the grid off for D&D Beyond Maps or another VTT. Waymark does not open or change a DungeonMaster GPT campaign.
 
 Desktop and touch-browser checks cover editing, wall and door placement, local saves, and PNG and JSON export. Android device installation and a live D&D Beyond upload have not been verified.
 
-## Developer quick start
-Requires Node.js 20+; no dependencies.
-
-    npm test
-    node cli.mjs new ./private-save.json
-    node cli.mjs hud ./private-save.json
-    node cli.mjs apply ./private-save.json '{"id":"start-1","expectedRevision":0,"type":"start","participants":["pc","mira","aldric","nyssa","raider"]}'
-
-Use a ChatGPT Project with [docs/DM_PROTOCOL.md](docs/DM_PROTOCOL.md). Load the engine and latest private save, resolve actions through code, save and verify the new revision before narrating the outcome or showing the HUD. The CLI keeps a local previous revision for recovery. The repository is public: never commit real campaign saves, prompts, personal data, or commercial sourcebook text. Third-party content used for development belongs in the private TESTING-ENVIRONMENT repository; the public app contains code, original examples and attributed open content.
 
 Run `node demo.mjs` for a randomized initiative/companion demonstration that stops at the player's turn. `npm test` runs the engine, catalogue, board, save and adjudication regression checks.
+
+For the DM/operator command contract, see [Play in a chat](docs/CHAT_PLAY.md). The original Waypost adventure runs without a browser. A different tool session needs the exact private save plus its matching handoff receipt. If a player roll is already pending, [transfer the pending stage too](docs/CHAT_PLAY.md#pause-while-waiting-for-a-player-roll) to keep the same dice request.
+
+For a short original browser adventure, serve the repository with `python3 -m http.server 8000`, open [the 3D tabletop](http://localhost:8000/web/board.html), and choose **Play the waypost adventure**. Fight, travel, save a session checkpoint and report back. You can [download and restore a private save](docs/ADJUDICATION_AND_SHARED_SAVE.md); no account or cloud sync is required or provided.
 
 ## Implemented
 Revision-checked transactional state, event journal, initiative, grid movement with difficult terrain, basic attacks and criticals, HP and death saves, action/bonus tracking, basic checks, five starter spells (Cure Wounds, Healing Word, Magic Missile, Fire Bolt, Bless), spell slots, Bless attack bonuses and concentration saves, basic autonomous NPC tactical proposals, potions, rests (eligibility adjudicated), calendar, quests, rewards, knowledge, companion profiles and HUD projection.
@@ -136,3 +134,21 @@ Expanded compatibility index: all 1,059 independently selectable SRD catalogue r
 Import UI displays source-review findings and allows explicit opt-in sources or separate acknowledgement of unresolved references. Tagged transfers preserve provenance and source-profile changes reject disabling sources of tagged owned items/actors. Browser verification pending.
 
 Source access manifest: 44 requested/previously requested titles, 10 publisher indexes verified, selected heading references and explicit missing-content status. `source-locator.mjs` formats section-based citations without claiming access. Commercial prose and private adventure trees are not bundled.
+
+
+### Optional experimental chat rules
+
+See [Chat play](docs/CHAT_PLAY.md#optional-experimental-creation-and-exploration-rules)
+for explicit custom-origin choices, house-rule rolled scores, bounded
+Warlock/potion/Guidance actions and the original peaceful Waypost route.
+The optional [offline dice tray](docs/DICE_TRAY.md) accepts physical or
+browser roll results for reviewed exploration checks. These extensions are
+not full published-book automation. Fictional CLI and browser regressions
+verify the supported slice; they do not establish a completed live-player
+campaign or hosted chat-service integration. Private campaigns stay outside
+the repository.
+
+Experimental chat-first player-trusted default weapon attacks, Fire Bolt and single-beam Eldritch Blast now use revision-bound raw d20 and damage dice (see [dice tray guide](docs/DICE_TRAY.md)). DM-requested ordinary saving throws also accept authoritative raw dice and record the result, without applying any unreviewed consequences. Multi-beam spells, other spell effects, reactions, concentration/death saves and initiative remain outside those paths.
+
+### Chat combat movement options
+Use a player-approved `{"kind":"dash"}`, `{"kind":"disengage"}`, or `{"kind":"stand"}` on the player character's active turn. Dash spends the normal action to add movement; Disengage spends it to prevent ordinary opportunity attacks for the turn. Neither moves the token: use the existing move intent separately. Standing from prone uses half speed from the remaining movement budget rather than the action. These use the existing grid engine, not bonus-action class features or companion commands. The normal Dodge action uses `{"kind":"dodge"}` (or the explicit controlled companion actor); the saved player HUD marks active Dodge until it expires. Native attacks by a visible attacker have disadvantage, and eligible Dexterity saves have advantage. A blinded defender does not get Dodge disadvantage against an unseen attacker in the supported visibility model; incapacitated or speed-zero actors have no Dodge benefit, and flags clear at combat boundaries. Unsupported senses and special class features remain manual.

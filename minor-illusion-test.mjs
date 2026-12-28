@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {engine} from './engine.mjs';import {waypostDemo} from './web/waypost-demo.mjs';
+import {chatGateway} from './chat-gateway.mjs';import {writeSave,readSave} from './save-store.mjs';
+import {mkdtempSync,rmSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';import {join} from 'node:path';import {tmpdir} from 'node:os';
+const e=engine(()=>.5),s=waypostDemo(e),a=s.actors.pc;
+a.characterFinalized=true;a.characterPlan={casting:{cantrips:['minor-illusion']},pactSlots:1};
+const dir=mkdtempSync(join(tmpdir(),'minor-illusion-'));
+try {
+ const path=join(dir,'save.json');writeSave(path,s,{create:true});const g=chatGateway(path,e);
+ const input={kind:'minor-illusion',target:'sentinel',description:'A small illusory figurine',sizeFeet:1};
+ const bad=g.preview(s.revision,{...input,sizeFeet:6});
+ assert.throws(()=>g.commit(bad.requestId,'player-intent'),/small static image/);
+ assert.equal(readSave(path,e.validate).revision,s.revision);
+ const p=g.preview(s.revision,input);const r=g.commit(p.requestId,'player-intent');assert.equal(r.saved,true);
+ const state=readSave(path,e.validate);assert.equal(state.actors.pc.minorIllusion.sizeFeet,1);assert.equal(state.actors.pc.characterPlan.pactSlots,1);
+ assert.deepEqual(state.actors.sentinel.pos,s.actors.sentinel.pos);assert.equal(state.actors.sentinel.hp,s.actors.sentinel.hp);
+ const expire=e.resolve(state,{id:'fixture-time',type:'enterMap',mapId:'warden',positions:{pc:{x:3,y:6}},minutes:10,playerApproved:true,expectedRevision:state.revision}).state;
+ assert(!expire.actors.pc.minorIllusion);
+ // Exercise the actual CLI entry point, retained player projection and cold resume.
+ const cli=(verb,payload)=>spawnSync(process.execPath,['chat-cli.mjs',verb,path,...(payload===undefined?[]:[JSON.stringify(payload)])],{encoding:'utf8'});
+ const run=(verb,payload)=>{const q=cli(verb,payload);assert.equal(q.status,0,q.stderr);return JSON.parse(q.stdout)};
+ const reject=(verb,payload,error)=>{const before=readFileSync(path,'utf8'),pending=existsSync(path+'.chat-pending')?readFileSync(path+'.chat-pending','utf8'):null,q=cli(verb,payload);assert.equal(q.status,1);assert.match(q.stderr,error);assert.equal(readFileSync(path,'utf8'),before);assert.equal(existsSync(path+'.chat-pending')?readFileSync(path+'.chat-pending','utf8'):null,pending)};
+ let v=run('resume');assert.deepEqual(v.minorIllusion.position,{x:3,y:4});
+ const sound={kind:'minor-illusion',mode:'sound',position:{x:5,y:5},description:'A faint knock'};
+ reject('preview',{revision:v.revision,intent:{...sound,target:'sentinel'}},/exactly one/);
+ reject('preview',{revision:v.revision,intent:{...sound,damage:99}},/mechanical effects/);
+ const preview=i=>run('preview',{revision:v.revision,intent:i});
+ const commit=q=>run('commit',{requestId:q.requestId,authorization:'player-intent'});
+ const invalid=preview({...sound,sizeFeet:2});
+ reject('commit',{requestId:invalid.requestId,authorization:'player-intent'},/sound without image size/);
+ const outside=preview({...sound,position:{x:99,y:99}});
+ reject('commit',{requestId:outside.requestId,authorization:'player-intent'},/choose one illusion position/);
+ const q=preview(sound);reject('commit',{requestId:q.requestId,authorization:'player-intent',playerDice:{d20:[20]}},/Unexpected dice/);
+ v=commit(q).view;
+ assert.deepEqual(v.minorIllusion,{mode:'sound',description:'A faint knock',position:{x:5,y:5},expiresMinute:s.clock.day*1440+s.clock.minute+1});
+ assert.deepEqual(run('resume'),v);reject('commit',{requestId:q.requestId,authorization:'player-intent'},/already been applied/);
+ const after=readSave(path,e.validate);assert.deepEqual(after.actors.sentinel,state.actors.sentinel);assert.equal(after.actors.pc.characterPlan.pactSlots,1);
+ const image=preview({kind:'minor-illusion',mode:'image',position:{x:4,y:5},description:'A tiny chest',sizeFeet:5});
+ v=commit(image).view;assert.equal(v.minorIllusion.mode,'image');assert.equal(v.minorIllusion.sizeFeet,5);assert.deepEqual(v.minorIllusion.position,{x:4,y:5});
+ const latest=readSave(path,e.validate);assert.equal(latest.actors.pc.minorIllusion.mapId,'waypost');
+ const moved=e.resolve(latest,{id:'move-map',type:'enterMap',mapId:'warden',positions:{pc:{x:3,y:6}},minutes:0,playerApproved:true,expectedRevision:latest.revision}).state;
+ writeFileSync(path,JSON.stringify(moved));assert.equal(run('resume').minorIllusion,undefined);
+ const wait=e.resolve(latest,{id:'time-expire',type:'enterMap',mapId:'warden',positions:{pc:{x:3,y:6}},minutes:1,playerApproved:true,expectedRevision:latest.revision}).state;assert.equal(wait.actors.pc.minorIllusion,undefined);
+ const wall=structuredClone(latest);wall.map.walls.push({x:4,y:5});wall.maps.waypost.walls.push({x:4,y:5});
+ const direct={id:'illusion-blocked',type:'minorIllusion',actor:'pc',expectedRevision:wall.revision,mode:'sound',position:{x:5,y:5},description:'A knock',playerApproved:true};
+ assert.throws(()=>e.resolve(wall,direct),/visible position/);
+ const distant=structuredClone(latest);distant.map.width=distant.maps.waypost.width=20;assert.throws(()=>e.resolve(distant,{...direct,position:{x:12,y:5}}),/within 30 ft/);
+ const blind=structuredClone(latest);blind.actors.pc.conditions.push('blinded');assert.throws(()=>e.resolve(blind,direct),/visible position/);
+
+}finally{rmSync(dir,{recursive:true,force:true});}
+console.log('Minor Illusion actual CLI: image/sound, cell/legacy target, replacement, public projection, cold resume, map scope, expiry, no effect spoofing, range/cover and blindness guards passed.');
