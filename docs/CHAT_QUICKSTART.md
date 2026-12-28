@@ -35,11 +35,14 @@ test -d "$DUNGEONMASTER_PRIVATE_DIR" && test -w "$DUNGEONMASTER_PRIVATE_DIR"
 
 # New game only. This call refuses to overwrite an existing save.
 SAVE="$DUNGEONMASTER_PRIVATE_DIR/waypost.json"
+node chat-cli.mjs preflight "$SAVE" '{"mode":"new"}'
 node chat-cli.mjs new-campaign "$SAVE"
 node chat-cli.mjs resume "$SAVE"
 node chat-cli.mjs recap "$SAVE"
 )
 ```
+
+The read-only `preflight` command checks Node, checkout readability, the actual private save directory and existing save/stage/backup/lock, and the optional checkpoint directory. On POSIX it requires operator-owned private writable directories (0700) and regular private writable campaign files. It does not create or alter a save, guarantee storage durability, verify a receipt, or prove automatic cross-chat access. Use mode `resume` for an existing save or `restore` for an unused destination before the corresponding verified operation. Stop if preflight fails; do not loosen permissions automatically or overwrite files.
 
 During creation, use `node chat-cli.mjs sheet "$SAVE"` when the latest stage is **review**. For supported actions, actual permission and checkpoint commands, follow [Play in a chat](CHAT_PLAY.md#a-turn-in-plain-language). After the player has approved and the tool has saved a checkpoint, write the matching handoff receipt to a private file. Put the receipt path in `RECEIPT` **on both sessions**.
 
@@ -50,6 +53,7 @@ RECEIPT="$DUNGEONMASTER_PRIVATE_DIR/waypost-handoff.json"
 
 # New tool session: SAVE and RECEIPT point to the authorised exact private copies.
 VERIFY=$(node -e 'const fs=require("node:fs");process.stdout.write(JSON.stringify({expect:JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}))' "$RECEIPT")
+node chat-cli.mjs preflight "$SAVE" '{"mode":"resume"}' &&
 node chat-cli.mjs resume "$SAVE" "$VERIFY" && node chat-cli.mjs recap "$SAVE"
 ```
 
@@ -103,6 +107,7 @@ latest matching receipt independently. Set the new private checkpoint
 directory for subsequent actions. For example (operator commands only):
 
 ```sh
+node chat-cli.mjs preflight "$NEW_SAVE" '{"mode":"restore"}' &&
 node chat-cli.mjs restore-bundle "$NEW_SAVE" "$RESTORE_REQUEST"
 ```
 

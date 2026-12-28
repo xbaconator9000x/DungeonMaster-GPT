@@ -1,9 +1,14 @@
 import { formatChatHud, formatCharacterSheet } from './chat-hud.mjs';
 import { parseRollReceipt } from './chat-roll-receipt.mjs';
 import { chatGateway } from './chat-gateway.mjs';
+import { chatPreflight } from './chat-preflight.mjs';
 const [operation,path,payload,approvedFlag]=process.argv.slice(2);
 try {
- if(!path||!['new-srd-campaign','new-campaign','new-starter-campaign','new-demo','new-companion-demo','resume','handoff','recap','sheet','preview','pending-roll','pending-handoff','resume-pending','commit','commit-roll','export-bundle','restore-bundle'].includes(operation))throw Error('Usage: node chat-cli.mjs new-srd-campaign|new-campaign|new-starter-campaign|new-demo|new-companion-demo|resume|handoff|recap|sheet|preview|pending-roll|pending-handoff|resume-pending|commit|commit-roll|export-bundle|restore-bundle PRIVATE_SAVE [operator JSON or roll receipt] [--approved for reviewed Hit Dice only]');
+ if(!path||!['preflight','new-srd-campaign','new-campaign','new-starter-campaign','new-demo','new-companion-demo','resume','handoff','recap','sheet','preview','pending-roll','pending-handoff','resume-pending','commit','commit-roll','export-bundle','restore-bundle'].includes(operation))throw Error('Usage: node chat-cli.mjs preflight|new-srd-campaign|new-campaign|new-starter-campaign|new-demo|new-companion-demo|resume|handoff|recap|sheet|preview|pending-roll|pending-handoff|resume-pending|commit|commit-roll|export-bundle|restore-bundle PRIVATE_SAVE [operator JSON or roll receipt] [--approved for reviewed Hit Dice only]');
+ if(operation==='preflight'){
+  const input=payload===undefined?{}:JSON.parse(payload);
+  console.log(JSON.stringify(chatPreflight(path,{mode:input.mode,checkpointDirectory:process.env.DMGPT_PRIVATE_CHECKPOINT_DIR})));
+ }else{
  const gateway=chatGateway(path);
  const checkpointDir=process.env.DMGPT_PRIVATE_CHECKPOINT_DIR;
  // A failed optional backup does not mean the authoritative action failed.
@@ -23,6 +28,7 @@ try {
   operation==='pending-roll'?gateway.pendingRoll():operation==='pending-handoff'?gateway.pendingHandoff():operation==='resume-pending'?gateway.resumePending(input.expect):operation==='preview'?gateway.preview(input.revision,input.intent):gateway.commit(input.requestId,input.authorization,input.playerDice);
  const auto=operation.startsWith('new-')||operation==='preview'||operation==='commit';
  emit(result,auto?result.revision:undefined,operation==='preview'?result.requestId:null);
+ }
  }
 } catch (error) {
  // Error details are private operator diagnostics, not material for player narration.
