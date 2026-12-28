@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, symlinkSync, readlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, symlinkSync, readlinkSync, chmodSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -117,6 +117,16 @@ try{
   assert.throws(()=>prepareParty(path,first,second,'--encounter',invalid),/boundaries|connected/);
   assert.equal(existsSync(path),false);
  }
+ const orphan=join(dir,'orphan-table.json');
+ writeFileSync(orphan+'.bak','PRIVATE EXISTING BACKUP');
+ assert.throws(()=>checkParty(orphan,first,second),/existing backup/);
+ assert.throws(()=>prepareParty(orphan,first,second),/existing backup/);
+ assert.equal(readFileSync(orphan+'.bak','utf8'),'PRIVATE EXISTING BACKUP');
+ assert.equal(existsSync(orphan),false);rmSync(orphan+'.bak');
+ const inside=join(fileURLToPath(new URL('..',import.meta.url)),'private-new-table-do-not-create.json');
+ assert.throws(()=>checkParty(inside,first,second),/outside this checkout/);
+ assert.throws(()=>prepareParty(inside,first,second),/outside this checkout/);
+ assert.equal(existsSync(inside),false);
  const fresh=prepareParty(path,first,second);
  assert.deepEqual(fresh.map.difficult,[]);
  assert.throws(()=>prepareParty(path,first,second),/save exists/);
@@ -175,7 +185,35 @@ try{
  assert.match(runCli('--check',otherPath,credentialsPath).stderr,/different private table/);
  assert.throws(()=>createLocalHumanTable({path,gmToken,seats,e:tableEngine}),/different private table/);
  const otherBytes=readFileSync(otherPath);
+ if(process.platform!=='win32'){
+  chmodSync(credentialsPath,0o644);
+  assert.match(runCli('--check',path,credentialsPath).stderr,/owner-only/);
+  chmodSync(credentialsPath,0o600);
+  const linked=join(dir,'linked-seats.json');symlinkSync(credentialsPath,linked);
+  assert.match(runCli('--check',path,linked).stderr,/not a link/);rmSync(linked);
+  linkSync(credentialsPath,linked);
+  assert.match(runCli('--check',path,linked).stderr,/not a link/);rmSync(linked);
+  chmodSync(path,0o644);
+  assert.match(runCli('--check',path,credentialsPath).stderr,/owner-only/);
+  chmodSync(path,0o600);
+  chmodSync(dir,0o777);
+  assert.match(runCli('--check',path,credentialsPath).stderr,/not writable by other users/);
+  chmodSync(dir,0o700);
+ }
  await open();
+ if(process.platform!=='win32'){
+  const target=join(dir,'unrelated-file.txt');writeFileSync(target,'PRIVATE UNRELATED',{mode:0o600});
+  symlinkSync(target,path+'.bak');
+  const [badRead,badView]=await request(one);assert.equal(badRead,400);assert.deepEqual(Object.keys(badView),['error']);
+  const [badWrite]=await request(gmToken,{id:'unsafe-backup',type:'start',expectedRevision:fresh.revision,participants:['pc','pc-two','sentinel']});
+  assert.equal(badWrite,400);
+  assert.equal(readFileSync(target,'utf8'),'PRIVATE UNRELATED');assert.deepEqual(readFileSync(path),savedBefore);
+  assert.equal(readlinkSync(path+'.bak'),target);rmSync(path+'.bak');rmSync(target);
+  chmodSync(path,0o644);
+  assert.equal((await request(two))[0],400);
+  chmodSync(path,0o600);
+ }
+
  writeFileSync(path,otherBytes);
  const [wrongRead,wrongView]=await request(one);assert.equal(wrongRead,409);
  assert.deepEqual(Object.keys(wrongView),['error']);
@@ -223,5 +261,5 @@ try{
  assert.equal(primary.self.name,'Rowan');assert(primary.combat.ownTurn);assert(!secondary.combat.ownTurn);
  const [stale]=await request(one,{id:'stale',type:'dodge',actor:'pc',expectedRevision:opened.revision});assert.equal(stale,409);
  const [continued]=await request(one,{id:'rowan-dodge',type:'dodge',actor:'pc',expectedRevision:primary.revision});assert.equal(continued,200);
- console.log('Two independently guided and approved PCs shared initiative, kept isolated seats and resumed from a closed local server. New table identity rejected swapped credentials, missing binding and a live swapped save without disclosure or mutation.');
+ console.log('Two independently guided and approved PCs shared initiative, kept isolated seats and resumed from a closed local server. New table identity rejected swapped credentials, missing binding and a live swapped save without disclosure or mutation. Private path checks refuse checkout saves, unsafe permissions, links and orphan backups before writes.');
 }finally{await close();rmSync(dir,{recursive:true,force:true});}

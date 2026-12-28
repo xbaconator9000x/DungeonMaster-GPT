@@ -1,23 +1,21 @@
-import { linkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { checkLocalHumanTable, createLocalHumanTable } from './local-table.mjs';
+import { privateTarget, checkBoundTable, readPrivateCredentials } from './private-paths.mjs';
 
 function generateSeats(path,output){
- const dir=realpathSync(dirname(output));
- const fromRepo=relative(realpathSync(new URL('..',import.meta.url)),dir);
- if(!fromRepo||(!isAbsolute(fromRepo)&&fromRepo!=='..'&&!fromRepo.startsWith('..'+sep)))
-  throw Object.assign(Error('Choose a credentials folder outside this checkout.'),{status:400});
+ const target=privateTarget(output),dir=dirname(target);
  const token=()=>randomBytes(32).toString('hex');
  const credentials={gmToken:token(),seats:['pc','pc-two'].map(actor=>({actor,token:token()}))};
- const {tableId}=checkLocalHumanTable({path,...credentials},{reviewedOnly:true});
+ const {tableId}=checkLocalHumanTable({path:checkBoundTable(path,{backup:true}),...credentials},{reviewedOnly:true});
  if(tableId!==undefined)credentials.tableId=tableId;
  const stage=mkdtempSync(join(dir,'.local-seat-setup-'));
  try{
   const ready=join(stage,'credentials.json');
   writeFileSync(ready,JSON.stringify(credentials,null,2)+'\n',{mode:0o600,flag:'wx'});
   // Publish a complete private file atomically, without replacing even a symlink.
-  linkSync(ready,join(dir,basename(output)));
+  linkSync(ready,target);
  }finally{rmSync(stage,{recursive:true,force:true});}
 }
 
@@ -48,8 +46,8 @@ if(generate){
  fail(usage);
 }else{
  let credentials;
- try{credentials=JSON.parse(readFileSync(credentialsPath,'utf8'));}
- catch{fail('The private credentials file is missing, unreadable or not valid JSON.');}
+ try{credentials=readPrivateCredentials(credentialsPath);}
+ catch(error){fail(error.status===400?error.message:'The private credentials file is missing, unreadable or not valid JSON.');}
  if(!process.exitCode){
   try{
    const options={path,gmToken:credentials?.gmToken,seats:credentials?.seats,tableId:credentials?.tableId};

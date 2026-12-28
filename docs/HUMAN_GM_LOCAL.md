@@ -30,6 +30,22 @@ This is for one GM and two players using separate browser profiles on the **same
 
 4. Open [the local table](http://127.0.0.1:8788) in three separate browser profiles. The GM enters `gmToken` from the private seat file. Give each player only the token for their own seat: `pc` is the first character, `pc-two` is the second. Enter tokens in the join form, not the address bar.
 
+**Private file setup.** New reviewed tables and generated credentials must
+live outside the source checkout, in a local directory you own that other
+users cannot write to. For example, on Unix-like systems create one with
+`mkdir -m 700 /path/to/private`. Table and seat files are created with
+owner-only permissions (`0600`). The setup check and creation both refuse
+existing saves, lock files, or leftover backup/recovery files at that
+filename, including links. The CLI reads only a bounded regular owner-only
+credential file, not a symlink or hard link. For bound reviewed tables the
+server checks the private table and any backup again before every read and
+action; an unsafe backup can no longer overwrite an unrelated file. A
+refusal leaves the existing files unchanged. Correct the path or permissions
+privately and restart. Do not move a live table's files while playing.
+Older unbound demo saves retain their previous compatibility; this is a
+guard against accidental local disclosure or overwrite, not remote security
+or encryption.
+
 **Stop and return later.** Wait for the current action to save, note the location and revision shown at the table, then press Ctrl+C in the server terminal. Keep both the table save and its seat file. To reopen, substitute the **same** paths and run:
 
 ```sh

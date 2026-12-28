@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { engine } from '../engine.mjs';
 import { authoredRoutes, waypostCanReport, quarryScenario } from '../web/waypost-demo.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
+import { checkBoundTable } from './private-paths.mjs';
 
 const assets=new Map([
  ['/', ['text/html', 'seat.html']],
@@ -107,7 +108,8 @@ function validateTable({path,gmToken,seats,tableId,e=engine(Math.random,{localPl
   denied(400,'Seat '+(invalidToken+1)+' needs a token of 64 lowercase hexadecimal characters. Generate it privately before retrying.');
  if(new Set([gmToken,...seats.map(x=>x.token)]).size!==3)
   denied(400,'The GM and both seats must have different tokens. Replace the duplicate in the private credentials file.');
- const load=()=>readSave(path,e.validate);
+ let boundPath=tableId===undefined?null:checkBoundTable(path,{backup:true});
+ const load=()=>readSave(boundPath?checkBoundTable(boundPath,{backup:true}):path,e.validate);
  const opted=seats.map(s=>({token:s.token,actor:s.actor}));
  let expectedTableId=tableId;
  function validateSeats(s,startup=false){
@@ -124,9 +126,9 @@ function validateTable({path,gmToken,seats,tableId,e=engine(Math.random,{localPl
  catch{denied(422,'The private save is missing, unreadable or invalid. Check the save argument or retry with a known-good copy.');}
  if(reviewedOnly&&saved.localPlayerSeats!=='two-reviewed-pcs-v1')
   denied(409,'Create a private table from two independently reviewed characters before generating seat credentials.');
- if(reviewedOnly)expectedTableId=saved.localTableId;
+ if(reviewedOnly){expectedTableId=saved.localTableId;if(expectedTableId!==undefined)boundPath=checkBoundTable(path,{backup:true});}
  validateSeats(saved,true);
- return {path,e,gmToken,opted,load,validateSeats,tableId:expectedTableId};
+ return {path:boundPath??path,e,gmToken,opted,load,validateSeats,tableId:expectedTableId};
 }
 
 export function checkLocalHumanTable(options,{reviewedOnly=false}={}){const {tableId}=validateTable(options,reviewedOnly);return reviewedOnly?{tableId}:undefined;}
@@ -223,6 +225,7 @@ export function createLocalHumanTable(options){
     const result=withSaveLock(path,()=>{
      const s=load();validateSeats(s);const cmd=command(s,actor,input);
      let next;try{next=e.resolve(s,cmd).state;}catch{denied(409,'The engine rejected this action. Refresh and choose a legal action.');}
+     if(s.localTableId!==undefined)checkBoundTable(path,{backup:true});
      writeSave(path,next);
      const checked=load();validateSeats(checked);
      if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');

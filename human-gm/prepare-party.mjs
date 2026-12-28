@@ -1,6 +1,6 @@
-import { constants, realpathSync, readFileSync, openSync, closeSync, fstatSync, readSync, lstatSync, statSync, accessSync } from 'node:fs';
+import { constants, realpathSync, openSync, closeSync, fstatSync, readSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { dirname } from 'node:path';
+import { checkNewTable } from './private-paths.mjs';
 import { pathToFileURL } from 'node:url';
 import { engine } from '../engine.mjs';
 import { readSave, withSaveLock, writeSave } from '../save-store.mjs';
@@ -54,28 +54,21 @@ function buildParty(first,second,scenario,encounterPath){
  return {e,state};
 }
 
-function assertUnused(path,message){
- if(lstatSync(path,{throwIfNoEntry:false}))throw Error(message);
-}
-
 export function checkParty(output,first,second,scenario='waypost',encounterPath){
  const {state}=buildParty(first,second,scenario,encounterPath);
- const parent=dirname(output);
- if(!statSync(parent,{throwIfNoEntry:false})?.isDirectory())throw Error('Choose an existing folder for the new private table.');
- assertUnused(output,'Choose a fresh filename; the table save exists.');
- assertUnused(output+'.lock','This table filename is locked. Choose another filename or finish the other operation.');
- accessSync(parent,constants.W_OK|constants.X_OK);
+ checkNewTable(output);
  // Return only the local operator summary; never expose the reviewed saves or draft state.
  return {title:state.campaign.title};
 }
 
 export function prepareParty(output,first,second,scenario='waypost',encounterPath){
  const {e,state}=buildParty(first,second,scenario,encounterPath);
- return withSaveLock(output,()=>{
-  assertUnused(output,'The table save exists.');
+ const target=checkNewTable(output);
+ return withSaveLock(target,()=>{
+  checkNewTable(target,{locked:true});
   state.localTableId=randomBytes(32).toString('hex');
-  writeSave(output,state,{create:true});
-  return readSave(output,e.validate);
+  writeSave(target,state,{create:true});
+  return readSave(target,e.validate);
  });
 }
 
