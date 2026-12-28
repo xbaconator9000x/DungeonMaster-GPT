@@ -121,6 +121,7 @@ function render(v){
     control((opening?'Close':'Open')+' wall at column '+(x+1)+', row '+(y+1)+', '+side+' edge','set-movement-opening',undefined,{x,y,axis,open:!opening,direction:key});
    }
   }
+  if(v.partyHealing){control(v.partyHealing.shared?'Stop sharing party healing targets':'Share party healing targets','set-party-healing',undefined,{shared:!v.partyHealing.shared});}
   if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
   if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
@@ -157,7 +158,7 @@ async function operate(action){
    const recoveryFeedback=action?.type==='stand'?'Stood up. Remaining movement: '+r.combat.movement+' ft.':['second-wind','healing-potion'].includes(action?.type)?'Recovered '+(r.self.hp-priorHp)+' HP. HP: '+r.self.hp+'/'+r.self.maxHp+'.':null;
    const spell=r.spellResult;
    const spellName={'cure-wounds':'Cure Wounds','healing-word':'Healing Word','fire-bolt':'Fire Bolt','magic-missile':'Magic Missile'}[spell?.spell];
-   const spellFeedback=spell?spellName+': '+(typeof spell.healed==='number'?'Recovered '+spell.healed+' HP.':typeof spell.hit==='boolean'?(spell.hit?(spell.critical?'Critical hit, ':'Hit, ')+spell.damage+' damage.':'Miss.')+' Roll total '+spell.total+'.':spell.darts+' darts, '+spell.damage+' damage.'):null;
+   const spellFeedback=spell?spellName+': '+(typeof spell.healed==='number'?(spell.targetName?'Restored '+spell.healed+' HP to '+spell.targetName+'.':'Recovered '+spell.healed+' HP.'):typeof spell.hit==='boolean'?(spell.hit?(spell.critical?'Critical hit, ':'Hit, ')+spell.damage+' damage.':'Miss.')+' Roll total '+spell.total+'.':spell.darts+' darts, '+spell.damage+' damage.'):null;
    message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??'Action saved.'):'Connected to the local table.');
   }
  }catch(e){

@@ -30,6 +30,16 @@ const revealedSentinel=s=>{
  return start>=0&&(s.events[start].command.revealSentinel===true||
   s.events.slice(start+1).some(event=>event.command?.type==='revealWaypostSentinel'));
 };
+// Sharing is encounter-local, explicitly approved by the human GM, and
+// revocable. It discloses only legal ally spell targets, not party sheets,
+// position, inventory, HP totals or other private actor information.
+const partyHealingActors=s=>hostedWaypost(s)?(s.combat?.order??[]).filter(id=>s.actors[id]?.control==='player'&&sameScene(s,s.actors[id])):[];
+const partyHealingShared=s=>{
+ if(partyHealingActors(s).length!==2)return false;
+ const start=s.events.findLastIndex(event=>event.command?.type==='start');
+ return start>=0&&s.events.slice(start+1).findLast(event=>event.command?.type==='setLocalPartyHealing')?.command.shared===true;
+};
+const sharedAllies=(s,actor)=>partyHealingShared(s)?partyHealingActors(s).filter(id=>id!==actor):[];
 const atCheckpoint=s=>s.events.some(event=>event.command?.type==='sessionCheckpoint');
 const waypostAction=s=>{
  if(!hostedWaypost(s))return null;
@@ -83,7 +93,7 @@ function recoveryChoices(s,a){
  };
 }
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
-const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[]);
+const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[],sharedAllies(s,actor));
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -182,6 +192,12 @@ export function createLocalHumanTable(options){
    if(!Number.isInteger(x)||!Number.isInteger(y)||!['east','south'].includes(axis)||typeof open!=='boolean')denied(400,'Choose a wall edge and its intended opening state.');
    return {...base,type:'setLocalMovementOpening',edge:{x,y,axis},open,dmApproved:true};
   }
+  if(input.type==='set-party-healing'){
+   if(!actor.gm)denied(403,'Only the GM may share party healing targets.');
+   if(Object.keys(input).some(key=>!['type','id','expectedRevision','shared'].includes(key))||typeof input.shared!=='boolean')denied(400,'Choose whether to share party healing targets.');
+   if(partyHealingActors(s).length!==2||s.combat.pending||partyHealingShared(s)===input.shared)denied(409,'That party healing share is unavailable.');
+   return {...base,type:'setLocalPartyHealing',shared:input.shared,dmApproved:true};
+  }
   if(input.type==='reveal-sentinel'){
    if(!actor.gm)denied(403,'Only the GM may reveal the opponent.');
    if(!liveSentinel(s)||revealedSentinel(s))denied(409,'That reveal is not available.');
@@ -230,7 +246,7 @@ export function createLocalHumanTable(options){
   if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
   // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
   if(input.type==='cast'&&!actor.gm){
-   if(input.target!==a.id&&(input.target!=='sentinel'||!revealedSentinel(s)))denied(403,'That spell target has not been shared with your seat.');
+   if(input.target!==a.id&&(input.target!=='sentinel'||!revealedSentinel(s))&&!sharedAllies(s,a.id).includes(input.target))denied(403,'That spell target has not been shared with your seat.');
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','spell','level','target'].includes(key)))denied(400,'Spell effects and modifiers are determined by the engine.');
    const choice=seatSpells(e,s,a.id).find(x=>x.spell===input.spell&&x.level===input.level&&x.target===input.target);
    if(!choice)denied(409,'That spell is unavailable.');
@@ -259,7 +275,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }
@@ -275,7 +291,7 @@ export function createLocalHumanTable(options){
      const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
      const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
-     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[cmd.actor].hp-s.actors[cmd.actor].hp,hp:spell.hp}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
+     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
      return {saved:true,...project(checked),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);

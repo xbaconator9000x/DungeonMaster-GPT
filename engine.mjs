@@ -528,22 +528,22 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     const economyKey=spell==="healing-word"?"bonus":"action";check(c.economy[economyKey],"resource unavailable: "+economyKey);
     return {spell,level,cantrip,mod,ids,ts};
  }
- // Narrow local-seat slice: self healing and attacks against an explicitly
- // shared hostile target. Multi-target allocation and concentration are not
+ // Narrow local-seat slice: healing the caster or an explicitly shared
+ // allied player, and attacks against a shared hostile target. Multi-target allocation and concentration are not
  // exposed by this interface. All magic missile darts go to the one target.
- function localPlayerSpells(s,id,visibleEnemyIds=[]){
+ function localPlayerSpells(s,id,visibleEnemyIds=[],visibleAllyIds=[]){
   const c=s.combat,a=s.actors[id];
   if(!localPlayerSeats||!c||c.pending||!a||!playerControlled(a)||!capable(a)||c.order[c.index]!==id)return [];
   const spells=[["cure-wounds","Cure Wounds"],["healing-word","Healing Word"],["fire-bolt","Fire Bolt"],["magic-missile","Magic Missile"]];
   return spells.flatMap(([spell,name])=>{
    const healing=spell==="cure-wounds"||spell==="healing-word",cantrip=spell==="fire-bolt";
-   const targets=healing?[id]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
+   const targets=healing?[id,...new Set(visibleAllyIds.filter(t=>t!==id&&s.actors[t]?.control==="player"&&!hostile(a,s.actors[t])&&c.order.includes(t)))]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
    if(!a.spells.includes(spell))return [];
    const levels=cantrip?[0]:Object.keys(a.slots??{}).map(Number).filter(n=>int(n,1,9)&&a.slots[n]>0);
    return levels.flatMap(level=>targets.flatMap(target=>{
     const cmd={type:"cast",spell,level,...(spell==="magic-missile"?{targets:Array(level+2).fill(target)}:{target})};
     try{castReady(s,a,cmd);}catch{return [];}
-    return [{spell,name,level,target,targetName:healing?"Self":s.actors[target].name,...(cantrip?{}:{remaining:a.slots[level]})}];
+    return [{spell,name,level,target,targetName:target===id?"Self":s.actors[target].name,...(cantrip?{}:{remaining:a.slots[level]})}];
    }));
   });
  }
@@ -847,6 +847,11 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     check(edge&&(cmd.open?!m.movementOpening:sameMovementEdge(edge,m.movementOpening)),"opening state changed or edge missing");
     if(cmd.open)m.movementOpening=copy(edge);else delete m.movementOpening;
     details.open=cmd.open;break;
+   }
+   case "setLocalPartyHealing":{
+    check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&c&&!c.pending&&cmd.dmApproved===true&&typeof cmd.shared==="boolean"&&
+     c.order.filter(id=>s.actors[id]?.control==="player"&&onMap(s,s.actors[id])).length===2,"invalid local party healing share");
+    details.shared=cmd.shared;break;
    }
    case "revealWaypostSentinel":{
     check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&["waypost-mini","quarry-mini","local-encounter-v1"].includes(s.campaign?.id)&&
