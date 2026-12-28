@@ -555,10 +555,17 @@ try{
   await p1.getByText(/Your turn/).waitFor();
   async function assertDenied(){
    const before=readFileSync(path,'utf8');
-   const response=p1.waitForResponse(r=>r.url()===url+'/act'&&r.request().method()==='POST');
-   await click(p1,'Attack '+opponent);
-   assert.equal((await response).status(),409);
-   await p1.getByText('State changed or action unavailable. Review the refreshed turn; nothing was resubmitted.',{exact:true}).waitFor();
+   // A totally covered target must no longer offer an attack control.
+   // Still submit the same illegal action from this browser's authenticated
+   // seat to verify that the server cannot be bypassed by a forged request.
+   assert.equal(await p1.getByRole('button',{name:'Attack '+opponent,exact:true}).count(),0);
+   const denial=await p1.evaluate(async({credential,expectedRevision})=>{
+    const response=await fetch('/act',{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},
+     body:JSON.stringify({type:'attack',actor:'pc',target:'sentinel',id:crypto.randomUUID(),expectedRevision})});
+    return {status:response.status,body:await response.json()};
+   },{credential:one,expectedRevision:read().revision});
+   assert.equal(denial.status,409);
+   assert.deepEqual(denial.body,{error:'That attack is unavailable.'});
    assert.equal(readFileSync(path,'utf8'),before,'blocked attack neither spends an action nor writes the save');
   }
   async function step(direction){
@@ -628,7 +635,7 @@ try{
  }
  await click(p1,'Attack '+opponent);
  if(boundaryCover){
-  await p1.getByText('Action saved.',{exact:true}).waitFor();
+  await p1.getByText(/: Critical hit, \d+ damage\. Roll total \d+\./).waitFor();
   assert.equal(read().actors.sentinel.hp,0,'the diagonal attack succeeds from around the edge');
  }
  await click(gm,'Record victory');
