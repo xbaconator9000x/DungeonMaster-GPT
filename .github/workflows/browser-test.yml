@@ -28,6 +28,7 @@ jobs:
           DMGPT_PLAYER_MOVEMENT_BROWSER=1 node human-gm/player-movement-actions-test.mjs
           DMGPT_RECOVERY_BROWSER=1 node human-gm/player-recovery-test.mjs
           DMGPT_REACTION_BROWSER=1 node human-gm/reaction-attack-test.mjs
+          DMGPT_PLAYER_WEAPON_BROWSER=1 node human-gm/player-weapon-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom

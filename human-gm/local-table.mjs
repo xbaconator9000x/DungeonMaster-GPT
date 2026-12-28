@@ -82,6 +82,7 @@ function recoveryChoices(s,a){
   ...(c.economy.bonus&&potions>0?{healingPotions:potions}:{})
  };
 }
+const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -94,7 +95,7 @@ const viewFor=(e,s,actor)=>{
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,recovery:recoveryChoices(s,a),...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -229,7 +230,9 @@ export function createLocalHumanTable(options){
   // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
   if(input.type==='attack'&&!actor.gm){
    if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
-   return {...turn,type:'attack',target:'sentinel'};
+   if(['mode','cover','roll','bonus','damage'].some(key=>Object.hasOwn(input,key)))denied(400,'Attack modifiers and rolls are determined by the engine.');
+   if(!revealedAttacks(e,s,a.id).some(x=>x.attackId===input.attackId))denied(409,'That attack is unavailable.');
+   return {...turn,type:'attack',target:'sentinel',...(input.attackId===undefined?{}:{attackId:input.attackId})};
   }
   if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target)){
    if(input.attackId!==undefined&&(typeof input.attackId!=='string'||!e.localGmAttacks(s,a.id).some(x=>x.target===input.target&&x.attackId===input.attackId)))denied(409,'That attack is unavailable.');
@@ -262,7 +265,8 @@ export function createLocalHumanTable(options){
      const checked=load();validateSeats(checked);
      if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
      const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
-     return {saved:true,...project(checked),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
+     const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
+     return {saved:true,...project(checked),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);
    }

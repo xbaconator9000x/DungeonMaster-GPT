@@ -165,3 +165,5 @@ restore the boundary. This does not spend anyone’s turn or movement, and
 saving and reopening the table keeps that opening. The player seats cannot
 toggle it and still do not receive the wall layout. This is one temporary
 opening per battlefield, not an interactable, locked or animated door.
+
+Players can select their own legal weapon attacks against the explicitly revealed opponent. Out-of-range or totally covered targets, hidden opponents, and other players are not selectable. The server validates the chosen weapon against the reviewed character sheet and resolves all modifiers and dice authoritatively; hit/miss, damage and roll total appear only in the initiating seat’s immediate response. The attack spends the real action and persists across reconnects.
