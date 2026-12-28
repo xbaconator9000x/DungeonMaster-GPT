@@ -124,14 +124,14 @@ function render(v){
   if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
   if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
-   if(c.pending)control('Decline reaction','decline-reaction',id);
+   if(c.pending){if(c.pending.type==='opportunity')control('Opportunity attack','opportunity-attack',id);control('Decline reaction','decline-reaction',id);}
    else {if(c.economy.action)control('Dodge','dodge',id);for(const t of v.gmAttacks??[])control(t.attackName+' → '+t.targetName,'attack',id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});control('End turn','end-turn',id);stepControls(id,v.steps);}
   }
  } else if(a){
   put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(v.outcome?' · '+v.outcome:''));
   put('turn',!c?'No active encounter':'Round '+c.round+(c.ownTurn?(c.reaction?' · Your reaction':' · Your turn'):' · Waiting for your turn'));
   if(c?.ownTurn){
-   if(c.reaction)control('Decline reaction','decline-reaction',a.id);
+   if(c.reaction){if(c.opportunityAttack)control('Opportunity attack','opportunity-attack',a.id);control('Decline reaction','decline-reaction',a.id);}
    else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);stepControls(a.id,c.steps);if(c.action){control('Dash','dash',a.id);control('Disengage','disengage',a.id);}const recovery=c.recovery??{};if(Object.hasOwn(recovery,'standCost'))control('Stand ('+recovery.standCost+' ft)','stand',a.id);if(recovery.secondWind)control('Second Wind ('+recovery.secondWind+' left)','second-wind',a.id);if(recovery.healingPotions)control('Drink healing potion ('+recovery.healingPotions+' left)','healing-potion',a.id);}
   }
  } else put('turn','Waiting for your actor.');
@@ -151,7 +151,7 @@ async function operate(action){
   render(r);
   if(joining)$('seat').focus();
   if(action||joining){
-   const last=r.role==='gm'&&action?.type==='attack'?r.state?.events?.at(-1)?.details:null;
+   const last=action?.type==='opportunity-attack'?r.reactionResult:r.role==='gm'&&action?.type==='attack'?r.state?.events?.at(-1)?.details:null;
    const feedback=last?.pending?'Attack awaiting reaction.':typeof last?.hit==='boolean'?last.attackName+': '+(last.hit?(last.critical?'Critical hit, ':'Hit, ')+last.damage+' damage.':'Miss.')+' Roll total '+last.total+'.':null;
    const movementFeedback=action?.type==='dash'?'Dash saved. Remaining movement: '+r.combat.movement+' ft.':action?.type==='disengage'?'Disengage saved. Movement does not provoke opportunity attacks this turn.':null;
    const recoveryFeedback=action?.type==='stand'?'Stood up. Remaining movement: '+r.combat.movement+' ft.':['second-wind','healing-potion'].includes(action?.type)?'Recovered '+(r.self.hp-priorHp)+' HP. HP: '+r.self.hp+'/'+r.self.maxHp+'.':null;

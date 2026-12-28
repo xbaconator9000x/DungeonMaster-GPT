@@ -93,7 +93,7 @@ const viewFor=(e,s,actor)=>{
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
-   ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
+   ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
    ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,recovery:recoveryChoices(s,a),...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
   }:null};
 };
@@ -202,7 +202,15 @@ export function createLocalHumanTable(options){
   if(!s.combat||current(s)!==a.id)denied(409,'Wait for this actor’s turn or reaction.');
   const turn={...base,actor:a.id,playerApproved:!actor.gm};
   if(s.combat.pending){
-   if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first. This proof supports declining it.');
+   if(input.type==='opportunity-attack'){
+    if(s.combat.pending.type!=='opportunity')denied(409,'No opportunity attack is pending.');
+    if(!actor.gm&&(s.combat.pending.mover!=='sentinel'||!revealedSentinel(s)))denied(403,'That target has not been shared with your seat.');
+    // The authoritative pending movement selects the target and the engine
+    // selects the legal melee weapon; never accept a client target or roll.
+    if(Object.hasOwn(input,'target')||Object.hasOwn(input,'attackId')||Object.hasOwn(input,'mode')||Object.hasOwn(input,'cover'))denied(400,'The pending reaction determines the attack.');
+    return {...turn,type:'opportunity',choice:'attack'};
+   }
+   if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first.');
    return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
   }
   if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
@@ -253,7 +261,8 @@ export function createLocalHumanTable(options){
      writeSave(path,next);
      const checked=load();validateSeats(checked);
      if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
-     return {saved:true,...project(checked)};
+     const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
+     return {saved:true,...project(checked),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);
    }
