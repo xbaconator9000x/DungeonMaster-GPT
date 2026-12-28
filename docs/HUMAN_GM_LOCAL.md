@@ -88,6 +88,10 @@ still take the filename between the two commands.
 
 Start the encounter with both PCs and the Scrap Sentinel. Leave **Reveal Scrap Sentinel to players** unticked to try a delayed reveal. On the same computer, join as GM and as both players in three separate browser profiles. Start the encounter and confirm each player sees only their own token and has no attack target. In the GM window, press **Reveal Scrap Sentinel to players** under Turn controls. Both players get a short notice and see the Sentinel token; the active player can now target it without the reveal costing their Action. Restart the server with the same files and rejoin to check that the encounter remains revealed. You can still tick the checkbox before starting to reveal it immediately. After it is down, the GM chooses **Record victory**, **Return to the warden**, **Hand over the lantern**, and **Save completed session**. These controls appear only when their corresponding step is available. Every successful action already persists locally; the final checkpoint records the completed outcome. Close and restart with the same private table and credential files, then have each browser seat join again.
 
+## Run the opponent’s turn
+
+On the GM-controlled actor’s turn, the Turn controls now list legal attacks against opposing encounter participants, including named weapon alternatives when present. Each button names the attack and target. Targets out of range or behind total cover are not offered. Choosing one applies the engine’s real roll, damage and action expenditure; the GM sees the result and the target’s player sees their updated HP. The preview does not roll dice or change the save. The GM cannot use these controls to take either player’s turn. Other advanced actions are still outside this local prototype.
+
 ## Start the local server
 
 1. Use the new private two-character table above, or a private copy of fictional `campaign/companion-demo.json` for the original PC and companion demo (`pc` and `clockwork-demo`). Do not use the same file concurrently with the chat DM.

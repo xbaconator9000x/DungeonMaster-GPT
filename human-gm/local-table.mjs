@@ -202,7 +202,10 @@ export function createLocalHumanTable(options){
    if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
    return {...turn,type:'attack',target:'sentinel'};
   }
-  if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target))return {...turn,type:'attack',target:input.target};
+  if(input.type==='attack'&&actor.gm&&typeof input.target==='string'&&Object.hasOwn(s.actors,input.target)){
+   if(input.attackId!==undefined&&(typeof input.attackId!=='string'||!e.localGmAttacks(s,a.id).some(x=>x.target===input.target&&x.attackId===input.attackId)))denied(409,'That attack is unavailable.');
+   return {...turn,type:'attack',target:input.target,...(input.attackId===undefined?{}:{attackId:input.attackId})};
+  }
   denied(400,'That action is not available in this local prototype.');
  }
  const server=createServer(async(req,res)=>{
@@ -216,7 +219,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

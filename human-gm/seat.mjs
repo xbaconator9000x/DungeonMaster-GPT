@@ -71,7 +71,7 @@ async function call(path,action){
  return payload;
 }
 function control(label,type,actor,extra={}){
- const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.direction??'');
+ const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.direction??'')+(extra.attackId?':'+extra.attackId:'');
  button.onclick=()=>operate({type,actor,...extra});$('controls').append(button);
 }
 function stepControls(actor,steps){
@@ -125,7 +125,7 @@ function render(v){
   if(v.waypostAction){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
    if(c.pending)control('Decline reaction','decline-reaction',id);
-   else {if(c.economy.action)control('Dodge','dodge',id);control('End turn','end-turn',id);stepControls(id,v.steps);}
+   else {if(c.economy.action)control('Dodge','dodge',id);for(const t of v.gmAttacks??[])control(t.attackName+' → '+t.targetName,'attack',id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});control('End turn','end-turn',id);stepControls(id,v.steps);}
   }
  } else if(a){
   put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(v.outcome?' · '+v.outcome:''));
@@ -150,7 +150,11 @@ async function operate(action){
   if(!current())return;
   render(r);
   if(joining)$('seat').focus();
-  if(action||joining)message(action?'Action saved.':'Connected to the local table.');
+  if(action||joining){
+   const last=r.role==='gm'&&action?.type==='attack'?r.state?.events?.at(-1)?.details:null;
+   const feedback=last?.pending?'Attack awaiting reaction.':typeof last?.hit==='boolean'?last.attackName+': '+(last.hit?(last.critical?'Critical hit, ':'Hit, ')+last.damage+' damage.':'Miss.')+' Roll total '+last.total+'.':null;
+   message(action?(feedback??'Action saved.'):'Connected to the local table.');
+  }
  }catch(e){
   if(!current())return;
   if(e.status===401){clear();message('That credential was not accepted.');return;}

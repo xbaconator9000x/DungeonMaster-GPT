@@ -517,6 +517,24 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function smithExtra(a){return a.classes?.some(x=>x.name==="artificer"&&x.level>=5&&x.subclass?.toLowerCase().replace(/-/g," ")==="battle smith")??false}
  function spendAttack(c,a){if(smithExtra(a)){if(c.economy.action){spend(c,"action");c.economy.attacksRemaining=1}else{check(c.economy.attacksRemaining>0,"no attacks remaining");c.economy.attacksRemaining--}}else spend(c,"action")}
  function attackReady(s,a,t,cmd){const attack=cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);check(attack,"unknown attack");const d=distance3(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&d<=(attack.longRange??attack.range)&&!coverBetween(s,a.pos,t.pos).total,"target invalid/out of range or total cover");check([0,2,5].includes(cmd.cover??0)&&[-1,0,1].includes(cmd.mode??0),"invalid attack modifiers")}
+ // Pure preview for a local human GM. Use the same attack validation as resolve,
+ // without spending actions, advancing the save or drawing any dice.
+ function localGmAttacks(s,id){
+  const c=s.combat,a=s.actors[id];
+  if(!localPlayerSeats||!c||c.pending||!a||playerControlled(a)||!capable(a)||c.order[c.index]!==id||
+      (!c.economy.action&&!(smithExtra(a)&&c.economy.attacksRemaining>0)))return [];
+  const choices=[{attack:a.attack},...optionsFor(a).filter(x=>x.id&&x.id!==a.attack.id).map(attack=>({attack,attackId:attack.id}))];
+  return c.order.flatMap(target=>{
+   const t=s.actors[target];
+   if(!t||!hostile(a,t))return [];
+   return choices.flatMap(({attack,attackId})=>{
+    const cmd=attackId===undefined?{}:{attackId};
+    try{attackReady(s,a,t,cmd);}catch{return [];}
+    return [{target:t.id,targetName:t.name,attackName:attack.name,...cmd}];
+   });
+  });
+ }
+
  function deflectors(s,a,t){return s.combat.order.filter(id=>{const p=entity(s,id);return p.pet?.kind==="steel-defender"&&p.id!==t.id&&p.id!==a.id&&capable(p)&&s.combat.reactions[id]&&distance3(s,p.pos,a.pos)<=5&&sight(s,p.pos,a.pos)&&hostile(p,a)})}
  function turnGroup(s){const c=s.combat;if(!c)return null;const id=c.order[c.index],owner=s.actors[id].pet?.owner??id;const ids=c.order.filter(x=>x===owner||s.actors[x].pet?.owner===owner);return ids.length>1?{owner,ids}:null}
  function focusTurn(s,id){const c=s.combat,g=c?.group;check(g&&g.ids.includes(id)&&!g.done.includes(id)&&!c.pending,"actor is not available in shared turn");g.economies[c.order[c.index]]=copy(c.economy);c.index=c.order.indexOf(id);c.economy=copy(g.economies[id]);}
@@ -842,5 +860,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
