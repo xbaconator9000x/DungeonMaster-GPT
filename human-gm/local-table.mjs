@@ -80,7 +80,7 @@ const viewFor=(e,s,actor)=>{
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
   }:null};
 };
 async function body(req){
@@ -191,6 +191,7 @@ export function createLocalHumanTable(options){
    if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first. This proof supports declining it.');
    return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
   }
+  if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
   if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
   if(input.type==='step'){
    if(typeof input.direction!=='string'||!seatSteps(e,s,a,actor.gm).includes(input.direction))denied(409,'That step is unavailable.');

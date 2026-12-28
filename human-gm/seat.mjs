@@ -85,7 +85,7 @@ function render(v){
  const available=gm||v.sceneAvailable,a=v.self;
  put('role',gm?'GM seat':'Player seat');
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
- put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft`);
+ put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft${c.disengaged?' · Disengaged':''}`);
  if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
  const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
  drawBoard(v.board,mapSteps,a?.id,gm?(s.maps?.[s.activeMap]??s.map):undefined);
@@ -132,7 +132,7 @@ function render(v){
   put('turn',!c?'No active encounter':'Round '+c.round+(c.ownTurn?(c.reaction?' · Your reaction':' · Your turn'):' · Waiting for your turn'));
   if(c?.ownTurn){
    if(c.reaction)control('Decline reaction','decline-reaction',a.id);
-   else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);stepControls(a.id,c.steps);}
+   else {if(c.action){control('Dodge','dodge',a.id);for(const t of c.targets??[])control('Attack '+t.name,'attack',a.id,{target:t.id});}control('End turn','end-turn',a.id);stepControls(a.id,c.steps);if(c.action){control('Dash','dash',a.id);control('Disengage','disengage',a.id);}}
   }
  } else put('turn','Waiting for your actor.');
  if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
@@ -153,7 +153,8 @@ async function operate(action){
   if(action||joining){
    const last=r.role==='gm'&&action?.type==='attack'?r.state?.events?.at(-1)?.details:null;
    const feedback=last?.pending?'Attack awaiting reaction.':typeof last?.hit==='boolean'?last.attackName+': '+(last.hit?(last.critical?'Critical hit, ':'Hit, ')+last.damage+' damage.':'Miss.')+' Roll total '+last.total+'.':null;
-   message(action?(feedback??'Action saved.'):'Connected to the local table.');
+   const movementFeedback=action?.type==='dash'?'Dash saved. Remaining movement: '+r.combat.movement+' ft.':action?.type==='disengage'?'Disengage saved. Movement does not provoke opportunity attacks this turn.':null;
+   message(action?(feedback??movementFeedback??'Action saved.'):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;

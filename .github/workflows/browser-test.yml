@@ -25,6 +25,7 @@ jobs:
           node browser-test.mjs
           node human-gm/browser-test.mjs
           DMGPT_GM_ATTACK_BROWSER=1 node human-gm/gm-attack-test.mjs
+          DMGPT_PLAYER_MOVEMENT_BROWSER=1 node human-gm/player-movement-actions-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom
