@@ -51,7 +51,7 @@ Rejoin with the same three tokens and check the location and revision match. Don
    node human-gm/local-cli.mjs --generate-seats NEW_PRIVATE_TABLE NEW_PRIVATE_CREDENTIALS_FILE
    ```
 
-   Choose a fresh filename in a private folder outside the checkout. The command assigns the first character to `pc` and the second to `pc-two`, writes three different random credentials (file mode `0600` on Unix-like systems), and prints none of them. It will not replace an existing file, change the save or start a server. It only accepts a private table prepared from two reviewed PCs; the older companion demo uses manual setup below. Use the same save and credentials files to restart the table.
+   Choose a fresh filename in a private folder outside the checkout. The command assigns the first character to `pc` and the second to `pc-two`, writes three different random credentials (file mode `0600` on Unix-like systems), and prints none of them. It will not replace an existing file, change the save or start a server. It only accepts a private table prepared from two reviewed PCs; the older companion demo uses manual setup below. Use the same save and credentials files to restart the table. Newly prepared tables have a unique random identity; generated credentials are bound to that identity, so even another table with the same two character IDs cannot be opened with the wrong seat file. Checks are enforced on every read and action, including after an accidental replacement of the save while the server is running. Older tables without a table identity retain their existing compatibility and require manual pairing; this is not an encryption or authentication upgrade for legacy files.
 
 ### Check the setup before making a save
 

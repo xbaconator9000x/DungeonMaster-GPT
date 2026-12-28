@@ -1,4 +1,5 @@
 import { constants, realpathSync, readFileSync, openSync, closeSync, fstatSync, readSync, lstatSync, statSync, accessSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { engine } from '../engine.mjs';
@@ -72,6 +73,7 @@ export function prepareParty(output,first,second,scenario='waypost',encounterPat
  const {e,state}=buildParty(first,second,scenario,encounterPath);
  return withSaveLock(output,()=>{
   assertUnused(output,'The table save exists.');
+  state.localTableId=randomBytes(32).toString('hex');
   writeSave(output,state,{create:true});
   return readSave(output,e.validate);
  });

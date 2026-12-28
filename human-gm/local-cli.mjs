@@ -10,7 +10,8 @@ function generateSeats(path,output){
   throw Object.assign(Error('Choose a credentials folder outside this checkout.'),{status:400});
  const token=()=>randomBytes(32).toString('hex');
  const credentials={gmToken:token(),seats:['pc','pc-two'].map(actor=>({actor,token:token()}))};
- checkLocalHumanTable({path,...credentials},{reviewedOnly:true});
+ const {tableId}=checkLocalHumanTable({path,...credentials},{reviewedOnly:true});
+ if(tableId!==undefined)credentials.tableId=tableId;
  const stage=mkdtempSync(join(dir,'.local-seat-setup-'));
  try{
   const ready=join(stage,'credentials.json');
@@ -51,7 +52,7 @@ if(generate){
  catch{fail('The private credentials file is missing, unreadable or not valid JSON.');}
  if(!process.exitCode){
   try{
-   const options={path,gmToken:credentials?.gmToken,seats:credentials?.seats};
+   const options={path,gmToken:credentials?.gmToken,seats:credentials?.seats,tableId:credentials?.tableId};
    if(check){
     checkLocalHumanTable(options);
     console.log('Private save and both seat assignments passed the resume check. No table started.');

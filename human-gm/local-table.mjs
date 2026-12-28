@@ -92,7 +92,7 @@ async function body(req){
 }
 const send=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8',...security});res.end(JSON.stringify(data));};
 
-function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeats:true})}, reviewedOnly=false){
+function validateTable({path,gmToken,seats,tableId,e=engine(Math.random,{localPlayerSeats:true})}, reviewedOnly=false){
  if(!Array.isArray(seats)||seats.length!==2)
   denied(400,'The private credentials file needs exactly two entries in seats, one for each player.');
  const invalidId=seats.findIndex(x=>!x||typeof x.actor!=='string'||!actorId.test(x.actor));
@@ -109,7 +109,9 @@ function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeat
   denied(400,'The GM and both seats must have different tokens. Replace the duplicate in the private credentials file.');
  const load=()=>readSave(path,e.validate);
  const opted=seats.map(s=>({token:s.token,actor:s.actor}));
+ let expectedTableId=tableId;
  function validateSeats(s,startup=false){
+  if(s.localTableId!==expectedTableId)denied(409,"The credentials belong to a different private table. Check the save and seat-file pairing.");
   const out=opted.flatMap((seat,i)=>Object.hasOwn(s.actors,seat.actor)&&e.playerControlled(s.actors[seat.actor])&&
     (!s.localPlayerSeats||s.actors[seat.actor].control==='player')?[]:[i+1]);
   if(out.length)denied(409,startup?
@@ -122,11 +124,12 @@ function validateTable({path,gmToken,seats,e=engine(Math.random,{localPlayerSeat
  catch{denied(422,'The private save is missing, unreadable or invalid. Check the save argument or retry with a known-good copy.');}
  if(reviewedOnly&&saved.localPlayerSeats!=='two-reviewed-pcs-v1')
   denied(409,'Create a private table from two independently reviewed characters before generating seat credentials.');
+ if(reviewedOnly)expectedTableId=saved.localTableId;
  validateSeats(saved,true);
- return {path,e,gmToken,opted,load,validateSeats};
+ return {path,e,gmToken,opted,load,validateSeats,tableId:expectedTableId};
 }
 
-export function checkLocalHumanTable(options,{reviewedOnly=false}={}){validateTable(options,reviewedOnly);}
+export function checkLocalHumanTable(options,{reviewedOnly=false}={}){const {tableId}=validateTable(options,reviewedOnly);return reviewedOnly?{tableId}:undefined;}
 
 /** Trusted local operator passes one DM secret and distinct explicit one-actor seat assignments. */
 export function createLocalHumanTable(options){
@@ -221,7 +224,7 @@ export function createLocalHumanTable(options){
      const s=load();validateSeats(s);const cmd=command(s,actor,input);
      let next;try{next=e.resolve(s,cmd).state;}catch{denied(409,'The engine rejected this action. Refresh and choose a legal action.');}
      writeSave(path,next);
-     const checked=load();
+     const checked=load();validateSeats(checked);
      if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
      return {saved:true,...project(checked)};
     });

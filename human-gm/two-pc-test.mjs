@@ -21,10 +21,10 @@ function runCli(...args){
  assert.doesNotMatch(result.stdout+result.stderr,/[0-9a-f]{64}|fictional-private-seats\.json|private-party\.json|Rowan|Briar/);
  return result;
 }
-let gmToken,seats;
+let gmToken,seats,tableId;
 let table,url;
 async function open(){
- table=createLocalHumanTable({path,gmToken,seats,e:tableEngine});table.listen();await once(table.server,'listening');url='http://127.0.0.1:'+table.server.address().port;
+ table=createLocalHumanTable({path,gmToken,seats,tableId,e:tableEngine});table.listen();await once(table.server,'listening');url='http://127.0.0.1:'+table.server.address().port;
 }
 async function close(){if(table){table.server.close();await once(table.server,'close');table=null;}}
 async function request(token,cmd){
@@ -132,7 +132,8 @@ try{
  assert.equal(generated.status,0);
  assert.match(generated.stdout,/No table started/);
  const credentialsBytes=readFileSync(credentialsPath);
- ({gmToken,seats}=JSON.parse(credentialsBytes));
+ ({gmToken,seats,tableId}=JSON.parse(credentialsBytes));
+ assert.match(tableId,/^[0-9a-f]{64}$/);assert.equal(tableId,fresh.localTableId);
  const [one,two]=seats.map(s=>s.token);
  const tokens=[gmToken,one,two];
  assert(tokens.every(t=>/^[0-9a-f]{64}$/.test(t)));
@@ -165,10 +166,29 @@ try{
  const checked=runCli('--check',path,credentialsPath);
  assert.equal(checked.status,0);
  assert.match(checked.stdout,/passed the resume check/);
+ // The same two character IDs can occur in two different tables. A swapped
+ // save or missing/mismatched binding must refuse both launch and live access.
+ const otherPath=join(dir,'other-table.json'),other=prepareParty(otherPath,first,second);
+ assert.notEqual(other.localTableId,fresh.localTableId);
+ assert.deepEqual(Object.keys(other.actors),Object.keys(fresh.actors));
+ assert.equal(runCli('--check',otherPath,credentialsPath).status,1);
+ assert.match(runCli('--check',otherPath,credentialsPath).stderr,/different private table/);
+ assert.throws(()=>createLocalHumanTable({path,gmToken,seats,e:tableEngine}),/different private table/);
+ const otherBytes=readFileSync(otherPath);
+ await open();
+ writeFileSync(path,otherBytes);
+ const [wrongRead,wrongView]=await request(one);assert.equal(wrongRead,409);
+ assert.deepEqual(Object.keys(wrongView),['error']);
+ const [wrongWrite]=await request(gmToken,{id:'wrong-table',type:'start',expectedRevision:other.revision,participants:['pc','pc-two','sentinel']});
+ assert.equal(wrongWrite,409);assert.deepEqual(readFileSync(path),otherBytes);
+ writeFileSync(path,savedBefore);
+ rmSync(otherPath);
+ await close();
  await open();
  let [,primary]=await request(one),[,secondary]=await request(two);
  assert.equal(primary.self.name,'Rowan');assert.equal(secondary.self.name,'Briar');
  assert(!JSON.stringify(secondary).includes('Rowan'));
+ for(const view of [primary,secondary])assert(!JSON.stringify(view).includes(tableId));
  const [start,opened]=await request(gmToken,{id:'start',type:'start',expectedRevision:fresh.revision,participants:['pc','pc-two','sentinel']});
  assert.equal(start,200);assert.deepEqual([...opened.state.combat.order].sort(),['pc','pc-two','sentinel']);
  assert.equal(opened.state.combat.order[0],'pc-two');
@@ -196,11 +216,12 @@ try{
  assert.equal(advance,200);
  const disk=readFileSync(path,'utf8');
  assert(![gmToken,one,two].some(token=>disk.includes(token)));
+ assert.equal(JSON.parse(disk).localTableId,tableId);
  await close();await open();
  [,primary]=await request(one);[,secondary]=await request(two);
  assert.equal(primary.revision,after.revision);assert.equal(secondary.revision,after.revision);
  assert.equal(primary.self.name,'Rowan');assert(primary.combat.ownTurn);assert(!secondary.combat.ownTurn);
  const [stale]=await request(one,{id:'stale',type:'dodge',actor:'pc',expectedRevision:opened.revision});assert.equal(stale,409);
  const [continued]=await request(one,{id:'rowan-dodge',type:'dodge',actor:'pc',expectedRevision:primary.revision});assert.equal(continued,200);
- console.log('Two independently guided and approved PCs shared initiative, kept isolated seats and resumed from a closed local server.');
+ console.log('Two independently guided and approved PCs shared initiative, kept isolated seats and resumed from a closed local server. New table identity rejected swapped credentials, missing binding and a live swapped save without disclosure or mutation.');
 }finally{await close();rmSync(dir,{recursive:true,force:true});}

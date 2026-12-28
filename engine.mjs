@@ -237,6 +237,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     playerIds.includes("pc")&&playerIds.includes("pc-two")&&playerIds.every(id=>s.actors[id]?.characterFinalized===true&&!s.actors[id]?.pet),
     "invalid private human-GM player seats");
   }else check(playerIds.length===1,"exactly one player");
+  if(s.localTableId!==undefined)check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&typeof s.localTableId==="string"&&/^[0-9a-f]{64}$/.test(s.localTableId),"invalid local table identity");
   for(const [id,a] of Object.entries(s.actors)){
    check(a.id===id&&["player","companion","enemy"].includes(a.control),"invalid actor");if(a.pet){check(a.control==="companion"&&s.actors[a.pet.owner]?.control==="player"&&["steel-defender","custom"].includes(a.pet.kind)&&["free","owner-bonus","no-attack"].includes(a.pet.actionPolicy)&&Array.isArray(a.pet.upgrades),"invalid owned companion");if(a.pet.kind==="steel-defender")check(a.pet.actionPolicy==="owner-bonus"&&int(a.resources?.repair?.current,0,3)&&a.resources.repair.max===3,"invalid Steel Defender resources");check(a.inventory.filter(i=>i.attuned&&i.qty>0).length<=3,"pet attunement limit")}
    check(int(a.hp,0,a.maxHp)&&int(a.maxHp,1,100000)&&int(a.tempHp,0,100000),"invalid HP");

@@ -27,7 +27,7 @@ let form=new URL('./examples/glasshouse.json',import.meta.url),labels,opponent,d
 const dir=mkdtempSync(join(tmpdir(),'dmgpt-waypost-browser-'));
 const path=join(dir,'private.json'),first=join(dir,'fighter.json'),second=join(dir,'rogue.json');
 const credentialsPath=join(dir,'seats.json');
-let gmToken,one,two,seats,credentials;
+let gmToken,one,two,seats,credentials,tableId;
 const received=[],errors=[];
 let browser,table,url;
 async function restart(){
@@ -38,7 +38,7 @@ async function restart(){
  assert.deepEqual(readdirSync(dir).sort(),files);
  assert.deepEqual(readFileSync(path),before);
  assert.equal(readFileSync(credentialsPath,'utf8'),credentials);
- table=createLocalHumanTable({path,gmToken,seats,e:engine(()=>0.99,{localPlayerSeats:true})});
+ table=createLocalHumanTable({path,gmToken,seats,tableId,e:engine(()=>0.99,{localPlayerSeats:true})});
  table.listen();await once(table.server,'listening');url='http://127.0.0.1:'+table.server.address().port;
  browser=await chromium.launch({headless:true,executablePath:process.env.DMGPT_CHROMIUM||undefined});
 }
@@ -370,7 +370,7 @@ try{
  const seatSetup=execFileSync(process.execPath,[fileURLToPath(new URL('./local-cli.mjs',import.meta.url)),'--generate-seats',path,credentialsPath],{encoding:'utf8',timeout:5000});
  assert.match(seatSetup,/No table started/);
  credentials=readFileSync(credentialsPath,'utf8');
- ({gmToken,seats}=JSON.parse(credentials));
+ ({gmToken,seats,tableId}=JSON.parse(credentials));
  [one,two]=seats.map(seat=>seat.token);
  for(const token of [gmToken,one,two])assert(!seatSetup.includes(token));
  assert.equal(state.maps.waypost.width,(quarry||custom)?10:9);
