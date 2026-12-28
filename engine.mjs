@@ -1,3 +1,4 @@
+import { skillProficiency } from './skill-expertise.mjs';
 import { srdStep, buildSRDCharacter, reviewedSRDGear } from './srd-character.mjs';
 import { equipment, levelOneSpells } from "./data/creation/catalogue.mjs";
 import { nextCharacterStep } from './chat-character.mjs';
@@ -734,7 +735,7 @@ export function engine(random=Math.random){
   }
   check(["friendly","indifferent","hostile"].includes(cmd.attitude)&&["deception","intimidation","performance","persuasion","animal-handling"].includes(cmd.skill)&&int(cmd.dc,1,40)&&int(cmd.retryMinutes??1440,1,10080)&&cmd.rollMode==="player","Hesitant Influence requires a reviewed skill, attitude, DC and player dice");
   const mode=modeWith(0,cmd.attitude==="friendly",cmd.attitude==="hostile"||has(a,"poisoned"));
-  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:false,modifier:a.ability[SKILL_ABILITIES[cmd.skill]]+(a.skills?.includes(cmd.skill)?a.proficiency:0)};
+  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:false,modifier:a.ability[SKILL_ABILITIES[cmd.skill]]+skillProficiency(a,cmd.skill)};
  }
  function guidedSkillRequest(s,cmd){
   const a=entity(s,cmd.actor),ability=SKILL_ABILITIES[cmd.skill],h=cmd.help;
@@ -753,7 +754,7 @@ export function engine(random=Math.random){
    check(helper.id!==a.id&&helper.control==="companion"&&capable(helper)&&onMap(s,helper)&&distance3(s,a.pos,helper.pos)<=5&&sight(s,a.pos,helper.pos)&&helper.skills?.includes(cmd.skill),"Help requires a nearby capable ally proficient in this skill");
   }
   const mode=modeWith(0,h!==undefined||champion(a)&&cmd.skill==="athletics",has(a,"poisoned"));
-  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:cmd.guidance===true,modifier:a.ability[ability]+(a.skills?.includes(cmd.skill)?a.proficiency:0)};
+  return {skill:cmd.skill,d20Count:mode===0?1:2,mode:mode===0?"normal":mode===1?"advantage":"disadvantage",guidance:cmd.guidance===true,modifier:a.ability[ability]+skillProficiency(a,cmd.skill)};
  }
  // Reviewed combat hiding is a separate state; it is not a generic invisibility spell.
  function hideFoes(s,a){return s.combat.order.map(id=>s.actors[id]).filter(t=>t.hp>0&&!t.death.dead&&hostile(a,t))}
@@ -764,7 +765,7 @@ export function engine(random=Math.random){
   check(hideSheltered(s,a),"Hide requires reviewed three-quarters or total cover outside enemy sight");
   const noisyArmor=["padded","scale-mail","half-plate","ring-mail","chain-mail","splint","plate"].includes(a.equipment?.armor);
   const disadvantage=noisyArmor||has(a,"poisoned");
-  return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+(a.skills?.includes("stealth")?a.proficiency:0)};
+  return {skill:"stealth",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.dex+skillProficiency(a,"stealth")};
  }
  // A deliberately narrow reviewed starter loadout, not imported character snapshots.
  function chatGearReady(s,cmd){
@@ -816,7 +817,7 @@ export function engine(random=Math.random){
   check(cmd.type==="firstAid"&&cmd.playerApproved===true&&a.control==="player"&&!a.pet&&!c.pending&&!c.deathSavePending&&c.economy.action,"First aid requires the current player's unused action");
   check(t.id!==a.id&&c.order.includes(t.id)&&!hostile(a,t)&&t.hp===0&&!t.death.dead&&!t.death.stable&&distance3(s,a.pos,t.pos)<=5&&coverBetween(s,a.pos,t.pos).visible,"Choose a reachable dying ally within 5 feet");
   const disadvantage=has(a,"poisoned");
-  return {skill:"medicine",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.wis+(a.skills?.includes("medicine")?a.proficiency:0)};
+  return {skill:"medicine",d20Count:disadvantage?2:1,mode:disadvantage?"disadvantage":"normal",guidance:false,modifier:a.ability.wis+skillProficiency(a,"medicine")};
  }
  function endHiding(a,details,reason){if(a?.hiding){delete a.hiding;(details.hideEnded??=[]).push({actor:a.id,reason})}}
  function updateHiding(s,cmd,details){
@@ -1473,7 +1474,7 @@ export function engine(random=Math.random){
       check(cmd.rollMode===undefined&&!Object.hasOwn(cmd,"playerDice"),"unexpected player dice");
       value=d20(mode).value;guidance=cmd.guidance?roll(1,4)[0]:0;
     }
-    const proficiency=a.skills?.includes(cmd.skill)?a.proficiency:0,modifier=a.ability[ability]+proficiency,total=value+modifier+guidance;
+    const modifier=request.modifier,total=value+modifier+guidance;
     if(cmd.combatAction!==undefined){spend(c,"action");details.combatAction=cmd.combatAction;}
     Object.assign(details,{skill:cmd.skill,d20:value,modifier,guidance,total,success:total>=cmd.dc,...(cmd.help?{helpedBy:cmd.help.helper,mode}:{}),...(dice?{dice,roller:"player"}:{})});break;
    }

@@ -28,6 +28,19 @@ For a first campaign, the DM operator runs `node chat-cli.mjs new-campaign PRIVA
 4. **Spells.** Check the class list, level-one prepared counts, spellbook membership, and the selected spell list for an origin feat. Show which spells are reference-only. The current chat attack/cast subset is explicitly limited; Warlock Pact Magic, origin free casts, many cantrips and spells, and most class features require a reviewed ruling before effect or slot changes. Validating a legal initial choice does not implement its combat effect.
 5. **Review and finalize.** Show the templated sheet (origin, scores, derived stats, skills, training, gear, spells and manual limits), ask for exact approval, then use a separately approved `finalize-character` receipt. No other operation can start the adventure while creation is open. The same player actor, not a demo substitution, enters Waypost. Each stage is a revisioned private save and can resume in a fresh execution session with the same file.
 
+Reviewed level-one Rogue Expertise now doubles the proficiency contribution for the
+two selected proficient skills on named engine checks: exploration (including
+DM-rolled checks), Search/Study, Influence, Hide, and first aid where eligible.
+Other skills retain ordinary proficiency, and generic ability-only checks,
+attack rolls, saving throws, imported sheets, and unrelated class features are
+not inferred. The sheet displays active Expertise and preserves all other
+manual-effect notices. A legacy reviewed Rogue save uses its stored selections
+without rewriting the save; a pre-upgrade pending Expertise check must be
+re-previewed (after preserving the original private checkpoint) so its former
+modifier cannot be silently changed. An immutable pre-upgrade pending bundle
+is refused for that affected roll; restore the latest ordinary checkpoint and
+re-preview, not the stale receipt.
+
 The DM stages ordinary choices as `character-choice` with a `step` of `identity`, `scores`, `training`, `gear`, or `spells` and the player’s selections under `value`. Training `features` groups `class`, `species`, `background`, and `feats`; the latter supports one object by feat ID or an array aligned to the background and Human feat, in that order. Gear uses `classPackage`, `backgroundPackage` (`cash` or a listed package ID), optional `packageChoices`, `purchases` entries with `id` and `qty`, and optional `armor`, `shield`, `weapon`. A casting choice uses `cantrips`, `prepared`, and `spellbook` if the class requires it. The user does not write those objects or run commands.
 
 After finalization, the Waypost player may invite **Mica**, an original non-attacking courier, not a class feature or a Steel Defender. The player can decline and play solo. Preview `adopt-waypost-porter` and obtain explicit approval before adding it. Supported shared turns are player-directed: switch via `focus-companion`, choose movement or Dodge, or end the actor’s phase; the DM does not choose these. A reviewed cosmetic upgrade can be added through the companion-ruling path below.

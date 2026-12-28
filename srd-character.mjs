@@ -303,7 +303,7 @@ export function buildSRDCharacter(g) {
  const slots=slotCount&&!c.casting?.pact?{1:slotCount}:{};
  const training=[...(c.tools??[]),...(b.tools??[]),...(g.training.features.background.tool?[g.training.features.background.tool]:[]),...(Array.isArray(pick.toolProficiencies)?pick.toolProficiencies:pick.toolProficiencies?[pick.toolProficiencies]:[]),...g.training.features.feats.flatMap(x=>(x.selected.proficiencies??[]).filter(id=>!ALL_SKILLS.includes(id)))];
  // This is applied to the reviewed starting AC above, not a manual feature.
- const startingEffects=new Set(['second-wind','spellcasting','barbarian-unarmored-defense']);
+ const startingEffects=new Set(['second-wind','spellcasting','barbarian-unarmored-defense',...(g.identity.class==='rogue'?['expertise']:[])]);
  const manual=unique([...(c.manual??[]),...(s.manual??[]),...(b.manual??[]),...featIds.filter(x=>!['tough','alert'].includes(x)).map(id=>id+' effect'),...((c.features??[]).filter(id=>!startingEffects.has(id)).map(id=>id==='pact-magic'?'Pact Magic: reviewed Healing Word slot tracking only; other spell effects manual':id+' effect')),
   ...((featIds.includes('alert'))?['Alert initiative swap is manual']:[]),...(g.training.features.feats.filter(f=>f.id==='magic-initiate').map(f=>f.selected?.spell==='healing-word'&&f.selected?.spellList==='cleric'?'Magic Initiate Healing Word: reviewed level-one combat receipt; other origin casting is manual':'Magic Initiate origin casting is manual')), ...((weapon?.ammunition)?['Track ammunition and weapon handling manually']:[]),
   ...([...plans.cantrips,...plans.prepared].filter(x=>!implemented.includes(x)).map(x=>x+' spell effect')),

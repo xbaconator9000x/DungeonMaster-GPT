@@ -1,3 +1,4 @@
+import { expertiseCheckAffected } from './skill-expertise.mjs';
 import { srdStep, srdCreationProjection } from './srd-character.mjs';
 import { nextCharacterStep, creationProjection, finalSheet } from './chat-character.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -400,6 +401,8 @@ export function chatGateway(path,e=engine()) {
   requireThat(staged.cmd?.id==='chat-'+staged.requestId&&staged.commandFingerprint===digest(staged.cmd),'The staged action changed. Preview the action again.');
   signature(s,staged.revision);
   requireThat(digest(s)===staged.fingerprint,'The exact private save changed. Preview the action again.');
+  // Do not silently reinterpret an outstanding pre-upgrade Expertise check.
+  if(expertiseCheckAffected(s.actors[staged.cmd.actor],staged.cmd))requireThat(staged.expertiseRule==='rogue-srd-v1'&&staged.expertiseRequest===digest(publicRollRequest(s,staged.cmd,staged.requestId)??null),'Expertise rules changed since preview. Re-preview the action before rolling or committing.');
   return staged;
  }
  function verifiedPendingRoll(s) {
@@ -508,7 +511,7 @@ export function chatGateway(path,e=engine()) {
     ...(cmd.type==='cast'&&cmd.rollMode==='player'?{target:projected.combat.targets.find(t=>t.id===cmd.targets[0])?.name}:{}),
     ...(cmd.type==='playerHealingWord'?{target:projected.party.find(t=>t.id===cmd.target)?.name}:{}),
     ...(rollRequest?{rollRequest}:{})};
-   writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval,commandFingerprint:digest(cmd)});
+   writeSave(pendingPath,{requestId,revision:s.revision,fingerprint:digest(s),cmd,needsApproval,commandFingerprint:digest(cmd),...(expertiseCheckAffected(s.actors[cmd.actor],cmd)?{expertiseRule:'rogue-srd-v1',expertiseRequest:digest(rollRequest??null)}:{})});
    return preview;
   }),
   pendingRoll:()=>withSaveLock(path,()=>{

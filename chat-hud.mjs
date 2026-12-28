@@ -12,6 +12,7 @@ export function formatCharacterSheet(sheet) {
   'HP '+sheet.hp+'/'+sheet.maxHp+' · AC '+sheet.ac+' · Speed '+sheet.speed+' ft · Proficiency +'+sheet.proficiency,
   ['str','dex','con','int','wis','cha'].map(k=>k.toUpperCase()+' '+sheet.scores[k]).join(' · '),
   '**Saves:** '+list(sheet.saves)+' · **Skills:** '+list(sheet.skills),
+  ...(sheet.expertise?.length?['**Expertise:** '+list(sheet.expertise)]:[]),
   '**Languages:** '+list(sheet.languages)+' · **Training:** '+list(sheet.toolProficiencies)+' · **Feats / style:** '+list(sheet.feats),
   '**Equipped:** '+[sheet.equipment?.armor,sheet.equipment?.shield?'shield':null,sheet.equipment?.weapon].filter(Boolean).map(i=>text(i.replace(/-/g,' '))).join(', '),
   '**Weapon:** '+text(attack.name)+' · +'+attack.bonus+' to hit · '+(attack.fixedDamage===undefined?attack.dice+'d'+attack.sides:attack.fixedDamage)+(attack.modifier<0?' − ':' + ')+Math.abs(attack.modifier),

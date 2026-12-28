@@ -1,3 +1,4 @@
+import { reviewedRogueExpertise, expertiseManualFeatures } from './skill-expertise.mjs';
 // Guided setup for the chat campaign, independent of its eventual narrator.
 const abilities=['str','dex','con','int','wis','cha'];
 const classes=['barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard'];
@@ -19,7 +20,7 @@ export const characterSheetData=(p)=>({name:p.name,class:p.class,...(p.champion?
  equipment:{armor:p.equipment?.armor??null,shield:p.equipment?.shield===true,weapon:p.equipment?.weapon??null},
  spellSlots:Object.fromEntries(Object.entries(p.maxSlots??{}).filter(([level])=>/^[1-9]$/.test(level)).map(([level,max])=>[level,{remaining:p.slots[level],max}])),
  hitDice:{remaining:p.hitDice,max:p.level,sides:p.hitDie},
- attack:{name:p.attack.name,bonus:p.attack.bonus,dice:p.attack.dice,sides:p.attack.sides,modifier:p.attack.mod,fixedDamage:p.attack.fixedDamage},classPlan:p.characterPlan,manualFeatures:p.manualFeatures});
+ attack:{name:p.attack.name,bonus:p.attack.bonus,dice:p.attack.dice,sides:p.attack.sides,modifier:p.attack.mod,fixedDamage:p.attack.fixedDamage},...(reviewedRogueExpertise(p).length?{expertise:[...reviewedRogueExpertise(p)]}:{}),classPlan:p.characterPlan&&{...p.characterPlan,manual:expertiseManualFeatures(p,p.characterPlan.manual)},manualFeatures:expertiseManualFeatures(p,p.manualFeatures)});
 
 export function nextCharacterStep(state,step,value,draft,build) {
  const current=state.chatCharacter;

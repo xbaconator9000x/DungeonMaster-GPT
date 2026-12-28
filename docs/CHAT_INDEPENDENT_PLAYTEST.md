@@ -47,14 +47,12 @@ commercial sourcebook, real campaign or credentials are included here.
    campaign bundles. The automated companion regression is
    `node chat-private-bundle-test.mjs`.
 
-## Follow-up gaps, not passed tests
+## Follow-up gaps observed during R48 (historical)
 
 - The reviewed sheet retained the chosen Expertise skills, but the actual
   Persuasion request used +4 (Charisma +2 and proficiency +2), not +6. The
   operator disclosed this manual-effect limitation rather than silently
-  treating the extra proficiency bonus as automated. Future work should
-  implement and verify Expertise across the supported check paths, and update
-  the sheet's manual-effects disclosure accordingly.
+  treating the extra proficiency bonus as automated. R49 subsequently implemented reviewed level-one Rogue Expertise on named checks, with a focused actual CLI regression and pending-roll upgrade guard. This does not retroactively change the R48 result.
 - General Influence receipts are not sufficient proof for the authored
   peaceful handover gate, which currently expects the specific successful
   guided check (or the supported Tactical Mind follow-up). Use the documented
