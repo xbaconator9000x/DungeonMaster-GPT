@@ -68,6 +68,20 @@ function seatSteps(e,s,a,gm){
   try{e.resolve(s,cmd);return true;}catch{return false;}
  });
 }
+// Pure capability summary: never resolve a healing action while producing a view
+// because it would consume RNG. The engine still validates the submitted action.
+function recoveryChoices(s,a){
+ const c=s.combat;
+ if(!c||c.pending||current(s)!==a.id||a.hp<=0||a.death.dead||
+   a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)))return {};
+ const speed=a.conditions.includes('restrained')?0:a.speed;
+ const standCost=Math.floor(speed/2),potions=a.inventory.find(i=>i.id==='healing-potion')?.qty??0;
+ return {
+  ...(a.conditions.includes('prone')&&speed>0&&c.economy.move>=standCost?{standCost}:{}),
+  ...(c.economy.bonus&&a.class==='fighter'&&a.resources?.secondWind?.current>0?{secondWind:a.resources.secondWind.current}:{}),
+  ...(c.economy.bonus&&potions>0?{healingPotions:potions}:{})
+ };
+}
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -80,7 +94,7 @@ const viewFor=(e,s,actor)=>{
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity'}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,recovery:recoveryChoices(s,a),...(c.economy.action&&revealedSentinel(s)?{targets:[{id:"sentinel",name:s.actors.sentinel.name}]}:{})}:{}),
   }:null};
 };
 async function body(req){
@@ -192,6 +206,12 @@ export function createLocalHumanTable(options){
    return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
   }
   if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
+  if(!actor.gm&&['stand','second-wind','healing-potion'].includes(input.type)){
+   const choices=recoveryChoices(s,a);
+   const [key,type]=({stand:['standCost','stand'],'second-wind':['secondWind','secondWind'],'healing-potion':['healingPotions','potion']})[input.type];
+   if(!Object.hasOwn(choices,key))denied(409,'That recovery action is unavailable.');
+   return {...turn,type};
+  }
   if(input.type==='dodge'||input.type==='end-turn')return {...turn,type:input.type==='dodge'?'dodge':'endTurn'};
   if(input.type==='step'){
    if(typeof input.direction!=='string'||!seatSteps(e,s,a,actor.gm).includes(input.direction))denied(409,'That step is unavailable.');
