@@ -90,7 +90,7 @@ try{
  assert.equal(rolls,count+2);assert(!('spellResult' in (await call(two))[1]));
  assert.equal((await act(one,s.revision,'spent','cast','pc',{spell:'magic-missile',level:1,target:'sentinel'}))[0],409);
  await ok(one,s.revision,'end-wizard','end-turn','pc');
- const [,cleric]=await call(two);assert.deepEqual(cleric.combat.spells.map(x=>x.spell),['cure-wounds','healing-word']);
+ const [,cleric]=await call(two);assert.deepEqual(cleric.combat.spells.map(x=>x.spell),['cure-wounds','healing-word','bless']);
  const heal='Healing Word (L1, 2 slots) → Self';
  if(browser){
   await btn(pages[2],heal).click();await pages[2].getByText('Healing Word: Recovered 10 HP.',{exact:true}).waitFor();
@@ -119,7 +119,7 @@ try{
  assert.equal(rolls,count+6);assert.deepEqual(s.events.at(-1).command.targets,['sentinel','sentinel','sentinel']);
  await ok(one,s.revision,'end-next-wizard','end-turn','pc');
  const [,cureTurn]=await call(two);
- assert.deepEqual(cureTurn.combat.spells.map(x=>x.spell),['cure-wounds','healing-word']);
+ assert.deepEqual(cureTurn.combat.spells.map(x=>x.spell),['cure-wounds','healing-word','bless']);
  if(browser){
   await btn(pages[2],'Cure Wounds (L1, 1 slot) → Self').click();
   await pages[2].getByText('Cure Wounds: Recovered 2 HP.',{exact:true}).waitFor();

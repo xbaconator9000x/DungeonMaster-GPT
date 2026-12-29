@@ -94,6 +94,17 @@ function recoveryChoices(s,a){
 }
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
 const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[],sharedAllies(s,actor));
+// Only the recipient sees their own last direct-attack concentration check.
+// Never include the event, attacker identity, other target data or hidden actors.
+function concentrationStatus(s,a){
+ const start=s.events.findLastIndex(event=>event.command?.type==='start');
+ const check=s.combat&&start>=0?s.events.slice(start+1).findLast(event=>event.command?.type==='attack'&&event.command.target===a.id&&event.details?.concentration)?.details.concentration:null;
+ return {
+  ...(a.concentration?.spell==='bless'?{concentration:{spell:'bless',expiresRound:a.concentration.expiresRound}}:{}),
+  ...(Object.values(s.actors).some(p=>p.concentration?.spell==='bless'&&p.concentration.targets.includes(a.id))?{blessed:true}:{}),
+  ...(check?{concentrationCheck:{dc:check.dc,die:check.die,extra:check.extra,total:check.total,maintained:check.maintained}}:{})
+ };
+}
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -103,7 +114,7 @@ const viewFor=(e,s,actor)=>{
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions]},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...concentrationStatus(s,a)},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
    ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
@@ -245,6 +256,10 @@ export function createLocalHumanTable(options){
   }
   if(input.type==='move'&&actor.gm&&Number.isInteger(input.x)&&Number.isInteger(input.y))return {...turn,type:'moveTo',destination:{x:input.x,y:input.y}};
   // Accept only the deliberately revealed opponent, never a guessed hidden identifier.
+  if(input.type==='end-concentration'&&!actor.gm){
+   if(!a.concentration||Object.keys(input).some(key=>!['type','actor','id','expectedRevision'].includes(key)))denied(409,'Concentration is not available to end.');
+   return {...turn,type:'endLocalConcentration'};
+  }
   if(input.type==='cast'&&!actor.gm){
    if(input.target!==a.id&&(input.target!=='sentinel'||!revealedSentinel(s))&&!sharedAllies(s,a.id).includes(input.target))denied(403,'That spell target has not been shared with your seat.');
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','spell','level','target'].includes(key)))denied(400,'Spell effects and modifiers are determined by the engine.');
@@ -291,7 +306,7 @@ export function createLocalHumanTable(options){
      const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
      const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
-     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
+     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
      return {saved:true,...project(checked),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);

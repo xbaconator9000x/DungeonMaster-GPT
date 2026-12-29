@@ -52,7 +52,7 @@ try{
  writeSave(path,initial);await open();
  const started=await ok(gm,initial.revision,'start','start',null,{participants:['pc','pc-two','sentinel']});
  assert.deepEqual(started.state.combat.order,['pc','pc-two','sentinel']);
- const [,hidden]=await call(one);assert.deepEqual(hidden.combat.spells.map(x=>x.target),['pc','pc']);
+ const [,hidden]=await call(one);assert.deepEqual(hidden.combat.spells.map(x=>x.target),['pc','pc','pc']);
  assert(!JSON.stringify(hidden).includes(ally.name));assert(!JSON.stringify(hidden).includes(enemy.name));
  const count=rolls,pre=readFileSync(path);
  assert.equal((await act(one,started.revision,'hidden','cast','pc',{spell:'healing-word',level:1,target:'pc-two'}))[0],403);
@@ -68,7 +68,7 @@ try{
   await btn(pages[1],label).waitFor();
  }else await ok(gm,started.revision,'share','set-party-healing',undefined,{shared:true});
  const [,shared]=await call(one);
- assert.deepEqual(shared.combat.spells.map(({spell,target})=>[spell,target]),[['cure-wounds','pc'],['healing-word','pc'],['healing-word','pc-two']]);
+ assert.deepEqual(shared.combat.spells.map(({spell,target})=>[spell,target]),[['cure-wounds','pc'],['healing-word','pc'],['healing-word','pc-two'],['bless','pc'],['bless','pc-two']]);
  assert(!('spells' in (await call(two))[1].combat));assert(!JSON.stringify(shared).includes(enemy.name));
  const choice=shared.combat.spells.find(x=>x.target==='pc-two');
  assert.deepEqual(Object.keys(choice).sort(),['level','name','remaining','spell','target','targetName']);

@@ -529,15 +529,15 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     return {spell,level,cantrip,mod,ids,ts};
  }
  // Narrow local-seat slice: healing the caster or an explicitly shared
- // allied player, and attacks against a shared hostile target. Multi-target allocation and concentration are not
- // exposed by this interface. All magic missile darts go to the one target.
+ // allied player, single-target Bless, and attacks against a shared hostile
+ // target. All magic missile darts go to the one target.
  function localPlayerSpells(s,id,visibleEnemyIds=[],visibleAllyIds=[]){
   const c=s.combat,a=s.actors[id];
   if(!localPlayerSeats||!c||c.pending||!a||!playerControlled(a)||!capable(a)||c.order[c.index]!==id)return [];
-  const spells=[["cure-wounds","Cure Wounds"],["healing-word","Healing Word"],["fire-bolt","Fire Bolt"],["magic-missile","Magic Missile"]];
+  const spells=[["cure-wounds","Cure Wounds"],["healing-word","Healing Word"],["fire-bolt","Fire Bolt"],["magic-missile","Magic Missile"],["bless","Bless"]];
   return spells.flatMap(([spell,name])=>{
-   const healing=spell==="cure-wounds"||spell==="healing-word",cantrip=spell==="fire-bolt";
-   const targets=healing?[id,...new Set(visibleAllyIds.filter(t=>t!==id&&s.actors[t]?.control==="player"&&!hostile(a,s.actors[t])&&c.order.includes(t)))]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
+   const beneficial=["cure-wounds","healing-word","bless"].includes(spell),cantrip=spell==="fire-bolt";
+   const targets=beneficial?[id,...new Set(visibleAllyIds.filter(t=>t!==id&&s.actors[t]?.control==="player"&&!hostile(a,s.actors[t])&&c.order.includes(t)))]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
    if(!a.spells.includes(spell))return [];
    const levels=cantrip?[0]:Object.keys(a.slots??{}).map(Number).filter(n=>int(n,1,9)&&a.slots[n]>0);
    return levels.flatMap(level=>targets.flatMap(target=>{
@@ -788,7 +788,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    }
    case "dash":active(s,a.id);petActionAllowed(s,a,"dash");spend(c,"action");c.economy.move+=speed(a);break;
    case "endTurn":{check(c&&c.order[c.index]===a.id,"not current turn");const grouped=!!c.group;if(finishGroupActor(s,a,details))break;if(a.pet&&!grouped){if(c.economy.action&&capable(a)){a.dodging=true;details.defaultDodge=true}if(c.petCommands)delete c.petCommands[a.id]}c.index++;if(c.index===c.order.length){c.index=0;c.round++}details.nextActor=c.order[c.index];details.deathSave=resetTurn(s);break}
-   case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
+   case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;if(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1")for(const p of Object.values(s.actors))p.concentration=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>i.id==="healing-potion"&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
    case "shortRest":{check(!c&&a.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");const dice=cmd.dice?roll(cmd.dice,a.hitDie):[];a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);details.dice=dice;break}
@@ -847,6 +847,10 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     check(edge&&(cmd.open?!m.movementOpening:sameMovementEdge(edge,m.movementOpening)),"opening state changed or edge missing");
     if(cmd.open)m.movementOpening=copy(edge);else delete m.movementOpening;
     details.open=cmd.open;break;
+   }
+   case "endLocalConcentration":{
+    check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&a?.control==="player"&&a.concentration&&c&&!c.pending&&c.order[c.index]===a.id&&cmd.playerApproved===true,"concentration is not available to end");
+    details.spell=a.concentration.spell;a.concentration=null;break;
    }
    case "setLocalPartyHealing":{
     check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&c&&!c.pending&&cmd.dmApproved===true&&typeof cmd.shared==="boolean"&&
