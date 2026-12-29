@@ -116,6 +116,7 @@ const viewFor=(e,s,actor)=>{
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
   position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a)},
+  ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
    ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
@@ -190,6 +191,25 @@ export function createLocalHumanTable(options){
   const id='table-'+(actor.gm?'gm':actor.actor)+'-'+input.id;
   if(s.events.some(event=>event.id===id))denied(409,'That action has already been applied.');
   const base={id,expectedRevision:s.revision};
+  const rest=e.localRestState(s);
+  if(input.type==='open-rest'||input.type==='close-rest'){
+   if(!actor.gm)denied(403,'Only the GM may open or close a reviewed rest.');
+   const opening=input.type==='open-rest';
+   if(Object.keys(input).some(k=>!['type','id','expectedRevision',...(opening?['kind']:[])].includes(k)))denied(400,'Rest has no client recipient or recovery amount.');
+   if(opening&&!['short','long'].includes(input.kind))denied(400,'Choose short or long rest.');
+   if(opening?!e.localRestCanOpen(s):!rest)denied(409,'That rest window is unavailable.');
+   return {...base,type:opening?'openLocalRest':'closeLocalRest',...(opening?{kind:input.kind}:{}),dmApproved:true};
+  }
+  if(input.type==='take-rest'){
+   if(actor.gm||input.actor!==actor.actor)denied(403,'Only the assigned player may accept their rest.');
+   const choice=e.localRestChoice(s,actor.actor);
+   if(!choice||choice.done)denied(409,'You have no reviewed rest available.');
+   const short=choice.kind==='short';
+   if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor',...(short?['dice']:[])].includes(k)))denied(400,'Rest recovery is determined by the engine.');
+   if(short&&(!Number.isInteger(input.dice)||input.dice<0||input.dice>choice.hitDice))denied(400,'Choose an available number of Hit Dice.');
+   return {...base,actor:actor.actor,type:short?'shortRest':'longRest',...(short?{dice:input.dice}:{dmApproved:true}),playerApproved:true};
+  }
+  if(rest)denied(409,'The GM must close the reviewed rest before continuing.');
   if(input.type==='start'){
    if(!actor.gm)denied(403,'Only the GM may start an encounter.');
    if(s.combat)denied(409,'An encounter is already active.');
@@ -313,7 +333,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

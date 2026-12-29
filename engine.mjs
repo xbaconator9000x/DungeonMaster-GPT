@@ -706,11 +706,31 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    c.economy.move-=cost;a.pos=copy(p);if(s.maps&&a.control!=="enemy"){const m=currentMap(s);if(!m.discovered.some(q=>cellKey(q)===cellKey(p)))m.discovered.push(copy(p))}moved+=cost;
   }return {position:copy(a.pos),moved,pending:null}
  }
+ // GM-reviewed rest windows are event-backed, not client-owned. Each
+ // participating seat can accept once; no automatic clock or safe-site claim.
+ function localRestState(s){
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||s.combat)return null;
+  const i=s.events.findLastIndex(e=>["openLocalRest","closeLocalRest","start","enterMap"].includes(e.command?.type));
+  if(i<0||s.events[i].command.type!=="openLocalRest")return null;
+  const kind=s.events[i].command.kind;
+  return {kind,done:s.events.slice(i+1).filter(e=>e.command?.type===(kind==="short"?"shortRest":"longRest")).map(e=>e.command.actor)};
+ }
+ function localRestEligible(s,a){return !!a&&a.control==="player"&&onMap(s,a)&&capable(a)}
+ function localRestCanOpen(s){return localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&!s.combat&&!localRestState(s)&&Object.values(s.actors).some(a=>localRestEligible(s,a))}
+ function localRestChoice(s,id){
+  const r=localRestState(s),a=s.actors[id];if(!r||!localRestEligible(s,a))return null;
+  return {kind:r.kind,done:r.done.includes(id),...(r.kind==="short"?{hitDice:a.hitDice,hitDie:a.hitDie}:{})};
+ }
  function resolve(input,cmd){
   validate(input);check(cmd.expectedRevision===input.revision,"stale save");check(typeof cmd.id==="string"&&cmd.id.length>0&&!input.events.some(e=>e.id===cmd.id),"duplicate/missing command id");
   const s=copy(input),c=s.combat,details={};const a=cmd.actor?entity(s,cmd.actor):null;
   if(a?.pet&&["move","moveTo","exploreTo","attack","dash","dodge","disengage","stand","endTurn","opportunity","petRepair","check","door","shortRest","longRest"].includes(cmd.type))check(cmd.playerApproved===true,"owned companion needs player choice");if(a?.pet&&["cast","potion","secondWind"].includes(cmd.type))fail("pet action requires its own reviewed rules");
   if(c?.pending)check(cmd.type===(c.pending.type==="deflect"?"deflectAttack":"opportunity"),"resolve pending reaction before continuing");
+  const rest=localRestState(s);
+  if(rest)check(["shortRest","longRest","closeLocalRest"].includes(cmd.type),"close the reviewed rest before continuing");
+  if(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&["shortRest","longRest"].includes(cmd.type)){
+   const choice=localRestChoice(s,a?.id);check(choice&&!choice.done&&cmd.playerApproved===true&&choice.kind===(cmd.type==="shortRest"?"short":"long"),"reviewed rest unavailable");
+  }
   switch(cmd.type){
    case "start":{check(!c,"already in combat");check(Array.isArray(cmd.participants)&&new Set(cmd.participants).size===cmd.participants.length&&cmd.participants.length>=2,"invalid participants");for(const p of Object.values(s.actors)){if(p.dodging)p.dodging=false;delete p.helpAgainst;}const included=[...cmd.participants];for(const id of cmd.participants){const a=entity(s,id);if(a.pet)check(cmd.participants.includes(a.pet.owner),"pet owner must join initiative");else if(a.control==="player")for(const pet of Object.values(s.actors).filter(x=>x.pet?.owner===a.id&&onMap(s,x)&&x.hp>0&&!x.death.dead)){if(pet.pet.kind==="steel-defender")syncSteel(s,pet);if(!included.includes(pet.id))included.push(pet.id)}}for(const id of included)check(onMap(s,s.actors[id])&&s.actors[id].hp>0&&!s.actors[id].death.dead,"unavailable participant");const entries=included.filter(id=>!s.actors[id].pet).map(id=>{const p=entity(s,id);check(onMap(s,p)&&p.hp>0&&!p.death.dead,"unavailable participant");const die=d20();return {id,die:die.value,total:die.value+(p.initiativeModifier??p.ability.dex)}}).sort((x,y)=>y.total-x.total||x.id.localeCompare(y.id));const grouped=entries.flatMap(x=>[x,...included.filter(id=>s.actors[id].pet?.owner===x.id).map(id=>({id,die:null,total:x.total,linkedTo:x.id}))]);s.combat={round:1,index:0,order:grouped.map(x=>x.id),initiative:grouped,reactions:Object.fromEntries(grouped.map(x=>[x.id,true])),...(grouped.some(x=>x.linkedTo)?{petCommands:{}}:{})};resetTurn(s);details.initiative=grouped;break}
    case "registerPet":{const pet=addPet(s,cmd);details.pet=pet.id;break}
@@ -827,6 +847,8 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;for(const p of Object.values(s.actors)){if(p.dodging)p.dodging=false;delete p.helpAgainst;}if(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1")for(const p of Object.values(s.actors))p.concentration=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
    case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>i.id==="healing-potion"&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
+   case "openLocalRest":{check(localRestCanOpen(s)&&cmd.dmApproved===true&&["short","long"].includes(cmd.kind),"GM-reviewed rest unavailable");details.kind=cmd.kind;break}
+   case "closeLocalRest":{check(rest&&cmd.dmApproved===true,"no reviewed rest to close");details.kind=rest.kind;break}
    case "shortRest":{check(!c&&a.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");const dice=cmd.dice?roll(cmd.dice,a.hitDie):[];a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);details.dice=dice;break}
    case "longRest":{check(!c&&a.hp>0&&cmd.dmApproved===true,"long rest requires DM eligibility");heal(a,a.maxHp);a.hitDice=a.level;a.slots=copy(a.maxSlots);a.concentration=null;if(a.resources?.secondWind)a.resources.secondWind.current=a.resources.secondWind.max;if(a.pet?.kind==="steel-defender")a.resources.repair.current=3;if(a.species==="human")a.heroicInspiration=true;break}
    case "travel":{check(!s.maps,"mapped campaigns use enterMap");check(!c&&typeof cmd.location==="string"&&int(cmd.minutes,1,10080),"invalid travel");s.location=cmd.location;const minutes=s.clock.minute+cmd.minutes;s.clock.day+=Math.floor(minutes/1440);s.clock.minute=minutes%1440;s.world.locations[cmd.location]={...(s.world.locations[cmd.location]||{}),visited:true};break}
@@ -933,5 +955,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
