@@ -107,6 +107,7 @@ try{
  await end(one,'pc');await end(two,'pc-two');await strike();await end(gm,'sentinel',1);await end(one,'pc');await end(two,'pc-two');await end(gm,'sentinel',5);
  own=await checkPrivate({success:0,failure:3,stable:false,dead:true},5);
  const final=(await call(two))[1];await close();await open();assert.deepEqual((await call(one))[1],own);assert.deepEqual((await call(two))[1],final);
+ if(browser){for(const p of pages)await p.context().close();pages=await joinSeats();await pages[1].locator('#scene').filter({hasText:'Dead'}).waitFor();}
  await end(one,'pc');s=state();assert(!(await call(two))[1].combat.spells.some(x=>x.target==='pc'));await end(two,'pc-two');await end(gm,'sentinel');await checkPrivate({success:0,failure:3,stable:false,dead:true},undefined);
  console.log('PASS downed combat: automatic private death saves, stable and healed recovery, natural 1/20, actual stand/movement, persistent death and no further dice, private roles and cold recovery'+(browser?' (three actual Chromium seats).':'.'));
 }finally{if(browser)await browser.close();await close();rmSync(dir,{recursive:true,force:true});}
