@@ -529,8 +529,9 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     return {spell,level,cantrip,mod,ids,ts};
  }
  // Narrow local-seat slice: healing the caster or an explicitly shared
- // allied player, single-target Bless, and attacks against a shared hostile
- // target. All magic missile darts go to the one target.
+ // allied player, Bless on one or both legal reviewed player seats, and
+ // attacks against a shared hostile target. All Magic Missile darts go to
+ // the one revealed target.
  function localPlayerSpells(s,id,visibleEnemyIds=[],visibleAllyIds=[]){
   const c=s.combat,a=s.actors[id];
   if(!localPlayerSeats||!c||c.pending||!a||!playerControlled(a)||!capable(a)||c.order[c.index]!==id)return [];
@@ -540,11 +541,22 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    const targets=beneficial?[id,...new Set(visibleAllyIds.filter(t=>t!==id&&s.actors[t]?.control==="player"&&!hostile(a,s.actors[t])&&c.order.includes(t)))]:visibleEnemyIds.filter(t=>s.actors[t]&&hostile(a,s.actors[t])&&c.order.includes(t)&&s.actors[t].hp>0);
    if(!a.spells.includes(spell))return [];
    const levels=cantrip?[0]:Object.keys(a.slots??{}).map(Number).filter(n=>int(n,1,9)&&a.slots[n]>0);
-   return levels.flatMap(level=>targets.flatMap(target=>{
-    const cmd={type:"cast",spell,level,...(spell==="magic-missile"?{targets:Array(level+2).fill(target)}:{target})};
-    try{castReady(s,a,cmd);}catch{return [];}
-    return [{spell,name,level,target,targetName:target===id?"Self":s.actors[target].name,...(cantrip?{}:{remaining:a.slots[level]})}];
-   }));
+   return levels.flatMap(level=>{
+    const singles=targets.flatMap(target=>{
+     const cmd={type:"cast",spell,level,...(spell==="magic-missile"?{targets:Array(level+2).fill(target)}:{target})};
+     try{castReady(s,a,cmd);}catch{return [];}
+     return [{spell,name,level,target,targetName:target===id?"Self":s.actors[target].name,...(cantrip?{}:{remaining:a.slots[level]})}];
+    });
+    // The actual local table has two reviewed seats. Generate a paired Bless
+    // only from its already-authorized, independently legal single choices.
+    // This is not a general target picker for hidden NPCs or hostile spells.
+    if(spell==="bless"&&singles.length===2&&singles[0].target===id){
+     const pair=singles.map(choice=>choice.target);
+     try{castReady(s,a,{type:"cast",spell,level,targets:pair});}catch{return singles;}
+     singles.push({spell,name,level,targets:pair,targetName:singles.map(choice=>choice.targetName).join(" + "),remaining:a.slots[level]});
+    }
+    return singles;
+   });
   });
  }
  // Pure preview using real attack validation without RNG or mutation.

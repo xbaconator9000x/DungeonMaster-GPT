@@ -68,7 +68,7 @@ try{
   await btn(pages[1],label).waitFor();
  }else await ok(gm,started.revision,'share','set-party-healing',undefined,{shared:true});
  const [,shared]=await call(one);
- assert.deepEqual(shared.combat.spells.map(({spell,target})=>[spell,target]),[['cure-wounds','pc'],['healing-word','pc'],['healing-word','pc-two'],['bless','pc'],['bless','pc-two']]);
+ assert.deepEqual(shared.combat.spells.filter(x=>!x.targets).map(({spell,target})=>[spell,target]),[['cure-wounds','pc'],['healing-word','pc'],['healing-word','pc-two'],['bless','pc'],['bless','pc-two']]);
  assert(!('spells' in (await call(two))[1].combat));assert(!JSON.stringify(shared).includes(enemy.name));
  const choice=shared.combat.spells.find(x=>x.target==='pc-two');
  assert.deepEqual(Object.keys(choice).sort(),['level','name','remaining','spell','target','targetName']);

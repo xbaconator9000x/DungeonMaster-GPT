@@ -32,6 +32,7 @@ jobs:
           DMGPT_PLAYER_SPELL_BROWSER=1 node human-gm/player-spell-test.mjs
           DMGPT_PARTY_HEAL_BROWSER=1 node human-gm/party-healing-test.mjs
           DMGPT_CONCENTRATION_BROWSER=1 node human-gm/concentration-test.mjs
+          DMGPT_PAIRED_BLESS_BROWSER=1 node human-gm/paired-bless-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom

@@ -261,9 +261,19 @@ export function createLocalHumanTable(options){
    return {...turn,type:'endLocalConcentration'};
   }
   if(input.type==='cast'&&!actor.gm){
+   const multi=Object.hasOwn(input,'targets');
+   const allowed=['type','actor','id','expectedRevision','spell','level',multi?'targets':'target'];
+   if(Object.keys(input).some(key=>!allowed.includes(key)))denied(400,'Spell effects and modifiers are determined by the engine.');
+   if(multi){
+    if(input.spell!=='bless'||!Array.isArray(input.targets)||input.targets.length!==2||input.targets.some(id=>typeof id!=='string')||new Set(input.targets).size!==2)denied(400,'Choose one available paired Bless option.');
+    const shared=sharedAllies(s,a.id);
+    if(input.targets.some(id=>id!==a.id&&!shared.includes(id)))denied(403,'That spell target has not been shared with your seat.');
+    const choice=seatSpells(e,s,a.id).find(x=>x.spell===input.spell&&x.level===input.level&&x.targets?.length===2&&x.targets.every(id=>input.targets.includes(id)));
+    if(!choice)denied(409,'That spell is unavailable.');
+    return {...turn,type:'cast',spell:choice.spell,level:choice.level,targets:choice.targets};
+   }
    if(input.target!==a.id&&(input.target!=='sentinel'||!revealedSentinel(s))&&!sharedAllies(s,a.id).includes(input.target))denied(403,'That spell target has not been shared with your seat.');
-   if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','spell','level','target'].includes(key)))denied(400,'Spell effects and modifiers are determined by the engine.');
-   const choice=seatSpells(e,s,a.id).find(x=>x.spell===input.spell&&x.level===input.level&&x.target===input.target);
+   const choice=seatSpells(e,s,a.id).find(x=>!x.targets&&x.spell===input.spell&&x.level===input.level&&x.target===input.target);
    if(!choice)denied(409,'That spell is unavailable.');
    return {...turn,type:'cast',spell:choice.spell,level:choice.level,...(choice.spell==='magic-missile'?{targets:Array(choice.level+2).fill(choice.target)}:{target:choice.target})};
   }
@@ -306,7 +316,7 @@ export function createLocalHumanTable(options){
      const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
      const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
-     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
+     const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound,...(spell.targets.length>1?{targetCount:spell.targets.length}:{})}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
      return {saved:true,...project(checked),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);
