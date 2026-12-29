@@ -106,6 +106,15 @@ function concentrationStatus(s,a){
   ...(check?{concentrationCheck:{dc:check.dc,die:check.die,extra:check.extra,total:check.total,maintained:check.maintained}}:{})
  };
 }
+// The authoritative endTurn transaction rolls the next actor's death save.
+ // Only that actor's seat receives the die and own counters, never the event,
+ // previous actor, enemy identity, or another player's death state.
+function deathStatus(s,a){
+ const start=s.events.findLastIndex(event=>event.command?.type==='start');
+ const turn=s.combat&&start>=0?s.events.slice(start+1).findLast(event=>event.command?.type==='endTurn'&&event.details?.nextActor===a.id):null;
+ const last=Number.isInteger(turn?.details?.deathSave)?turn.details.deathSave:null;
+ return {...(a.hp===0?{downed:{success:a.death.success,failure:a.death.failure,stable:!!a.death.stable,dead:!!a.death.dead}}:{}),...(last!==null?{lastDeathSave:last}:{})};
+}
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor;
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -115,11 +124,11 @@ const viewFor=(e,s,actor)=>{
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a)},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a)},
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -263,6 +272,8 @@ export function createLocalHumanTable(options){
    if(input.type!=='decline-reaction')denied(409,'Resolve the reaction decision first.');
    return {...turn,type:s.combat.pending.type==='deflect'?'deflectAttack':'opportunity',choice:'decline'};
   }
+  if(input.type==='end-turn'&&Object.keys(input).some(k=>!['type','actor','id','expectedRevision'].includes(k)))denied(400,'The engine determines the next turn and death save.');
+  if(a.hp===0&&input.type!=='end-turn')denied(409,'That actor cannot act while downed.');
   if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
   if(!actor.gm&&['stand','second-wind','healing-potion'].includes(input.type)){
    const choices=recoveryChoices(s,a);
