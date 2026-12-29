@@ -93,6 +93,7 @@ function recoveryChoices(s,a){
  };
 }
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
+const seatHelp=(e,s,actor)=>revealedSentinel(s)?e.localHelpTargets(s,actor).filter(t=>t.target==="sentinel"):[];
 const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[],sharedAllies(s,actor));
 // Only the recipient sees their own last direct-attack concentration check.
 // Never include the event, attacker identity, other target data or hidden actors.
@@ -114,10 +115,10 @@ const viewFor=(e,s,actor)=>{
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...concentrationStatus(s,a)},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a)},
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:c.economy.move,...(c.economy.disengaged?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:c.economy.action,bonus:c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -253,6 +254,13 @@ export function createLocalHumanTable(options){
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision'].includes(key)))denied(400,'Dodge has no client roll, duration or target.');
    if(!e.localDodgeState(s,a.id).available)denied(409,'Dodge is not available.');
    return {...turn,type:'dodge'};
+  }
+  if(input.type==='help'){
+   if(actor.gm)denied(403,'This reviewed Help choice is for the assigned player.');
+   if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','target'].includes(key)))denied(400,'Help has no client recipient, roll or duration.');
+   if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
+   if(!seatHelp(e,s,a.id).some(t=>t.target===input.target))denied(409,'Help is unavailable.');
+   return {...turn,type:'localHelp',target:input.target};
   }
   if(input.type==='end-turn')return {...turn,type:'endTurn'};
   if(input.type==='step'){
