@@ -95,6 +95,7 @@ function recoveryChoices(s,a){
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
 const seatHelp=(e,s,actor)=>revealedSentinel(s)?e.localHelpTargets(s,actor).filter(t=>t.target==="sentinel"):[];
 const seatFirstAid=(e,s,actor)=>e.localFirstAidTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
+const seatHealerKit=(e,s,actor)=>e.localHealerKitTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
 const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[],sharedAllies(s,actor));
 // Only the recipient sees their own last direct-attack concentration check.
 // Never include the event, attacker identity, other target data or hidden actors.
@@ -125,11 +126,11 @@ const viewFor=(e,s,actor)=>{
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a)},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a),...(a.inventory.some(i=>i.id==="healers-kit")?{healerKitUses:e.localKitUses(s,a.id)}:{})},
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -287,6 +288,13 @@ export function createLocalHumanTable(options){
    if(!e.localDodgeState(s,a.id).available)denied(409,'Dodge is not available.');
    return {...turn,type:'dodge'};
   }
+  if(input.type==='healer-kit'){
+   if(actor.gm)denied(403,'The healer kit is for the assigned player.');
+   if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','target'].includes(key)))denied(400,'The engine determines the kit charge and stabilization.');
+   if(!sharedAllies(s,a.id).includes(input.target))denied(403,'That target has not been shared with your seat.');
+   if(!seatHealerKit(e,s,a.id).some(t=>t.target===input.target))denied(409,'Healer kit is unavailable.');
+   return {...turn,type:'localHealerKit',target:input.target};
+  }
   if(input.type==='first-aid'){
    if(actor.gm)denied(403,'First Aid is for the assigned player.');
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','target'].includes(key)))denied(400,'The engine determines the First Aid check.');
@@ -369,8 +377,9 @@ export function createLocalHumanTable(options){
      const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
      const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound,...(spell.targets.length>1?{targetCount:spell.targets.length}:{})}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
+     const kit=cmd.type==='localHealerKit'&&!actor.gm?checked.events.at(-1).details:null;
      const aid=cmd.type==='localFirstAid'&&!actor.gm?checked.events.at(-1).details:null;
-     return {saved:true,...project(checked),...(aid?{firstAidResult:{die:aid.value,total:aid.total,dc:aid.dc,success:aid.success,targetName:checked.actors[aid.target].name}}:{}),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
+     return {saved:true,...project(checked),...(kit?{healerKitResult:{remaining:kit.remaining,stable:kit.stable,targetName:checked.actors[kit.target].name}}:{}),...(aid?{firstAidResult:{die:aid.value,total:aid.total,dc:aid.dc,success:aid.success,targetName:checked.actors[aid.target].name}}:{}),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);
    }
