@@ -708,6 +708,14 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
    ["poisoned","prone"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
+ // Reviewed own-turn posture choices. These use actual speed, not the
+ // remaining movement budget, so dropping is free even after movement.
+ function localPostureState(s,id){
+  const a=s.actors[id],c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.pet||!c||c.pending||c.order[c.index]!==id||!onMap(s,a)||!capable(a)||speed(a)===0)return {dropProne:false};
+  const prone=has(a,"prone"),cost=Math.floor(speed(a)/2);
+  return {dropProne:!prone&&!a.conditionImmunities?.includes("prone"),...(prone&&c.economy.move>=cost?{standCost:cost}:{})};
+ }
  function helpSources(s,a,t){return s.combat&&a.control==="player"?s.combat.order.map(id=>s.actors[id]).filter(x=>x.id!==a.id&&x.helpAgainst===t.id&&!hostile(x,a)):[]}
  function attackRollMode(s,a,t,mode,ranged,extraDis){
   const help=helpSources(s,a,t);
@@ -877,6 +885,10 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     Object.assign(details,{...r,proficiency,total,dc:10,success,target:t.id});break;
    }
    case "localHelp":{check(a&&localHelpTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed Help unavailable");spend(c,"action");a.helpAgainst=cmd.target;details.target=cmd.target;break}
+   case "localDropProne":{
+    check(a&&localPostureState(s,a.id).dropProne&&(a.control==="player"?cmd.playerApproved===true:cmd.dmApproved===true),"reviewed drop prone unavailable");
+    a.conditions.push("prone");details.prone=true;break;
+   }
    case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
    case "localCondition":
     check(cmd.dmApproved===true&&words(cmd.reason,200)&&localConditionChoices(s).some(q=>q.actor===cmd.actor&&q.condition===cmd.condition&&q.change===cmd.change),"reviewed GM condition unavailable");
@@ -1017,5 +1029,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

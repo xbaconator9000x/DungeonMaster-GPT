@@ -41,6 +41,7 @@ jobs:
           DMGPT_HEALER_KIT_BROWSER=1 node human-gm/player-healer-kit-test.mjs
           DMGPT_ALLY_POTION_BROWSER=1 node human-gm/player-ally-potion-test.mjs
           DMGPT_GM_CONDITION_BROWSER=1 node human-gm/gm-condition-test.mjs
+          DMGPT_POSTURE_BROWSER=1 node human-gm/player-posture-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom

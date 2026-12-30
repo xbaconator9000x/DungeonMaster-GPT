@@ -84,10 +84,9 @@ function recoveryChoices(e,s,a){
  const c=s.combat;
  if(!c||c.pending||current(s)!==a.id||a.hp<=0||a.death.dead||
    a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)))return {};
- const speed=a.conditions.includes('restrained')?0:a.speed;
- const standCost=Math.floor(speed/2),potions=e.healingPotionCount(a);
+ const speed=a.conditions.includes("restrained")?0:a.speed,posture=s.localPlayerSeats==="two-reviewed-pcs-v1"?e.localPostureState(s,a.id):{...(a.conditions.includes("prone")&&speed>0&&c.economy.move>=Math.floor(speed/2)?{standCost:Math.floor(speed/2)}:{})},potions=e.healingPotionCount(a);
  return {
-  ...(a.conditions.includes('prone')&&speed>0&&c.economy.move>=standCost?{standCost}:{}),
+  ...(Object.hasOwn(posture,"standCost")?{standCost:posture.standCost}:{}),
   ...(c.economy.bonus&&a.class==='fighter'&&a.resources?.secondWind?.current>0?{secondWind:a.resources.secondWind.current}:{}),
   ...(c.economy.bonus&&potions>0?{healingPotions:potions}:{})
  };
@@ -131,7 +130,7 @@ const viewFor=(e,s,actor)=>{
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,dropProne:e.localPostureState(s,a.id).dropProne,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -284,6 +283,12 @@ export function createLocalHumanTable(options){
   if(input.type==='end-turn'&&Object.keys(input).some(k=>!['type','actor','id','expectedRevision'].includes(k)))denied(400,'The engine determines the next turn and death save.');
   if(a.hp===0&&input.type!=='end-turn')denied(409,'That actor cannot act while downed.');
   if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
+  if(input.type==='drop-prone'||(actor.gm&&input.type==='stand')){
+   if(Object.keys(input).some(k=>!['type','actor','id','expectedRevision'].includes(k)))denied(400,'The engine determines posture and movement cost.');
+   const posture=e.localPostureState(s,a.id);
+   if(input.type==='drop-prone'?!posture.dropProne:!Object.hasOwn(posture,'standCost'))denied(409,'That posture change is unavailable.');
+   return {...turn,type:input.type==='drop-prone'?'localDropProne':'stand',...(actor.gm?{dmApproved:true}:{})};
+  }
   if(!actor.gm&&['stand','second-wind','healing-potion'].includes(input.type)){
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision'].includes(key)))denied(400,'The engine determines the recovery action.');
    const choices=recoveryChoices(e,s,a);
@@ -375,7 +380,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmPosture:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])?e.localPostureState(s,current(s)):null,gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }
