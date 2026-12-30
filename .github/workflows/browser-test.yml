@@ -37,6 +37,7 @@ jobs:
           DMGPT_HELP_BROWSER=1 node human-gm/player-help-test.mjs
           DMGPT_REST_BROWSER=1 node human-gm/player-rest-test.mjs
           DMGPT_DEATH_BROWSER=1 node human-gm/player-death-test.mjs
+          DMGPT_FIRST_AID_BROWSER=1 node human-gm/player-first-aid-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom

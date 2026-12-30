@@ -670,6 +670,14 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.control!=="player"||!c||c.pending||c.order[c.index]!==id||!c.economy.action||!capable(a)||!onMap(s,a)||has(a,"blinded")||!c.order.some(x=>x!==id&&s.actors[x]?.control==="player"&&capable(s.actors[x])))return [];
   return c.order.map(x=>s.actors[x]).filter(t=>hostile(a,t)&&t.hp>0&&!t.death.dead&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total).map(t=>({target:t.id,targetName:t.name}));
  }
+ // GM-shared, adjacent living downed ally only. Pure preview, no dice.
+ function localFirstAidTargets(s,id){
+  const a=s.actors[id],c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.control!=="player"||!c||c.pending||c.order[c.index]!==id||!c.economy.action||!capable(a)||!onMap(s,a)||has(a,"blinded"))return [];
+  const start=s.events.findLastIndex(e=>e.command?.type==="start");
+  if(start<0||s.events.slice(start+1).findLast(e=>e.command?.type==="setLocalPartyHealing")?.command.shared!==true)return [];
+  return c.order.map(x=>s.actors[x]).filter(t=>t.id!==id&&t.control==="player"&&!hostile(a,t)&&t.hp===0&&!t.death.stable&&!t.death.dead&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total).map(t=>({target:t.id,targetName:t.name}));
+ }
  function helpSources(s,a,t){return s.combat&&a.control==="player"?s.combat.order.map(id=>s.actors[id]).filter(x=>x.id!==a.id&&x.helpAgainst===t.id&&!hostile(x,a)):[]}
  function attackRollMode(s,a,t,mode,ranged,extraDis){
   const help=helpSources(s,a,t);
@@ -823,6 +831,13 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,q.attack,true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,q.attack))}}break}
    case "disengage":{active(s,a.id);petActionAllowed(s,a,"disengage");spend(c,"action");c.economy.disengaged=true;break}
    case "dodge":{active(s,a.id);spend(c,"action");a.dodging=speed(a)>0;details.dodging=a.dodging;break}
+   case "localFirstAid":{
+    check(cmd.playerApproved===true&&a&&localFirstAidTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed First Aid unavailable");
+    const t=entity(s,cmd.target),proficiency=a.skills?.includes("medicine")?a.proficiency:0;
+    spend(c,"action");const r=d20(modeWith(0,false,has(a,"poisoned"))),total=r.value+a.ability.wis+proficiency,success=total>=10;
+    if(success)t.death={success:0,failure:0,dead:false,stable:true};
+    Object.assign(details,{...r,proficiency,total,dc:10,success,target:t.id});break;
+   }
    case "localHelp":{check(a&&localHelpTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed Help unavailable");spend(c,"action");a.helpAgainst=cmd.target;details.target=cmd.target;break}
    case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
    case "condition":{check(a&&typeof cmd.reason==="string"&&cmd.reason.trim()&&cmd.dmApproved===true&&["prone","poisoned","blinded","restrained","incapacitated","stunned","paralyzed","unconscious","deafened"].includes(cmd.condition)&&["apply","remove"].includes(cmd.change),"invalid condition adjudication");
@@ -955,5 +970,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
