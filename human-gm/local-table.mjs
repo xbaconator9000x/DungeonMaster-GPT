@@ -236,6 +236,12 @@ export function createLocalHumanTable(options){
    if(!Number.isInteger(x)||!Number.isInteger(y)||!['east','south'].includes(axis)||typeof open!=='boolean')denied(400,'Choose a wall edge and its intended opening state.');
    return {...base,type:'setLocalMovementOpening',edge:{x,y,axis},open,dmApproved:true};
   }
+  if(input.type==='gm-condition'){
+   if(!actor.gm)denied(403,'Only the GM may adjudicate a condition.');
+   if(Object.keys(input).some(key=>!['type','id','expectedRevision','actor','condition','change','reason'].includes(key))||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200||!['poisoned','prone'].includes(input.condition)||!['apply','remove'].includes(input.change))denied(400,'Choose a reviewed condition and enter its reason.');
+   if(!e.localConditionChoices(s).some(q=>q.actor===input.actor&&q.condition===input.condition&&q.change===input.change))denied(409,'That condition change is unavailable.');
+   return {...base,type:'localCondition',actor:input.actor,condition:input.condition,change:input.change,reason:input.reason.trim(),dmApproved:true};
+  }
   if(input.type==='set-party-healing'){
    if(!actor.gm)denied(403,'Only the GM may share party healing targets.');
    if(Object.keys(input).some(key=>!['type','id','expectedRevision','shared'].includes(key))||typeof input.shared!=='boolean')denied(400,'Choose whether to share party healing targets.');
@@ -369,7 +375,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }

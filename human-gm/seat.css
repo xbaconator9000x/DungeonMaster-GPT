@@ -24,7 +24,12 @@ svg{display:block;width:100%;height:auto;background:#111822}
 #participants{margin:0 0 .75rem}
 #participants label{display:block}
 #controls{display:flex;flex-wrap:wrap;gap:.6rem}
-input,button{font:inherit}
+input,button,select{font:inherit}
+#gm-condition-form{margin-top:1rem}
+#gm-condition-form fieldset{min-width:0;margin:0;padding:.75rem;border:1px solid #697384;border-radius:.5rem}
+#gm-condition-form label,#gm-condition-form select,#gm-condition-form input{display:block;width:100%;min-width:0;margin-bottom:.5rem}
+#gm-condition-form select,#gm-condition-form input{padding:.5rem}
+#gm-condition-form button{max-width:100%}
 input[type=password]{width:min(100%,28rem);display:block;margin:.4rem 0 .75rem;padding:.65rem}
 button{min-height:44px;padding:.5rem .85rem;border:1px solid #94a5bc;border-radius:.4rem;background:#39485c;color:#fff;font-weight:650;cursor:pointer;text-align:left}
 #encounter button{margin:.65rem 0}

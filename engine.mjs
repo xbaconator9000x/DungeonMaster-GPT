@@ -700,6 +700,14 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(start<0||s.events.slice(start+1).findLast(e=>e.command?.type==="setLocalPartyHealing")?.command.shared!==true)return [];
   return c.order.map(x=>s.actors[x]).filter(t=>t.id!==id&&t.control==="player"&&!hostile(a,t)&&!t.death.dead&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total).map(t=>({target:t.id,targetName:t.name,remaining}));
  }
+ // A bounded human-GM condition editor; the human adjudicates cause
+ // and removal. Pure choices never expose private GM data to player seats.
+ function localConditionChoices(s){
+  const c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending)return [];
+  return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
+   ["poisoned","prone"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
+ }
  function helpSources(s,a,t){return s.combat&&a.control==="player"?s.combat.order.map(id=>s.actors[id]).filter(x=>x.id!==a.id&&x.helpAgainst===t.id&&!hostile(x,a)):[]}
  function attackRollMode(s,a,t,mode,ranged,extraDis){
   const help=helpSources(s,a,t);
@@ -870,6 +878,9 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    }
    case "localHelp":{check(a&&localHelpTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed Help unavailable");spend(c,"action");a.helpAgainst=cmd.target;details.target=cmd.target;break}
    case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
+   case "localCondition":
+    check(cmd.dmApproved===true&&words(cmd.reason,200)&&localConditionChoices(s).some(q=>q.actor===cmd.actor&&q.condition===cmd.condition&&q.change===cmd.change),"reviewed GM condition unavailable");
+    // The existing authoritative condition engine applies the mechanical effects.
    case "condition":{check(a&&typeof cmd.reason==="string"&&cmd.reason.trim()&&cmd.dmApproved===true&&["prone","poisoned","blinded","restrained","incapacitated","stunned","paralyzed","unconscious","deafened"].includes(cmd.condition)&&["apply","remove"].includes(cmd.change),"invalid condition adjudication");
     if(cmd.change==="apply"){if(a.conditionImmunities?.includes(cmd.condition)){details.immune=true;break}a.conditions=[...new Set([...a.conditions,cmd.condition])];if(has(a,"unconscious"))a.conditions=[...new Set([...a.conditions,"prone"])];if(!capable(a))a.concentration=null;if(!capable(a)||speed(a)===0)a.dodging=false;if(c&&speed(a)===0){if(c.order[c.index]===a.id)c.economy.move=0;else if(c.group?.economies[a.id])c.group.economies[a.id].move=0}}
     else a.conditions=a.conditions.filter(x=>x!==cmd.condition);details.conditions=a.conditions;break}
@@ -1006,5 +1017,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

@@ -60,7 +60,7 @@ function clear(){
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -99,6 +99,14 @@ function render(v){
  $('controls').replaceChildren();
  $('reveal-label').hidden=!gm||s.localPlayerSeats!=='two-reviewed-pcs-v1';
  $('encounter').hidden=!gm||!!c||!!v.restWindow;
+ const conditionChoices=gm?v.gmConditions??[]:[],conditionSelect=$('gm-condition-choice'),previousChoice=conditionSelect.value;
+ $('gm-condition-form').hidden=!conditionChoices.length;
+ conditionSelect.replaceChildren();
+ for(const q of conditionChoices){
+  const option=document.createElement('option');option.value=JSON.stringify([q.actor,q.condition,q.change]);option.textContent=(q.change==='apply'?'Apply ':'Remove ')+q.condition+' → '+q.actorName;conditionSelect.append(option);
+ }
+ if([...conditionSelect.options].some(o=>o.value===previousChoice))conditionSelect.value=previousChoice;
+ if(!gm)$('gm-condition-reason').value='';
  if(gm&&!c){
   const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
   const key=JSON.stringify(actors.map(a=>[a.id,a.name]));
@@ -168,7 +176,8 @@ async function operate(action){
    const potion=r.potionResult,potionFeedback=potion?"Restored "+potion.healed+" HP to "+potion.targetName+". Potions left: "+potion.remaining+".":null;
    const kit=r.healerKitResult,kitFeedback=kit?kit.targetName+" is stable at 0 HP. Healer kit: "+kit.remaining+" uses left.":null;
    const aid=r.firstAidResult,aidFeedback=aid?'First Aid: '+(aid.success?aid.targetName+' is stable at 0 HP.':'Check failed.')+' Roll total '+aid.total+' / DC '+aid.dc+'.':null;
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':'Action saved.')):'Connected to the local table.');
+   if(action?.type==='gm-condition')$('gm-condition-reason').value='';
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-condition'?'Condition ruling saved.':'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
@@ -183,4 +192,9 @@ $('join').onsubmit=e=>{e.preventDefault();if(busy||polling)return;token=$('crede
 $('leave').onclick=()=>{clear();message('You left the table.');$('credential').focus();};
 $('encounter').onsubmit=e=>{e.preventDefault();const participants=[...$('participants').querySelectorAll('input:checked')].map(i=>i.value);
  if(participants.length<2){message('Choose at least two participants.');return;}operate({type:'start',participants,revealSentinel:!$('reveal-label').hidden&&$('reveal').checked});};
+$('gm-condition-form').onsubmit=e=>{
+ e.preventDefault();const value=$('gm-condition-choice').value,reason=$('gm-condition-reason').value.trim();
+ if(!value||!reason)return;
+ const [actor,condition,change]=JSON.parse(value);operate({type:'gm-condition',actor,condition,change,reason});
+};
 setInterval(()=>{if(view)operate();},700);

@@ -29,6 +29,15 @@
 <button>Start encounter</button>
 </form>
 <div id="controls"></div>
+<form id="gm-condition-form" hidden>
+<fieldset><legend>GM condition ruling</legend>
+<label for="gm-condition-choice">Condition change</label>
+<select id="gm-condition-choice" required></select>
+<label for="gm-condition-reason">Reason (private to GM)</label>
+<input id="gm-condition-reason" type="text" maxlength="200" required autocomplete="off">
+<button>Record condition ruling</button>
+</fieldset>
+</form>
 </section>
 <section id="map-panel" aria-labelledby="map-title">
 <h3 id="map-title">Scene map</h3>
