@@ -61,9 +61,9 @@ try{
  }
  async function strike(){
   s=state();const before=rolls,dice=s.actors.pc.conditions.includes('prone')?2:1;nextRolls.push(...Array(dice).fill(.75));
-  if(browser){await sync(pages[0],s.revision);await btn(pages[0],enemy.attack.name+' → '+pc.name).click();await sync(pages[0],s.revision+1);await pages[0].getByText(/Hit, 8 damage/).waitFor();}
+  if(browser){await sync(pages[0],s.revision);await btn(pages[0],enemy.attack.name+' → '+pc.name).click();await sync(pages[0],s.revision+1);await pages[0].getByText(/(?:Critical hit|Hit), 8 damage/).waitFor();}
   else await ok(gm,s.revision,'strike-'+(++seq),'attack','sentinel',{target:'pc'});
-  s=state();assert.equal(s.actors.pc.hp,0);assert(!s.actors.pc.death.dead);assert.equal(rolls,before+dice);
+  s=state();assert.equal(s.actors.pc.hp,0);assert(!s.actors.pc.death.dead);assert.equal(rolls,before+dice);assert.equal(s.events.at(-1).details.damage,8);assert.equal(s.events.at(-1).details.critical,dice===2);
  }
  async function checkPrivate(expect,die){
   const own=(await call(one))[1],other=(await call(two))[1];assert.deepEqual(own.self.downed,expect);assert.equal(own.self.lastDeathSave,die);assert(!JSON.stringify(other).includes(pc.name)&&!JSON.stringify(other).includes('lastDeathSave')&&!('downed' in other.self));
