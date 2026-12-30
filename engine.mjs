@@ -689,6 +689,17 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   return localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&a?.control==="player"&&item?(item.kitUses??item.qty*10):0;
  }
  function localHealerKitTargets(s,id){const remaining=localKitUses(s,id);return remaining>0?localFirstAidTargets(s,id).map(t=>({...t,remaining})):[]}
+ // Guided creation uses potion-of-healing; the earlier demo/loot format
+ // uses healing-potion. Both denote the reviewed ordinary healing potion.
+ function healingPotionItem(a){return ["potion-of-healing","healing-potion"].map(id=>a?.inventory.find(i=>i.id===id&&i.qty>0)).find(Boolean)}
+ function healingPotionCount(a){return a?.inventory.filter(i=>["potion-of-healing","healing-potion"].includes(i.id)).reduce((n,i)=>n+i.qty,0)??0}
+ function localPotionTargets(s,id){
+  const a=s.actors[id],c=s.combat,remaining=healingPotionCount(a);
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.control!=="player"||!c||c.pending||c.order[c.index]!==id||!c.economy.bonus||!capable(a)||!onMap(s,a)||has(a,"blinded")||!remaining)return [];
+  const start=s.events.findLastIndex(e=>e.command?.type==="start");
+  if(start<0||s.events.slice(start+1).findLast(e=>e.command?.type==="setLocalPartyHealing")?.command.shared!==true)return [];
+  return c.order.map(x=>s.actors[x]).filter(t=>t.id!==id&&t.control==="player"&&!hostile(a,t)&&!t.death.dead&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&sight(s,a.pos,t.pos)&&!coverBetween(s,a.pos,t.pos).total).map(t=>({target:t.id,targetName:t.name,remaining}));
+ }
  function helpSources(s,a,t){return s.combat&&a.control==="player"?s.combat.order.map(id=>s.actors[id]).filter(x=>x.id!==a.id&&x.helpAgainst===t.id&&!hostile(x,a)):[]}
  function attackRollMode(s,a,t,mode,ranged,extraDis){
   const help=helpSources(s,a,t);
@@ -880,7 +891,13 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "endTurn":{check(c&&c.order[c.index]===a.id,"not current turn");const grouped=!!c.group;if(finishGroupActor(s,a,details))break;if(a.pet&&!grouped){if(c.economy.action&&capable(a)&&speed(a)>0){a.dodging=true;details.defaultDodge=true}if(c.petCommands)delete c.petCommands[a.id]}c.index++;if(c.index===c.order.length){c.index=0;c.round++}details.nextActor=c.order[c.index];details.deathSave=resetTurn(s);break}
    case "endCombat":{check(c,"no combat");const activeEnemies=Object.values(s.actors).some(p=>p.control==="enemy"&&p.hp>0&&c.order.includes(p.id));check(!activeEnemies||cmd.dmReason,"active enemies require DM reason");s.combat=null;for(const p of Object.values(s.actors)){if(p.dodging)p.dodging=false;delete p.helpAgainst;}if(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1")for(const p of Object.values(s.actors))p.concentration=null;details.reason=cmd.dmReason||"enemies defeated";details.outcome=activeEnemies?"ended":"victory";break}
    case "check":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&[0,1,2].includes(cmd.proficiency??0),"invalid check");const r=d20(modeWith(cmd.mode??0,false,has(a,"poisoned"))),total=r.value+a.ability[cmd.ability]+a.proficiency*(a.pet?.kind==="steel-defender"?1:cmd.proficiency??0);Object.assign(details,{...r,total,success:total>=cmd.dc});if(details.success&&!a.pet&&s.config&&settings(s).progression==="xp"&&settings(s).skillCheckXP>0&&cmd.challengeId&&cmd.meaningful===true){const pr=progress(s);if(!pr.awards.some(x=>x.id===cmd.challengeId)){details.xpRecipients=awardXP(s,a.id,settings(s).skillCheckXP,cmd.challengeId,"Meaningful skill check: "+cmd.ability);details.xpAward=settings(s).skillCheckXP}}break}
-   case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=a.inventory.find(i=>i.id==="healing-potion"&&i.qty>0);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
+   case "localAdministerPotion":{
+    check(cmd.playerApproved===true&&a&&localPotionTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed allied potion unavailable");
+    const t=entity(s,cmd.target),p=healingPotionItem(a),before=t.hp;check(p,"no potion");
+    spend(c,"bonus");p.qty--;const dice=roll(2,4);heal(t,sum(dice)+2);
+    Object.assign(details,{target:t.id,dice,healed:t.hp-before,remaining:healingPotionCount(a)});break;
+   }
+   case "potion":{check(a&&a.hp>0,"invalid actor");if(c){active(s,a.id);spend(c,"bonus")}const p=healingPotionItem(a);check(p,"no potion");p.qty--;const dice=roll(2,4);heal(a,sum(dice)+2);Object.assign(details,{dice,hp:a.hp});break}
    case "openLocalRest":{check(localRestCanOpen(s)&&cmd.dmApproved===true&&["short","long"].includes(cmd.kind),"GM-reviewed rest unavailable");details.kind=cmd.kind;break}
    case "closeLocalRest":{check(rest&&cmd.dmApproved===true,"no reviewed rest to close");details.kind=rest.kind;break}
    case "shortRest":{check(!c&&a.hp>0&&int(cmd.dice,0,a.hitDice),"invalid short rest");const dice=cmd.dice?roll(cmd.dice,a.hitDie):[];a.hitDice-=cmd.dice;heal(a,sum(dice.map(d=>Math.max(0,d+a.ability.con))));if(a.resources?.secondWind)a.resources.secondWind.current=Math.min(a.resources.secondWind.max,a.resources.secondWind.current+1);details.dice=dice;break}
@@ -989,5 +1006,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

@@ -80,12 +80,12 @@ function seatSteps(e,s,a,gm){
 }
 // Pure capability summary: never resolve a healing action while producing a view
 // because it would consume RNG. The engine still validates the submitted action.
-function recoveryChoices(s,a){
+function recoveryChoices(e,s,a){
  const c=s.combat;
  if(!c||c.pending||current(s)!==a.id||a.hp<=0||a.death.dead||
    a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)))return {};
  const speed=a.conditions.includes('restrained')?0:a.speed;
- const standCost=Math.floor(speed/2),potions=a.inventory.find(i=>i.id==='healing-potion')?.qty??0;
+ const standCost=Math.floor(speed/2),potions=e.healingPotionCount(a);
  return {
   ...(a.conditions.includes('prone')&&speed>0&&c.economy.move>=standCost?{standCost}:{}),
   ...(c.economy.bonus&&a.class==='fighter'&&a.resources?.secondWind?.current>0?{secondWind:a.resources.secondWind.current}:{}),
@@ -96,6 +96,7 @@ const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,ac
 const seatHelp=(e,s,actor)=>revealedSentinel(s)?e.localHelpTargets(s,actor).filter(t=>t.target==="sentinel"):[];
 const seatFirstAid=(e,s,actor)=>e.localFirstAidTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
 const seatHealerKit=(e,s,actor)=>e.localHealerKitTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
+const seatPotions=(e,s,actor)=>e.localPotionTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
 const seatSpells=(e,s,actor)=>e.localPlayerSpells(s,actor,revealedSentinel(s)?["sentinel"]:[],sharedAllies(s,actor));
 // Only the recipient sees their own last direct-attack concentration check.
 // Never include the event, attacker identity, other target data or hidden actors.
@@ -130,7 +131,7 @@ const viewFor=(e,s,actor)=>{
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),recovery:recoveryChoices(s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -278,7 +279,8 @@ export function createLocalHumanTable(options){
   if(a.hp===0&&input.type!=='end-turn')denied(409,'That actor cannot act while downed.');
   if(!actor.gm&&(input.type==='dash'||input.type==='disengage'))return {...turn,type:input.type};
   if(!actor.gm&&['stand','second-wind','healing-potion'].includes(input.type)){
-   const choices=recoveryChoices(s,a);
+   if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision'].includes(key)))denied(400,'The engine determines the recovery action.');
+   const choices=recoveryChoices(e,s,a);
    const [key,type]=({stand:['standCost','stand'],'second-wind':['secondWind','secondWind'],'healing-potion':['healingPotions','potion']})[input.type];
    if(!Object.hasOwn(choices,key))denied(409,'That recovery action is unavailable.');
    return {...turn,type};
@@ -287,6 +289,13 @@ export function createLocalHumanTable(options){
    if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision'].includes(key)))denied(400,'Dodge has no client roll, duration or target.');
    if(!e.localDodgeState(s,a.id).available)denied(409,'Dodge is not available.');
    return {...turn,type:'dodge'};
+  }
+  if(input.type==='administer-potion'){
+   if(actor.gm)denied(403,'Only the assigned player may administer their potion.');
+   if(Object.keys(input).some(key=>!['type','actor','id','expectedRevision','target'].includes(key)))denied(400,'The engine determines the potion and healing.');
+   if(!sharedAllies(s,a.id).includes(input.target))denied(403,'That target has not been shared with your seat.');
+   if(!seatPotions(e,s,a.id).some(t=>t.target===input.target))denied(409,'Allied potion is unavailable.');
+   return {...turn,type:'localAdministerPotion',target:input.target};
   }
   if(input.type==='healer-kit'){
    if(actor.gm)denied(403,'The healer kit is for the assigned player.');
@@ -377,9 +386,10 @@ export function createLocalHumanTable(options){
      const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
      const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound,...(spell.targets.length>1?{targetCount:spell.targets.length}:{})}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
+     const potion=cmd.type==='localAdministerPotion'&&!actor.gm?checked.events.at(-1).details:null;
      const kit=cmd.type==='localHealerKit'&&!actor.gm?checked.events.at(-1).details:null;
      const aid=cmd.type==='localFirstAid'&&!actor.gm?checked.events.at(-1).details:null;
-     return {saved:true,...project(checked),...(kit?{healerKitResult:{remaining:kit.remaining,stable:kit.stable,targetName:checked.actors[kit.target].name}}:{}),...(aid?{firstAidResult:{die:aid.value,total:aid.total,dc:aid.dc,success:aid.success,targetName:checked.actors[aid.target].name}}:{}),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
+     return {saved:true,...project(checked),...(potion?{potionResult:{dice:potion.dice,healed:potion.healed,remaining:potion.remaining,targetName:checked.actors[potion.target].name}}:{}),...(kit?{healerKitResult:{remaining:kit.remaining,stable:kit.stable,targetName:checked.actors[kit.target].name}}:{}),...(aid?{firstAidResult:{die:aid.value,total:aid.total,dc:aid.dc,success:aid.success,targetName:checked.actors[aid.target].name}}:{}),...(spellResult?{spellResult}:{}),...(attack?{attackResult:attack.pending?{pending:true}:{attackName:attack.attackName,hit:attack.hit,critical:attack.critical,damage:attack.damage,total:attack.total}}:{}),...(reaction?{reactionResult:{attackName:reaction.attackName,hit:reaction.hit,critical:reaction.critical,damage:reaction.damage,total:reaction.total}}:{})};
     });
     return send(res,200,result);
    }
