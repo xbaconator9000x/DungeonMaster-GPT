@@ -92,7 +92,7 @@ function recoveryChoices(e,s,a){
  };
 }
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
-const seatShove=(e,s,actor)=>revealedSentinel(s)?e.localShoveTargets(s,actor).filter(t=>t.target==='sentinel'):[];
+const seatShove=(e,s,actor,effect)=>revealedSentinel(s)?e.localShoveTargets(s,actor,effect).filter(t=>t.target==='sentinel'):[];
 const seatUnarmed=(e,s,actor)=>revealedSentinel(s)?e.localUnarmedTargets(s,actor).filter(t=>t.target==='sentinel'):[];
 const seatHelp=(e,s,actor)=>revealedSentinel(s)?e.localHelpTargets(s,actor).filter(t=>t.target==="sentinel"):[];
 const seatFirstAid=(e,s,actor)=>e.localFirstAidTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
@@ -132,9 +132,9 @@ const viewFor=(e,s,actor)=>{
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(c.pending?.type==='shove'&&c.pending.attacker===a.id?{shovePending:true}:{}),
-   ...((()=>{const start=s.events.findLastIndex(e=>e.command?.type==='start'),last=start<0?null:s.events.slice(start+1).findLast(e=>e.details?.attacker===a.id&&e.command?.type==='localShoveSave');return last?{lastShove:{shoved:last.details.shoved}}:{}})()),
+   ...((()=>{const start=s.events.findLastIndex(e=>e.command?.type==='start'),last=start<0?null:s.events.slice(start+1).findLast(e=>e.details?.attacker===a.id&&e.command?.type==='localShoveSave');return last?{lastShove:{shoved:last.details.shoved,...(last.details.outcome?{outcome:last.details.outcome}:{})}}:{}})()),
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,dropProne:e.localPostureState(s,a.id).dropProne,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),unarmed:seatUnarmed(e,s,actor),shove:seatShove(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,dropProne:e.localPostureState(s,a.id).dropProne,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),unarmed:seatUnarmed(e,s,actor),shove:seatShove(e,s,actor),push:seatShove(e,s,actor,'push'),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -374,12 +374,13 @@ export function createLocalHumanTable(options){
    if(!choice)denied(409,'That spell is unavailable.');
    return {...turn,type:'cast',spell:choice.spell,level:choice.level,...(choice.spell==='magic-missile'?{targets:Array(choice.level+2).fill(choice.target)}:{target:choice.target})};
   }
-  if(input.type==='shove-prone'){
+  if(input.type==='shove-prone'||input.type==='shove-push'){
+   const effect=input.type==='shove-push'?'push':undefined;
    if(actor.gm)denied(403,'Only the assigned player can choose this reviewed shove.');
    if(Object.keys(input).some(k=>!['type','actor','target','id','expectedRevision'].includes(k)))denied(400,'The engine and defender determine the save.');
    if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
-   if(!seatShove(e,s,a.id).some(t=>t.target===input.target))denied(409,'That shove is unavailable.');
-   return {...turn,type:'localShove',target:input.target};
+   if(!seatShove(e,s,a.id,effect).some(t=>t.target===input.target))denied(409,'That shove is unavailable.');
+   return {...turn,type:'localShove',target:input.target,...(effect?{effect}:{})};
   }
   if(input.type==='unarmed-strike'){
    if(actor.gm)denied(403,'Only the assigned player may choose an unarmed strike.');

@@ -724,21 +724,32 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  }
  // Only the original one-cell grid is reviewed. Explicitly recorded larger
  // creatures remain ineligible; the engine cannot model their footprints yet.
- function localShoveLegal(s,a,t){
+ function localShoveLegal(s,a,t,effect="prone"){
   const c=s.combat,as=creatureSizes.indexOf(a?.size),ts=creatureSizes.indexOf(t?.size);
-  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!ordinaryUnarmed(a)||!t||t.control!=="enemy"||t.id!=="sentinel"||!c||c.order[c.index]!==a.id||!c.order.includes(t.id)||!capable(a)||!onMap(s,a)||!onMap(s,t)||t.hp<=0||t.death.dead||as<0||as>2||ts<0||ts>2||ts>as+1||has(t,"prone")||t.conditionImmunities?.includes("prone"))return false;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!ordinaryUnarmed(a)||!t||t.control!=="enemy"||t.id!=="sentinel"||!c||c.order[c.index]!==a.id||!c.order.includes(t.id)||!capable(a)||!onMap(s,a)||!onMap(s,t)||t.hp<=0||t.death.dead||as<0||as>2||ts<0||ts>2||ts>as+1||!["prone","push"].includes(effect)||(effect==="prone"&&(has(t,"prone")||t.conditionImmunities?.includes("prone"))))return false;
   const recorded=s.events.findLast(e=>e.command?.type==="localOpponentSize"&&e.command.actor===t.id);
   if(recorded?.command.size!==t.size||distance3(s,a.pos,t.pos)>5||elevation(s,a.pos)!==elevation(s,t.pos))return false;
   const cov=coverBetween(s,a.pos,t.pos);
   return !cov.total&&cov.visible&&!cov.cover;
  }
- function localShoveTargets(s,id){
+ function localShoveTargets(s,id,effect="prone"){
   const a=s.actors[id],c=s.combat,t=s.actors.sentinel;
-  return c&&!c.pending&&c.economy.action&&localShoveLegal(s,a,t)?[{target:t.id,targetName:t.name}]:[];
+  return c&&!c.pending&&c.economy.action&&localShoveLegal(s,a,t,effect)?[{target:t.id,targetName:t.name}]:[];
  }
  function localShovePending(s,p){
   const c=s.combat,a=s.actors[p.attacker],t=s.actors[p.target];
-  return p.type==="shove"&&Object.keys(p).every(k=>["type","attacker","target","reactors","dc"].includes(k))&&Array.isArray(p.reactors)&&p.reactors.length===1&&p.reactors[0]===p.target&&c.economy.action===false&&localShoveLegal(s,a,t)&&p.dc===8+a.ability.str+a.proficiency;
+  return p.type==="shove"&&Object.keys(p).every(k=>["type","attacker","target","reactors","dc","effect"].includes(k))&&Array.isArray(p.reactors)&&p.reactors.length===1&&p.reactors[0]===p.target&&c.economy.action===false&&(!Object.hasOwn(p,"effect")||p.effect==="push")&&localShoveLegal(s,a,t,p.effect)&&p.dc===8+a.ability.str+a.proficiency;
+ }
+ // Forced movement is exactly one same-height square directly away. Check
+ // ordinary map geometry without spending speed or offering a reaction.
+ function localPushDestination(s,a,t){
+  const p={x:t.pos.x+Math.sign(t.pos.x-a.pos.x),y:t.pos.y+Math.sign(t.pos.y-a.pos.y)};
+  if(!point(s,p)||elevation(s,p)!==elevation(s,t.pos))return null;
+  // Do not enter a downed actor's space, even though ordinary movement
+  // excludes zero-HP actors from its blocking occupancy count.
+  if(Object.values(s.actors).some(o=>o.id!==t.id&&onMap(s,o)&&!o.death.dead&&cellKey(o.pos)===cellKey(p)))return null;
+  try{stepCost(s,t,p)}catch{return null}
+  return p;
  }
  function localUnarmedTargets(s,id){
   const a=s.actors[id],c=s.combat;
@@ -914,15 +925,20 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     if(cmd.size==="unknown")delete a.size;else a.size=cmd.size;details.size=cmd.size;break
    }
    case "localShove":{
-    check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved"].includes(k))&&localShoveTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed shove unavailable");
-    spend(c,"action");c.pending={type:"shove",attacker:a.id,target:cmd.target,reactors:[cmd.target],dc:8+a.ability.str+a.proficiency};details.pending=true;break
+    check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved","effect"].includes(k))&&(!Object.hasOwn(cmd,"effect")||cmd.effect==="push")&&localShoveTargets(s,a.id,cmd.effect).some(t=>t.target===cmd.target),"reviewed shove unavailable");
+    spend(c,"action");c.pending={type:"shove",attacker:a.id,target:cmd.target,reactors:[cmd.target],dc:8+a.ability.str+a.proficiency,...(cmd.effect?{effect:cmd.effect}:{})};details.pending=true;break
    }
    case "localShoveSave":{
     const p=c?.pending;
     check(p?.type==="shove"&&localShovePending(s,p)&&a?.id===p.target&&cmd.dmApproved===true&&["str","dex"].includes(cmd.ability)&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","ability","dmApproved"].includes(k)),"reviewed shove save unavailable");
     const result=savingThrowDetails(s,a,cmd.ability,p.dc);
-    if(!result.success)a.conditions.push("prone");
-    Object.assign(details,{...result,attacker:p.attacker,target:p.target,ability:cmd.ability,dc:p.dc,shoved:!result.success});c.pending=null;break
+    let outcome;
+    if(p.effect==="push"){
+     const dest=result.success?null:localPushDestination(s,s.actors[p.attacker],a);
+     if(dest)a.pos=dest;
+     outcome=result.success?"resisted":dest?"moved":"blocked";
+    }else if(!result.success)a.conditions.push("prone");
+    Object.assign(details,{...result,attacker:p.attacker,target:p.target,ability:cmd.ability,dc:p.dc,shoved:p.effect==="push"?outcome==="moved":!result.success,...(p.effect?{outcome}: {})});c.pending=null;break
    }
    case "localUnarmedStrike":{
     check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved"].includes(k))&&localUnarmedTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed unarmed strike unavailable");

@@ -105,8 +105,40 @@ try{
  nextRolls.push(.75);await perform(gm,'sentinel','shove-save','Strength save (DC '+dc+')',{ability:'str'},'Shove resolved: target resisted.');
  d=s.events.at(-1).details;assert.equal(d.total,21);assert.equal(d.ability,'str');assert(!d.shoved);assert.equal(rolls,prior+1);assert(!s.actors.sentinel.conditions.includes('prone'));assert(!s.combat.economy.action);
  assert.deepEqual((await call(one))[1].combat.lastShove,{shoved:false});
+ await perform(one,'pc','end-turn','End turn');
+ await perform(two,'pc-two','end-turn','End turn');
+ await perform(gm,'sentinel','end-turn','End turn');
+ // The push option exposes no destination or occupancy before the save.
+ assert.deepEqual((await call(one))[1].combat.push,[{target:'sentinel',targetName:enemy.name}]);
+ const pushStart=structuredClone(s);
+ const push=e2.resolve(pushStart,{type:'localShove',effect:'push',actor:'pc',target:'sentinel',playerApproved:true,expectedRevision:pushStart.revision,id:'push-pure'}).state;
+ const failed=engine(()=>0,{localPlayerSeats:true});
+ function pureSave(x){
+  return failed.resolve(x,{type:'localShoveSave',actor:'sentinel',dmApproved:true,ability:'dex',expectedRevision:x.revision,id:'save-pure'});
+ }
+ for(const change of [x=>{x.map.walls.push({x:4,y:4});x.maps[x.activeMap].walls=structuredClone(x.map.walls);},x=>x.actors['pc-two'].pos={x:4,y:4},x=>{x.actors['pc-two'].pos={x:4,y:4};x.actors['pc-two'].hp=0;x.actors['pc-two'].conditions=['unconscious'];}]){
+  const x=structuredClone(push);change(x);const {state:y}=pureSave(x);assert.equal(y.events.at(-1).details.outcome,'blocked');assert.deepEqual(y.actors.sentinel.pos,{x:3,y:4});assert.deepEqual(y.combat.reactions,x.combat.reactions);
+ }
+ const resist=e2.resolve(push,{type:'localShoveSave',actor:'sentinel',dmApproved:true,ability:'str',expectedRevision:push.revision,id:'resist-pure'}).state;
+ assert.equal(resist.events.at(-1).details.outcome,'resisted');assert.deepEqual(resist.actors.sentinel.pos,{x:3,y:4});
+ const pronePush=structuredClone(pushStart);pronePush.actors.sentinel.conditions.push('prone');
+ assert.equal(e.localShoveTargets(pronePush,'pc').length,0);assert.equal(e.localShoveTargets(pronePush,'pc','push').length,1);
+ before=readFileSync(path);prior=rolls;
+ for(const [token,rev,opts,status] of [[two,s.revision,extra,403],[one,s.revision-1,extra,409],[one,s.revision,{...extra,destination:{x:1,y:1}},400],[one,s.revision,{...extra,effect:'prone'},400]])assert.equal((await act(token,rev,'bad-push-'+(++seq),'shove-push','pc',opts))[0],status);
+ assert.deepEqual(readFileSync(path),before);assert.equal(rolls,prior);
+ eco=structuredClone(s.combat.economy);reactions=structuredClone(s.combat.reactions);oldHP=s.actors.sentinel.hp;
+ await perform(one,'pc','shove-push','Shove away → '+enemy.name,extra,'Shove saved. Waiting for defender.');
+ assert.equal(rolls,prior);assert.deepEqual(s.combat.economy,{...eco,action:false});assert.equal(s.combat.pending.effect,'push');assert.deepEqual(s.actors.sentinel.pos,{x:3,y:4});
+ v1=(await call(one))[1];v2=(await call(two))[1];
+ await close();await open();assert.deepEqual((await call(one))[1],v1);assert.deepEqual((await call(two))[1],v2);assert(!('shovePending' in v2.combat));
+ if(browser){for(const p of pages)await p.context().close();pages=await joinSeats();}
+ nextRolls.push(.25);await perform(gm,'sentinel','shove-save','Dexterity save (DC '+dc+')',{ability:'dex'},'Shove resolved: target pushed 5 ft.');
+ assert.equal(rolls,prior+1);assert.deepEqual(s.actors.sentinel.pos,{x:4,y:4});assert.equal(s.actors.sentinel.hp,oldHP);assert(!s.actors.sentinel.conditions.includes('prone'));assert.equal(s.combat.pending,null);assert.deepEqual(s.combat.reactions,reactions);assert.deepEqual(s.combat.economy,{...eco,action:false});
+ v1=(await call(one))[1];v2=(await call(two))[1];
+ assert.deepEqual(v1.combat.lastShove,{shoved:true,outcome:'moved'});assert(!('lastShove' in v2.combat));assert(!JSON.stringify(v1.combat.lastShove).includes('dc'));
+ before=readFileSync(path);assert.equal((await act(gm,s.revision,'duplicate-save','shove-save','sentinel',{ability:'dex'}))[0],409);assert.deepEqual(readFileSync(path),before);assert.equal(rolls,prior+1);
  // Optional size record can be explicitly cleared; no silent guess.
  await size('unknown');assert.equal((await call(gm))[1].gmOpponentSize.size,'unknown');
  const f1=(await call(one))[1],f2=(await call(two))[1];await close();await open();assert.deepEqual((await call(one))[1],f1);assert.deepEqual((await call(two))[1],f2);
- console.log('PASS reviewed shove prone: explicit private size, one action and no initial RNG, authoritative GM STR/DEX choice, failure/success, prone attack/stand mechanics, no reaction expenditure, pending cold recovery and private projections'+(browser?' (three actual Chromium seats).':'.'));
+ console.log('PASS reviewed shove prone and forced push: explicit private size, one action and no initial RNG, authoritative GM STR/DEX choice, failure/success, prone attack/stand mechanics, forced 5-ft movement, blocked landing and no reaction expenditure, pending cold recovery and private projections'+(browser?' (three actual Chromium seats).':'.'));
 }finally{if(browser)await browser.close();await close();rmSync(dir,{recursive:true,force:true});}
