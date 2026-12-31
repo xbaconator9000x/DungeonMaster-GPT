@@ -60,7 +60,7 @@ function clear(){
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -71,7 +71,7 @@ async function call(path,action){
  return payload;
 }
 function control(label,type,actor,extra={}){
- const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.targets?.join('+')??extra.direction??extra.kind??extra.dice??'')+(extra.attackId?':'+extra.attackId:'')+(extra.spell?':'+extra.spell+':'+extra.level:'');
+ const button=document.createElement('button');button.textContent=label;button.dataset.control=type+':'+(extra.target??extra.targets?.join('+')??extra.direction??extra.ability??extra.kind??extra.dice??'')+(extra.attackId?':'+extra.attackId:'')+(extra.spell?':'+extra.spell+':'+extra.level:'');
  button.onclick=()=>operate({type,actor,...extra});$('controls').append(button);
 }
 function stepControls(actor,steps,prone=false){
@@ -85,7 +85,7 @@ function render(v){
  const available=gm||v.sceneAvailable,a=v.self;
  put('role',gm?'GM seat':'Player seat');
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
- put('economy',!c?'No combat in progress.':gm?c.pending?'Reaction pending.':`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?'Actions unlock on your turn.':c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft${c.disengaged?' · Disengaged':''}`);
+ put('economy',!c?'No combat in progress.':gm?c.pending?(c.pending.type==='shove'?'Shove: choose the defender’s saving throw.':'Reaction pending.'):`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?(c.shovePending?'Waiting for the defender’s shove saving throw.':'Actions unlock on your turn.'):c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft${c.disengaged?' · Disengaged':''}`);
  if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
  const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
  drawBoard(v.board,mapSteps,a?.id,gm?(s.maps?.[s.activeMap]??s.map):undefined);
@@ -99,6 +99,10 @@ function render(v){
  $('controls').replaceChildren();
  $('reveal-label').hidden=!gm||s.localPlayerSeats!=='two-reviewed-pcs-v1';
  $('encounter').hidden=!gm||!!c||!!v.restWindow;
+ const size=gm?v.gmOpponentSize:null;
+ $('gm-size-form').hidden=!size;
+ if(size){put('gm-size-current',size.name+' · Current: '+size.size);if($('gm-size-choice').dataset.current!==size.size){$('gm-size-choice').value=size.size;$('gm-size-choice').dataset.current=size.size;}}
+ else if(!gm){$('gm-size-reason').value='';$('gm-size-current').textContent='';}
  const conditionChoices=gm?v.gmConditions??[]:[],conditionSelect=$('gm-condition-choice'),previousChoice=conditionSelect.value;
  $('gm-condition-form').hidden=!conditionChoices.length;
  conditionSelect.replaceChildren();
@@ -135,11 +139,11 @@ function render(v){
   if(v.canRevealSentinel)control('Reveal '+s.actors.sentinel.name+' to players','reveal-sentinel');
   if(v.waypostAction&&!v.restWindow){const names={finish:'Record victory',travel:v.sceneLabels?.travel??'Return to the warden',report:v.sceneLabels?.report??'Hand over the lantern',checkpoint:'Save completed session'};control(names[v.waypostAction],v.waypostAction);}
   if(a&&a.control!=='player'&&!a.pet){
-   if(c.pending){if(c.pending.type==='opportunity')control('Opportunity attack','opportunity-attack',id);control('Decline reaction','decline-reaction',id);}
+   if(c.pending){if(c.pending.type==='shove'){control('Strength save (DC '+c.pending.dc+')','shove-save',id,{ability:'str'});control('Dexterity save (DC '+c.pending.dc+')','shove-save',id,{ability:'dex'});}else{if(c.pending.type==='opportunity')control('Opportunity attack','opportunity-attack',id);control('Decline reaction','decline-reaction',id);}}
    else {if(v.gmPosture?.dropProne)control('Drop prone','drop-prone',id);if(Object.hasOwn(v.gmPosture??{},'standCost'))control('Stand ('+v.gmPosture.standCost+' ft)','stand',id);if(v.gmDodge)control('Dodge','dodge',id);for(const t of v.gmAttacks??[])control(t.attackName+' → '+t.targetName,'attack',id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});control('End turn','end-turn',id);stepControls(id,v.steps,a.conditions.includes('prone'));}
   }
  } else if(a){
-  put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(a.downed?(a.downed.dead?' · Dead':a.downed.stable?' · Stable at 0 HP':' · Downed · Death saves: '+a.downed.success+' successes, '+a.downed.failure+' failures'):'')+(a.healerKitUses!==undefined?' · Healer kit: '+a.healerKitUses+' uses left':'')+(a.lastDeathSave!==undefined?' · Last death save: '+a.lastDeathSave:'')+(a.dodging?' · Dodging until your next turn':'')+(a.helping?' · Helping an ally attack':'')+(a.blessed?' · Blessed':'')+(a.concentration?' · Concentrating on Bless (until round '+a.concentration.expiresRound+')':'')+(a.concentrationCheck?' · Last concentration check: '+a.concentrationCheck.total+' / DC '+a.concentrationCheck.dc+' ('+(a.concentrationCheck.maintained?'maintained':'lost')+')':'')+(v.outcome?' · '+v.outcome:''));
+  put('scene', $('scene').textContent+' · HP '+a.hp+'/'+a.maxHp+(a.conditions.length?' · '+a.conditions.join(', '):'')+(a.downed?(a.downed.dead?' · Dead':a.downed.stable?' · Stable at 0 HP':' · Downed · Death saves: '+a.downed.success+' successes, '+a.downed.failure+' failures'):'')+(a.healerKitUses!==undefined?' · Healer kit: '+a.healerKitUses+' uses left':'')+(a.lastDeathSave!==undefined?' · Last death save: '+a.lastDeathSave:'')+(a.dodging?' · Dodging until your next turn':'')+(a.helping?' · Helping an ally attack':'')+(a.blessed?' · Blessed':'')+(a.concentration?' · Concentrating on Bless (until round '+a.concentration.expiresRound+')':'')+(a.concentrationCheck?' · Last concentration check: '+a.concentrationCheck.total+' / DC '+a.concentrationCheck.dc+' ('+(a.concentrationCheck.maintained?'maintained':'lost')+')':'')+(c?.lastShove?' · Last shove: '+(c.lastShove.shoved?'target prone':'target resisted'):'')+(v.outcome?' · '+v.outcome:''));
   put('turn',!c?'No active encounter':'Round '+c.round+(c.ownTurn?(c.reaction?' · Your reaction':' · Your turn'):' · Waiting for your turn'));
   if(v.rest){const r=v.rest;put('turn',(r.kind==='short'?'Short':'Long')+' rest '+(r.done?'completed':'approved by GM'));
    if(!r.done){if(r.kind==='short'){for(let n=0;n<=r.hitDice;n++)control(n===0?'Short rest · spend no Hit Dice':'Short rest · spend '+n+' d'+r.hitDie,'take-rest',a.id,{dice:n});}else control('Take long rest','take-rest',a.id);}
@@ -147,7 +151,7 @@ function render(v){
   if(c?.ownTurn){
    if(c.reaction){if(c.opportunityAttack)control('Opportunity attack','opportunity-attack',a.id);control('Decline reaction','decline-reaction',a.id);}
    else if(a.downed){control('End turn','end-turn',a.id);}
-   else {if(c.dodge){control('Dodge','dodge',a.id);}for(const t of c.help??[])control('Help against '+t.targetName,'help',a.id,{target:t.target});for(const t of c.firstAid??[])control('First Aid → '+t.targetName,'first-aid',a.id,{target:t.target});for(const t of c.healerKit??[])control('Healer kit ('+t.remaining+' left) → '+t.targetName,'healer-kit',a.id,{target:t.target});for(const t of c.allyPotions??[])control('Give healing potion ('+t.remaining+' left) → '+t.targetName,'administer-potion',a.id,{target:t.target});for(const t of c.unarmed??[])control('Unarmed Strike → '+t.targetName,'unarmed-strike',a.id,{target:t.target});for(const t of c.attacks??[])control(t.attackId||(c.attacks??[]).length>1?t.attackName+' → '+t.targetName:'Attack '+t.targetName,'attack',a.id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});if(a.concentration)control('End concentration','end-concentration',a.id);for(const t of c.spells??[])control(t.name+(t.level?' (L'+t.level+', '+t.remaining+(t.remaining===1?' slot)':' slots)'):' (cantrip)')+' → '+t.targetName,'cast',a.id,{spell:t.spell,level:t.level,...(t.targets?{targets:t.targets}:{target:t.target})});control('End turn','end-turn',a.id);stepControls(a.id,c.steps,a.conditions.includes('prone'));if(c.action){control('Dash','dash',a.id);control('Disengage','disengage',a.id);}const recovery=c.recovery??{};if(c.dropProne)control('Drop prone','drop-prone',a.id);if(Object.hasOwn(recovery,'standCost'))control('Stand ('+recovery.standCost+' ft)','stand',a.id);if(recovery.secondWind)control('Second Wind ('+recovery.secondWind+' left)','second-wind',a.id);if(recovery.healingPotions)control('Drink healing potion ('+recovery.healingPotions+' left)','healing-potion',a.id);}
+   else {if(c.dodge){control('Dodge','dodge',a.id);}for(const t of c.help??[])control('Help against '+t.targetName,'help',a.id,{target:t.target});for(const t of c.firstAid??[])control('First Aid → '+t.targetName,'first-aid',a.id,{target:t.target});for(const t of c.healerKit??[])control('Healer kit ('+t.remaining+' left) → '+t.targetName,'healer-kit',a.id,{target:t.target});for(const t of c.allyPotions??[])control('Give healing potion ('+t.remaining+' left) → '+t.targetName,'administer-potion',a.id,{target:t.target});for(const t of c.shove??[])control('Shove prone → '+t.targetName,'shove-prone',a.id,{target:t.target});for(const t of c.unarmed??[])control('Unarmed Strike → '+t.targetName,'unarmed-strike',a.id,{target:t.target});for(const t of c.attacks??[])control(t.attackId||(c.attacks??[]).length>1?t.attackName+' → '+t.targetName:'Attack '+t.targetName,'attack',a.id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});if(a.concentration)control('End concentration','end-concentration',a.id);for(const t of c.spells??[])control(t.name+(t.level?' (L'+t.level+', '+t.remaining+(t.remaining===1?' slot)':' slots)'):' (cantrip)')+' → '+t.targetName,'cast',a.id,{spell:t.spell,level:t.level,...(t.targets?{targets:t.targets}:{target:t.target})});control('End turn','end-turn',a.id);stepControls(a.id,c.steps,a.conditions.includes('prone'));if(c.action){control('Dash','dash',a.id);control('Disengage','disengage',a.id);}const recovery=c.recovery??{};if(c.dropProne)control('Drop prone','drop-prone',a.id);if(Object.hasOwn(recovery,'standCost'))control('Stand ('+recovery.standCost+' ft)','stand',a.id);if(recovery.secondWind)control('Second Wind ('+recovery.secondWind+' left)','second-wind',a.id);if(recovery.healingPotions)control('Drink healing potion ('+recovery.healingPotions+' left)','healing-potion',a.id);}
   }
  } else put('turn','Waiting for your actor.');
  if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
@@ -177,7 +181,8 @@ async function operate(action){
    const kit=r.healerKitResult,kitFeedback=kit?kit.targetName+" is stable at 0 HP. Healer kit: "+kit.remaining+" uses left.":null;
    const aid=r.firstAidResult,aidFeedback=aid?'First Aid: '+(aid.success?aid.targetName+' is stable at 0 HP.':'Check failed.')+' Roll total '+aid.total+' / DC '+aid.dc+'.':null;
    if(action?.type==='gm-condition')$('gm-condition-reason').value='';
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-condition'?'Condition ruling saved.':'Action saved.')):'Connected to the local table.');
+   if(action?.type==='gm-opponent-size')$('gm-size-reason').value='';
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':action?.type==='shove-prone'?'Shove saved. Waiting for defender.':action?.type==='shove-save'?(r.state.events.at(-1).details.shoved?'Shove resolved: target prone.':'Shove resolved: target resisted.'):'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
@@ -192,6 +197,10 @@ $('join').onsubmit=e=>{e.preventDefault();if(busy||polling)return;token=$('crede
 $('leave').onclick=()=>{clear();message('You left the table.');$('credential').focus();};
 $('encounter').onsubmit=e=>{e.preventDefault();const participants=[...$('participants').querySelectorAll('input:checked')].map(i=>i.value);
  if(participants.length<2){message('Choose at least two participants.');return;}operate({type:'start',participants,revealSentinel:!$('reveal-label').hidden&&$('reveal').checked});};
+$('gm-size-form').onsubmit=e=>{
+ e.preventDefault();const size=$('gm-size-choice').value,reason=$('gm-size-reason').value.trim(),actor=view?.gmOpponentSize?.actor;
+ if(!actor||!reason)return;operate({type:'gm-opponent-size',actor,size,reason});
+};
 $('gm-condition-form').onsubmit=e=>{
  e.preventDefault();const value=$('gm-condition-choice').value,reason=$('gm-condition-reason').value.trim();
  if(!value||!reason)return;

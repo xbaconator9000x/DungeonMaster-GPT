@@ -29,6 +29,16 @@
 <button>Start encounter</button>
 </form>
 <div id="controls"></div>
+<form id="gm-size-form" hidden>
+<fieldset><legend>GM opponent size review</legend>
+<p id="gm-size-current"></p>
+<label for="gm-size-choice">Creature size</label>
+<select id="gm-size-choice" required><option value="unknown">Unknown (no shove)</option><option value="tiny">Tiny</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large (footprint not supported)</option><option value="huge">Huge (footprint not supported)</option><option value="gargantuan">Gargantuan (footprint not supported)</option></select>
+<label for="gm-size-reason">Reason (private to GM)</label>
+<input id="gm-size-reason" type="text" maxlength="200" required autocomplete="off">
+<button>Record opponent size</button>
+</fieldset>
+</form>
 <form id="gm-condition-form" hidden>
 <fieldset><legend>GM condition ruling</legend>
 <label for="gm-condition-choice">Condition change</label>

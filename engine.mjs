@@ -257,7 +257,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    if(a.helpAgainst!==undefined)check(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&a.control==="player"&&s.combat?.order.includes(id)&&s.combat.order.includes(a.helpAgainst)&&s.actors[a.helpAgainst]?.control==="enemy","invalid reviewed combat Help");
    if(a.manualActions)check(Array.isArray(a.manualActions)&&a.manualActions.length<=100&&a.manualActions.every(x=>words(x.name,100)&&words(x.description)&&["action","bonus","reaction","free","manual"].includes(x.economy)),"invalid manual actions");
   }
-  if(s.combat){const c=s.combat;check(int(c.round,1,100000)&&int(c.index,0,c.order.length-1)&&new Set(c.order).size===c.order.length&&c.order.every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])),"invalid initiative");check(c.economy&&typeof c.economy.action==="boolean"&&typeof c.economy.bonus==="boolean"&&int(c.economy.move,0,1000),"invalid action economy");if(c.group){const g=c.group,t=turnGroup(s);check(t&&t.owner===g.owner&&JSON.stringify(t.ids)===JSON.stringify(g.ids)&&Array.isArray(g.done)&&new Set(g.done).size===g.done.length&&g.done.every(id=>g.ids.includes(id))&&!g.done.includes(c.order[c.index])&&g.ids.every(id=>g.economies[id]&&typeof g.economies[id].action==="boolean"&&typeof g.economies[id].bonus==="boolean"&&int(g.economies[id].move,0,1000)),"invalid shared turn")}if(c.pending){const p=c.pending;check(Array.isArray(p.reactors)&&p.reactors.length>0&&new Set(p.reactors).size===p.reactors.length&&p.reactors.every(id=>c.order.includes(id)&&c.reactions[id]),"invalid pending reaction actors");if(p.type==="deflect"){check(p.attacker===c.order[c.index]&&c.order.includes(p.target)&&p.attack&&p.reactors.every(id=>deflectors(s,s.actors[p.attacker],s.actors[p.target]).includes(id)),"invalid deflect pending");attackReady(s,s.actors[p.attacker],s.actors[p.target],p.attack)}else check(p.type==="opportunity"&&p.mover===c.order[c.index]&&Array.isArray(p.path)&&p.path.length>0,"invalid pending opportunity");}}
+  if(s.combat){const c=s.combat;check(int(c.round,1,100000)&&int(c.index,0,c.order.length-1)&&new Set(c.order).size===c.order.length&&c.order.every(id=>Object.hasOwn(s.actors,id)&&onMap(s,s.actors[id])),"invalid initiative");check(c.economy&&typeof c.economy.action==="boolean"&&typeof c.economy.bonus==="boolean"&&int(c.economy.move,0,1000),"invalid action economy");if(c.group){const g=c.group,t=turnGroup(s);check(t&&t.owner===g.owner&&JSON.stringify(t.ids)===JSON.stringify(g.ids)&&Array.isArray(g.done)&&new Set(g.done).size===g.done.length&&g.done.every(id=>g.ids.includes(id))&&!g.done.includes(c.order[c.index])&&g.ids.every(id=>g.economies[id]&&typeof g.economies[id].action==="boolean"&&typeof g.economies[id].bonus==="boolean"&&int(g.economies[id].move,0,1000)),"invalid shared turn")}if(c.pending){const p=c.pending;if(p.type==="shove")check(localShovePending(s,p),"invalid reviewed shove pending");else{check(Array.isArray(p.reactors)&&p.reactors.length>0&&new Set(p.reactors).size===p.reactors.length&&p.reactors.every(id=>c.order.includes(id)&&c.reactions[id]),"invalid pending reaction actors");if(p.type==="deflect"){check(p.attacker===c.order[c.index]&&c.order.includes(p.target)&&p.attack&&p.reactors.every(id=>deflectors(s,s.actors[p.attacker],s.actors[p.target]).includes(id)),"invalid deflect pending");attackReady(s,s.actors[p.attacker],s.actors[p.target],p.attack)}else check(p.type==="opportunity"&&p.mover===c.order[c.index]&&Array.isArray(p.path)&&p.path.length>0,"invalid pending opportunity");}}}
   check(Array.isArray(s.events)&&s.events.length===s.revision&&s.events.every((e,i)=>e.revision===i+1),"event sequence invalid");
   return s;
  }
@@ -715,6 +715,31 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(!a||a.control!=="player"||a.pet||a.level!==1||a.characterPlan?.profile!=="srd-level-one"||!["fighter","rogue","wizard","cleric"].includes(a.class)||a.feats?.includes("tavern-brawler")||a.characterPlan?.choices?.class?.fightingStyle==="unarmed-fighting")return null;
   return {name:"Unarmed Strike",bonus:a.ability.str+a.proficiency,fixedDamage:1,mod:a.ability.str,range:5,type:"bludgeoning",melee:true};
  }
+  const creatureSizes=["tiny","small","medium","large","huge","gargantuan"];
+ function localOpponentSize(s){
+  const t=s.actors.sentinel;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||s.combat?.pending||t?.control!=="enemy"||t.hp<=0||!onMap(s,t))return null;
+  const recorded=s.events.findLast(e=>e.command?.type==="localOpponentSize"&&e.command.actor===t.id);
+  return {actor:t.id,name:t.name,size:creatureSizes.includes(t.size)&&recorded?.command.size===t.size?t.size:"unknown"};
+ }
+ // Only the original one-cell grid is reviewed. Explicitly recorded larger
+ // creatures remain ineligible; the engine cannot model their footprints yet.
+ function localShoveLegal(s,a,t){
+  const c=s.combat,as=creatureSizes.indexOf(a?.size),ts=creatureSizes.indexOf(t?.size);
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!ordinaryUnarmed(a)||!t||t.control!=="enemy"||t.id!=="sentinel"||!c||c.order[c.index]!==a.id||!c.order.includes(t.id)||!capable(a)||!onMap(s,a)||!onMap(s,t)||t.hp<=0||t.death.dead||as<0||as>2||ts<0||ts>2||ts>as+1||has(t,"prone")||t.conditionImmunities?.includes("prone"))return false;
+  const recorded=s.events.findLast(e=>e.command?.type==="localOpponentSize"&&e.command.actor===t.id);
+  if(recorded?.command.size!==t.size||distance3(s,a.pos,t.pos)>5||elevation(s,a.pos)!==elevation(s,t.pos))return false;
+  const cov=coverBetween(s,a.pos,t.pos);
+  return !cov.total&&cov.visible&&!cov.cover;
+ }
+ function localShoveTargets(s,id){
+  const a=s.actors[id],c=s.combat,t=s.actors.sentinel;
+  return c&&!c.pending&&c.economy.action&&localShoveLegal(s,a,t)?[{target:t.id,targetName:t.name}]:[];
+ }
+ function localShovePending(s,p){
+  const c=s.combat,a=s.actors[p.attacker],t=s.actors[p.target];
+  return p.type==="shove"&&Object.keys(p).every(k=>["type","attacker","target","reactors","dc"].includes(k))&&Array.isArray(p.reactors)&&p.reactors.length===1&&p.reactors[0]===p.target&&c.economy.action===false&&localShoveLegal(s,a,t)&&p.dc===8+a.ability.str+a.proficiency;
+ }
  function localUnarmedTargets(s,id){
   const a=s.actors[id],c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!ordinaryUnarmed(a)||!c||c.pending||c.order[c.index]!==id||!c.economy.action||!onMap(s,a)||!capable(a))return [];
@@ -739,6 +764,12 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
+ function savingThrowDetails(s,a,ability,dc,rollMode=0,origin){
+  if(["str","dex"].includes(ability)&&has(a,"stunned","paralyzed","unconscious"))return {success:false,automaticFailure:true};
+  check(!origin||point(s,origin),"invalid save origin");const cover=ability==="dex"&&origin?coverBetween(s,origin,a.pos).cover:0;
+  const mode=modeWith(rollMode,ability==="dex"&&dodgeActive(a),ability==="dex"&&has(a,"restrained")),r=d20(mode),extra=bless(s,a.id),proficiency=a.saveProficiencies?.includes(ability)?a.proficiency:0,total=r.value+(a.saveModifiers?.[ability]??a.ability[ability]+(a.pet?.kind==="steel-defender"?a.proficiency:proficiency))+extra+cover;
+  return {...r,mode,extra,proficiency,cover,total,success:total>=dc};
+ }
  function weaponAttack(s,a,t,cmd,deflected=false,reviewedProfile=null){
   const attack=reviewedProfile??(cmd.type==="opportunity"?meleeOption(a):cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId));check(attack,"unknown or unavailable attack");if(cmd.type==="opportunity"&&cmd.attackId!==undefined)check(cmd.attackId===attack.id,"invalid opportunity attack selection");const dist=distance3(s,a.pos,t.pos);
   const geometryCover=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
@@ -783,7 +814,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   validate(input);check(cmd.expectedRevision===input.revision,"stale save");check(typeof cmd.id==="string"&&cmd.id.length>0&&!input.events.some(e=>e.id===cmd.id),"duplicate/missing command id");
   const s=copy(input),c=s.combat,details={};const a=cmd.actor?entity(s,cmd.actor):null;
   if(a?.pet&&["move","moveTo","exploreTo","attack","dash","dodge","disengage","stand","endTurn","opportunity","petRepair","check","door","shortRest","longRest"].includes(cmd.type))check(cmd.playerApproved===true,"owned companion needs player choice");if(a?.pet&&["cast","potion","secondWind"].includes(cmd.type))fail("pet action requires its own reviewed rules");
-  if(c?.pending)check(cmd.type===(c.pending.type==="deflect"?"deflectAttack":"opportunity"),"resolve pending reaction before continuing");
+  if(c?.pending)check(cmd.type===(c.pending.type==="shove"?"localShoveSave":c.pending.type==="deflect"?"deflectAttack":"opportunity"),"resolve pending reaction before continuing");
   const rest=localRestState(s);
   if(rest)check(["shortRest","longRest","closeLocalRest"].includes(cmd.type),"close the reviewed rest before continuing");
   if(localPlayerSeats&&s.localPlayerSeats==="two-reviewed-pcs-v1"&&["shortRest","longRest"].includes(cmd.type)){
@@ -878,6 +909,21 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     else{const path=pending.path;c.pending=null;Object.assign(details,advancePath(s,mover,path,true))}
     break
    }
+   case "localOpponentSize":{
+    const choice=localOpponentSize(s);check(cmd.dmApproved===true&&choice?.actor===cmd.actor&&["unknown",...creatureSizes].includes(cmd.size)&&cmd.size!==choice.size&&words(cmd.reason,200)&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","size","reason","dmApproved"].includes(k)),"reviewed opponent size unavailable");
+    if(cmd.size==="unknown")delete a.size;else a.size=cmd.size;details.size=cmd.size;break
+   }
+   case "localShove":{
+    check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved"].includes(k))&&localShoveTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed shove unavailable");
+    spend(c,"action");c.pending={type:"shove",attacker:a.id,target:cmd.target,reactors:[cmd.target],dc:8+a.ability.str+a.proficiency};details.pending=true;break
+   }
+   case "localShoveSave":{
+    const p=c?.pending;
+    check(p?.type==="shove"&&localShovePending(s,p)&&a?.id===p.target&&cmd.dmApproved===true&&["str","dex"].includes(cmd.ability)&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","ability","dmApproved"].includes(k)),"reviewed shove save unavailable");
+    const result=savingThrowDetails(s,a,cmd.ability,p.dc);
+    if(!result.success)a.conditions.push("prone");
+    Object.assign(details,{...result,attacker:p.attacker,target:p.target,ability:cmd.ability,dc:p.dc,shoved:!result.success});c.pending=null;break
+   }
    case "localUnarmedStrike":{
     check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved"].includes(k))&&localUnarmedTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed unarmed strike unavailable");
     spend(c,"action");Object.assign(details,weaponAttack(s,a,entity(s,cmd.target),{},false,ordinaryUnarmed(a)));break
@@ -916,7 +962,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty;if(item.kitUses!==undefined)item.kitUses+=cmd.qty*10}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");const target=t.inventory.find(i=>i.id===cmd.item);check(item.kitUses===undefined&&target?.kitUses===undefined,"review charged healer kit transfers separately");item.qty-=cmd.qty;if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
 
-   case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");if(["str","dex"].includes(cmd.ability)&&has(a,"stunned","paralyzed","unconscious")){details.success=false;details.automaticFailure=true;break}check(!cmd.origin||point(s,cmd.origin),"invalid save origin");const cover=cmd.ability==="dex"&&cmd.origin?coverBetween(s,cmd.origin,a.pos).cover:0;const mode=modeWith(cmd.mode??0,cmd.ability==="dex"&&dodgeActive(a),cmd.ability==="dex"&&has(a,"restrained")),r=d20(mode),extra=bless(s,a.id),proficiency=a.saveProficiencies?.includes(cmd.ability)?a.proficiency:0,total=r.value+(a.saveModifiers?.[cmd.ability]??a.ability[cmd.ability]+(a.pet?.kind==="steel-defender"?a.proficiency:proficiency))+extra+cover;Object.assign(details,{...r,mode,extra,proficiency,cover,total,success:total>=cmd.dc});break}
+   case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");Object.assign(details,savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode??0,cmd.origin));break}
    case "cast":{
     const {spell,level,cantrip,mod,ids,ts}=castReady(s,a,cmd);
     spend(c,spell==="healing-word"?"bonus":"action");if(!cantrip){a.slots[level]--;c.economy.slotSpent=true}details.spell=spell;details.level=level;
@@ -1027,7 +1073,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function propose(s,id){
   validate(s);const a=entity(s,id),c=s.combat;check(c&&!playerControlled(a),"NPC turns only");
   const command=(type,extra={})=>({type,actor:id,id:"npc-"+s.revision+"-"+id,expectedRevision:s.revision,...extra});
-  if(c.pending){check(c.pending.reactors[0]===id,"not current reaction");return command("opportunity",{choice:"attack"})}check(c.order[c.index]===id,"not current turn");
+  if(c.pending){check(c.pending.type!=="shove","human GM must choose the reviewed shove save");check(c.pending.reactors[0]===id,"not current reaction");return command("opportunity",{choice:"attack"})}check(c.order[c.index]===id,"not current turn");
   if(!capable(a))return command("endTurn");if(has(a,"prone")&&speed(a)>0&&c.economy.move>=Math.floor(speed(a)/2))return command("stand");if(a.class==="fighter"&&a.resources?.secondWind?.current>0&&a.hp/a.maxHp<0.5&&c.economy.bonus)return command("secondWind");
   const foes=Object.values(s.actors).filter(t=>t.hp>0&&c.order.includes(t.id)&&(a.control==="enemy"?t.control!=="enemy":t.control==="enemy")).sort((x,y)=>distance(a.pos,x.pos)-distance(a.pos,y.pos)||x.id.localeCompare(y.id));
   const allies=Object.values(s.actors).filter(t=>t.control!=="enemy"&&!t.death.dead&&c.order.includes(t.id)).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
@@ -1045,5 +1091,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
