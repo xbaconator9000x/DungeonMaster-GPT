@@ -709,6 +709,17 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
    ["poisoned","prone","blinded"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
+ // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
+ // silently substitute this profile for a class/feat-specific unarmed feature.
+ function ordinaryUnarmed(a){
+  if(!a||a.control!=="player"||a.pet||a.level!==1||a.characterPlan?.profile!=="srd-level-one"||!["fighter","rogue","wizard","cleric"].includes(a.class)||a.feats?.includes("tavern-brawler")||a.characterPlan?.choices?.class?.fightingStyle==="unarmed-fighting")return null;
+  return {name:"Unarmed Strike",bonus:a.ability.str+a.proficiency,fixedDamage:1,mod:a.ability.str,range:5,type:"bludgeoning",melee:true};
+ }
+ function localUnarmedTargets(s,id){
+  const a=s.actors[id],c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!ordinaryUnarmed(a)||!c||c.pending||c.order[c.index]!==id||!c.economy.action||!onMap(s,a)||!capable(a))return [];
+  return c.order.map(x=>s.actors[x]).filter(t=>hostile(a,t)&&t.hp>0&&!t.death.dead&&onMap(s,t)&&distance3(s,a.pos,t.pos)<=5&&!coverBetween(s,a.pos,t.pos).total&&!deflectors(s,a,t).length).map(t=>({target:t.id,targetName:t.name}));
+ }
  // Reviewed own-turn posture choices. These use actual speed, not the
  // remaining movement budget, so dropping is free even after movement.
  function localPostureState(s,id){
@@ -728,8 +739,8 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
- function weaponAttack(s,a,t,cmd,deflected=false){
-  const attack=cmd.type==="opportunity"?meleeOption(a):cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId);check(attack,"unknown or unavailable attack");if(cmd.type==="opportunity"&&cmd.attackId!==undefined)check(cmd.attackId===attack.id,"invalid opportunity attack selection");const dist=distance3(s,a.pos,t.pos);
+ function weaponAttack(s,a,t,cmd,deflected=false,reviewedProfile=null){
+  const attack=reviewedProfile??(cmd.type==="opportunity"?meleeOption(a):cmd.attackId===undefined?a.attack:optionsFor(a).find(x=>x.id===cmd.attackId));check(attack,"unknown or unavailable attack");if(cmd.type==="opportunity"&&cmd.attackId!==undefined)check(cmd.attackId===attack.id,"invalid opportunity attack selection");const dist=distance3(s,a.pos,t.pos);
   const geometryCover=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&t.id!==a.id&&!t.death.dead&&dist<=(attack.longRange??attack.range)&&!geometryCover.total,"target invalid/out of range or total cover");
   check([0,2,5].includes(cmd.cover??0),"invalid cover");const ranged=attack.melee===false||(attack.range>10&&!attack.melee),cover=Math.max(geometryCover.cover,cmd.cover??0),heightBonus=highGround(s,a.pos,t.pos,ranged);const mode=attackRollMode(s,a,t,cmd.mode??0,ranged,!!a.sapUntil||!geometryCover.visible||dist>attack.range||deflected);delete a.sapUntil;
   const r=d20(mode),blessBonus=bless(s,a.id),total=r.value+attack.bonus+blessBonus+heightBonus,hit=r.value===20||(r.value!==1&&total>=t.ac+cover);const critical=hit&&(r.value===20||(distance3(s,a.pos,t.pos)<=5&&has(t,"paralyzed","unconscious")));let dealt=0,raw=0,dice=[],concentration=null;
@@ -866,6 +877,10 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     else if(pending.reactors.length){details.pending=copy(pending)}
     else{const path=pending.path;c.pending=null;Object.assign(details,advancePath(s,mover,path,true))}
     break
+   }
+   case "localUnarmedStrike":{
+    check(cmd.playerApproved===true&&a&&Object.keys(cmd).every(k=>["id","expectedRevision","type","actor","target","playerApproved"].includes(k))&&localUnarmedTargets(s,a.id).some(t=>t.target===cmd.target),"reviewed unarmed strike unavailable");
+    spend(c,"action");Object.assign(details,weaponAttack(s,a,entity(s,cmd.target),{},false,ordinaryUnarmed(a)));break
    }
    case "attack":{active(s,a.id);petActionAllowed(s,a,"attack");const t=entity(s,cmd.target);attackReady(s,a,t,cmd);spendAttack(c,a);const reactors=c.order.includes(t.id)?deflectors(s,a,t):[];if(reactors.length){c.pending={type:"deflect",attacker:a.id,target:t.id,reactors,attack:{...(cmd.attackId!==undefined?{attackId:cmd.attackId}:{}),cover:cmd.cover??0,mode:cmd.mode??0}};details.pending=copy(c.pending)}else Object.assign(details,weaponAttack(s,a,t,cmd));break}
    case "deflectAttack":{check(c?.pending?.type==="deflect"&&a?.id===c.pending.reactors[0]&&cmd.playerApproved===true&&["deflect","decline"].includes(cmd.choice),"wrong Deflect Attack decision");const q=c.pending,attacker=entity(s,q.attacker),target=entity(s,q.target);check(deflectors(s,attacker,target).includes(a.id),"Deflect Attack no longer legal");if(cmd.choice==="deflect"){c.reactions[a.id]=false;c.pending=null;details.deflected=true;Object.assign(details,weaponAttack(s,attacker,target,q.attack,true))}else{q.reactors.shift();if(q.reactors.length)details.pending=copy(q);else{c.pending=null;Object.assign(details,weaponAttack(s,attacker,target,q.attack))}}break}
@@ -1030,5 +1045,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

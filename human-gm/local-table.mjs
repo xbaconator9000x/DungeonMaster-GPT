@@ -92,6 +92,7 @@ function recoveryChoices(e,s,a){
  };
 }
 const revealedAttacks=(e,s,actor)=>revealedSentinel(s)?e.localPlayerAttacks(s,actor).filter(t=>t.target==='sentinel'):[];
+const seatUnarmed=(e,s,actor)=>revealedSentinel(s)?e.localUnarmedTargets(s,actor).filter(t=>t.target==='sentinel'):[];
 const seatHelp=(e,s,actor)=>revealedSentinel(s)?e.localHelpTargets(s,actor).filter(t=>t.target==="sentinel"):[];
 const seatFirstAid=(e,s,actor)=>e.localFirstAidTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
 const seatHealerKit=(e,s,actor)=>e.localHealerKitTargets(s,actor).filter(t=>sharedAllies(s,actor).includes(t.target));
@@ -130,7 +131,7 @@ const viewFor=(e,s,actor)=>{
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(ownTurn&&c.pending?{reaction:c.pending.type==='deflect'?'deflect':'opportunity',...(c.pending.type==='opportunity'&&c.pending.mover==='sentinel'&&revealedSentinel(s)?{opportunityAttack:true}:{})}:{}),
-   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,dropProne:e.localPostureState(s,a.id).dropProne,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
+   ...(ownTurn&&!c.pending?{movement:a.hp>0?c.economy.move:0,...(c.economy.disengaged&&a.hp>0?{disengaged:true}:{}),steps:seatSteps(e,s,a,false),action:a.hp>0&&c.economy.action,bonus:a.hp>0&&c.economy.bonus,dodge:e.localDodgeState(s,a.id).available,dropProne:e.localPostureState(s,a.id).dropProne,help:seatHelp(e,s,actor),firstAid:seatFirstAid(e,s,actor),healerKit:seatHealerKit(e,s,actor),allyPotions:seatPotions(e,s,actor),recovery:recoveryChoices(e,s,a),attacks:revealedAttacks(e,s,actor),unarmed:seatUnarmed(e,s,actor),spells:seatSpells(e,s,actor)}:{}),
   }:null};
 };
 async function body(req){
@@ -357,6 +358,13 @@ export function createLocalHumanTable(options){
    if(!choice)denied(409,'That spell is unavailable.');
    return {...turn,type:'cast',spell:choice.spell,level:choice.level,...(choice.spell==='magic-missile'?{targets:Array(choice.level+2).fill(choice.target)}:{target:choice.target})};
   }
+  if(input.type==='unarmed-strike'){
+   if(actor.gm)denied(403,'Only the assigned player may choose an unarmed strike.');
+   if(Object.keys(input).some(k=>!['type','actor','target','id','expectedRevision'].includes(k)))denied(400,'The engine determines unarmed attack modifiers and damage.');
+   if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
+   if(!seatUnarmed(e,s,a.id).some(t=>t.target===input.target))denied(409,'That unarmed strike is unavailable.');
+   return {...turn,type:'localUnarmedStrike',target:input.target};
+  }
   if(input.type==='attack'&&!actor.gm){
    if(input.target!=='sentinel'||!revealedSentinel(s))denied(403,'That target has not been shared with your seat.');
    if(['mode','cover','roll','bonus','damage'].some(key=>Object.hasOwn(input,key)))denied(400,'Attack modifiers and rolls are determined by the engine.');
@@ -394,7 +402,7 @@ export function createLocalHumanTable(options){
      const checked=load();validateSeats(checked);
      if(checked.revision!==next.revision||checked.events.at(-1)?.id!==cmd.id)denied(500,'Saved action could not be verified.');
      const reaction=cmd.type==='opportunity'&&cmd.choice==='attack'?checked.events.at(-1).details.attack:null;
-     const attack=cmd.type==='attack'&&!actor.gm?checked.events.at(-1).details:null;
+     const attack=['attack','localUnarmedStrike'].includes(cmd.type)&&!actor.gm?checked.events.at(-1).details:null;
      const spell=cmd.type==='cast'&&!actor.gm?checked.events.at(-1).details:null;
      const spellResult=spell?{spell:spell.spell,level:spell.level,...(['cure-wounds','healing-word'].includes(spell.spell)?{healed:checked.actors[spell.target].hp-s.actors[spell.target].hp,...(spell.target===cmd.actor?{hp:spell.hp}:{targetName:checked.actors[spell.target].name})}:spell.spell==='fire-bolt'?{hit:spell.hit,critical:spell.critical,damage:spell.damage,total:spell.total}:spell.spell==='bless'?{concentrating:true,replaced:!!s.actors[cmd.actor].concentration,expiresRound:checked.actors[cmd.actor].concentration.expiresRound,...(spell.targets.length>1?{targetCount:spell.targets.length}:{})}:{damage:spell.hits.reduce((n,h)=>n+h.damage,0),darts:cmd.level+2})}:null;
      const potion=cmd.type==='localAdministerPotion'&&!actor.gm?checked.events.at(-1).details:null;
