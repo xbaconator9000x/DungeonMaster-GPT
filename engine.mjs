@@ -707,7 +707,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending)return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
-   ["poisoned","prone","blinded"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
+   ["poisoned","prone","blinded","restrained"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
