@@ -528,7 +528,8 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     const c=s.combat;active(s,a.id);check(a.spells.includes(cmd.spell),"spell not prepared");const ref=a.ruleRefs?.find(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell);if(ref)reviewedReference(s.rules??policy.defaultProfile(),ref,"spell:"+cmd.spell);check(!a.unresolvedRuleRefs?.some(x=>policy.canonicalKey(x.key)==="spell:"+cmd.spell),"spell source unresolved");check(["cure-wounds","healing-word","magic-missile","fire-bolt","bless"].includes(cmd.spell),"spell unsupported");
     const spell=cmd.spell,level=cmd.level??(spell==="fire-bolt"?0:1),cantrip=spell==="fire-bolt",mod=a.ability[a.spellAbility??"int"];check(Number.isInteger(mod),"invalid spell ability");
     check(cantrip?level===0:int(level,1,9)&&a.slots[level]>0&&!c.economy.slotSpent,"slot unavailable");
-    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
+    const ids=cmd.targets??[cmd.target];check(Array.isArray(ids)&&ids.length>0,"targets required");
+    check(!["healing-word","magic-missile"].includes(spell)||!has(a,"blinded"),"spell requires a target the caster can see");const ts=ids.map(id=>entity(s,id));const reach=spell==="cure-wounds"?5:spell==="healing-word"?60:spell==="bless"?30:120;
     for(const t of ts){const cov=coverBetween(s,a.pos,t.pos);check(onMap(s,t)&&!t.death.dead&&distance3(s,a.pos,t.pos)<=reach&&!cov.total&&(spell==="fire-bolt"||cov.visible),"target invalid/out of range or total cover")}
     const economyKey=spell==="healing-word"?"bonus":"action";check(c.economy[economyKey],"resource unavailable: "+economyKey);
     return {spell,level,cantrip,mod,ids,ts};
@@ -584,7 +585,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  const localGmAttacks=(s,id)=>localSeatAttacks(s,id,false);
  const localPlayerAttacks=(s,id)=>localSeatAttacks(s,id,true);
 
- function deflectors(s,a,t){return s.combat.order.filter(id=>{const p=entity(s,id);return p.pet?.kind==="steel-defender"&&p.id!==t.id&&p.id!==a.id&&capable(p)&&s.combat.reactions[id]&&distance3(s,p.pos,a.pos)<=5&&sight(s,p.pos,a.pos)&&hostile(p,a)})}
+ function deflectors(s,a,t){return s.combat.order.filter(id=>{const p=entity(s,id);return p.pet?.kind==="steel-defender"&&p.id!==t.id&&p.id!==a.id&&capable(p)&&!has(p,"blinded")&&s.combat.reactions[id]&&distance3(s,p.pos,a.pos)<=5&&sight(s,p.pos,a.pos)&&hostile(p,a)})}
  function turnGroup(s){const c=s.combat;if(!c)return null;const id=c.order[c.index],owner=s.actors[id].pet?.owner??id;const ids=c.order.filter(x=>x===owner||s.actors[x].pet?.owner===owner);return ids.length>1?{owner,ids}:null}
  function focusTurn(s,id){const c=s.combat,g=c?.group;check(g&&g.ids.includes(id)&&!g.done.includes(id)&&!c.pending,"actor is not available in shared turn");g.economies[c.order[c.index]]=copy(c.economy);c.index=c.order.indexOf(id);c.economy=copy(g.economies[id]);}
  function beginGroup(s){const c=s.combat,t=turnGroup(s);delete c.group;if(!t||c.order[c.index]!==t.owner)return;const economies={};for(const id of t.ids){const a=entity(s,id);economies[id]={action:true,bonus:true,move:speed(a),slotSpent:false};if(id!==t.owner){a.dodging=false;c.reactions[id]=true;for(const x of Object.values(s.actors))if(x.sapUntil?.actor===id&&c.round>=x.sapUntil.round)delete x.sapUntil;}}c.group={...t,economies,done:[]};}
@@ -706,7 +707,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending)return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
-   ["poisoned","prone"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
+   ["poisoned","prone","blinded"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
  // Reviewed own-turn posture choices. These use actual speed, not the
  // remaining movement budget, so dropping is free even after movement.
@@ -723,7 +724,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   for(const x of help)delete x.helpAgainst;
   return result;
  }
- function attackMode(s,a,t,mode,ranged=false,extraDis=false,help=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,help||has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
+ function attackMode(s,a,t,mode,ranged=false,extraDis=false,help=false){const close=ranged&&Object.values(s.actors).some(p=>onMap(s,p)&&hostile(a,p)&&capable(p)&&!has(p,"blinded")&&distance3(s,a.pos,p.pos)<=5&&sight(s,p.pos,a.pos));return modeWith(mode,help||has(t,"blinded","restrained","stunned","paralyzed","unconscious")||(has(t,"prone")&&distance3(s,a.pos,t.pos)<=5),extraDis||has(a,"blinded","poisoned","prone","restrained")||(has(t,"prone")&&distance3(s,a.pos,t.pos)>5)||(dodgeActive(t)&&!has(t,"blinded")&&sight(s,t.pos,a.pos))||close)}
  function attackSpec(a){check(a&&words(a.name,100)&&int(a.bonus,-10,25)&&(a.fixedDamage===undefined?int(a.dice,1,20)&&int(a.sides,2,20):int(a.fixedDamage,0,20))&&int(a.mod,-10,25)&&int(a.range,5,300)&&words(a.type,40)&&(a.longRange===undefined||a.melee===false&&int(a.longRange,a.range,1000)),"invalid attack");return a}
  function optionsFor(a){return a.attackOptions??[a.attack]}
  function meleeOption(a){return optionsFor(a).find(x=>x.melee===true||x.melee!==false&&x.range<=10)}
@@ -744,7 +745,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }return {reachable:false,cost:null,path:[],remaining:max,revision:s.revision}
  }
 
- function eligibleReactor(s,r,a,p){const reach=r.pet?.actionPolicy==="no-attack"?0:meleeOption(r)?.range??0;return reach>0&&hostile(r,a)&&capable(r)&&s.combat.reactions[r.id]&&sight(s,r.pos,a.pos)&&distance3(s,r.pos,a.pos)<=reach&&distance3(s,r.pos,p)>reach}
+ function eligibleReactor(s,r,a,p){const reach=r.pet?.actionPolicy==="no-attack"?0:meleeOption(r)?.range??0;return reach>0&&hostile(r,a)&&capable(r)&&!has(r,"blinded")&&s.combat.reactions[r.id]&&sight(s,r.pos,a.pos)&&distance3(s,r.pos,a.pos)<=reach&&distance3(s,r.pos,p)>reach}
  function advancePath(s,a,path,skipFirst=false){
   const c=s.combat;let moved=0;
   for(let i=0;i<path.length;i++){const p=path[i],cost=stepCost(s,a,p);check(c.economy.move>=cost,"movement exceeded");

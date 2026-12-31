@@ -237,7 +237,7 @@ export function createLocalHumanTable(options){
   }
   if(input.type==='gm-condition'){
    if(!actor.gm)denied(403,'Only the GM may adjudicate a condition.');
-   if(Object.keys(input).some(key=>!['type','id','expectedRevision','actor','condition','change','reason'].includes(key))||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200||!['poisoned','prone'].includes(input.condition)||!['apply','remove'].includes(input.change))denied(400,'Choose a reviewed condition and enter its reason.');
+   if(Object.keys(input).some(key=>!['type','id','expectedRevision','actor','condition','change','reason'].includes(key))||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200||!['poisoned','prone','blinded'].includes(input.condition)||!['apply','remove'].includes(input.change))denied(400,'Choose a reviewed condition and enter its reason.');
    if(!e.localConditionChoices(s).some(q=>q.actor===input.actor&&q.condition===input.condition&&q.change===input.change))denied(409,'That condition change is unavailable.');
    return {...base,type:'localCondition',actor:input.actor,condition:input.condition,change:input.change,reason:input.reason.trim(),dmApproved:true};
   }
