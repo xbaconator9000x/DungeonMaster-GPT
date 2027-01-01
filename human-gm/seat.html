@@ -48,6 +48,17 @@
 <button>Record condition ruling</button>
 </fieldset>
 </form>
+<form id="gm-save-form" hidden>
+<fieldset><legend>GM saving throw</legend>
+<label for="gm-save-target">Creature</label><select id="gm-save-target" required></select>
+<label for="gm-save-ability">Ability</label><select id="gm-save-ability"><option value="str">Strength</option><option value="dex">Dexterity</option><option value="con">Constitution</option><option value="int">Intelligence</option><option value="wis">Wisdom</option><option value="cha">Charisma</option></select>
+<label for="gm-save-dc">Difficulty class (DC)</label><input id="gm-save-dc" type="number" value="15" min="1" max="40" required>
+<label for="gm-save-mode">Additional roll advantage/disadvantage</label><select id="gm-save-mode"><option value="0">Normal</option><option value="1">Advantage</option><option value="-1">Disadvantage</option></select>
+<label for="gm-save-reason">Reason (private to GM)</label><input id="gm-save-reason" type="text" maxlength="200" required autocomplete="off">
+<button>Roll saving throw</button>
+<p id="gm-save-result" role="status" aria-live="polite"></p>
+</fieldset>
+</form>
 </section>
 <section id="map-panel" aria-labelledby="map-title">
 <h3 id="map-title">Scene map</h3>

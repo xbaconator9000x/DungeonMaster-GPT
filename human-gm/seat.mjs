@@ -55,13 +55,14 @@ function drawBoard(board,choices=[],actor,gmMap){
   const label=document.createElement('li');label.textContent=t.name+(t.kind==='self'?' (you)':'')+' · Column '+(t.x+1)+', row '+(t.y+1);legend.append(label);
  }
 }
+const saveLabel=d=>d.automaticFailure?'Automatic failure (no roll).':(d.success?'Success.':'Failure.')+' Rolls '+d.dice.join(', ')+'; total '+d.total+' / DC '+d.dc+'.';
 function clear(){
  generation++;token='';view=null;busy=false;polling=false;roster='';
  $('table').hidden=true;$('join').hidden=false;
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -112,6 +113,15 @@ function render(v){
  }
  if([...conditionSelect.options].some(o=>o.value===previousChoice))conditionSelect.value=previousChoice;
  if(!gm)$('gm-condition-reason').value='';
+ const saveTargets=gm?v.gmSavingThrowTargets??[]:[],saveSelect=$('gm-save-target'),previousSave=saveSelect.value;
+ $('gm-save-form').hidden=!saveTargets.length;saveSelect.replaceChildren();
+ for(const q of saveTargets){const option=document.createElement('option');option.value=q.actor;option.textContent=q.actorName;saveSelect.append(option);}
+ if([...saveSelect.options].some(o=>o.value===previousSave))saveSelect.value=previousSave;
+ if(!gm){$('gm-save-reason').value='';put('gm-save-result','');}
+ else if(c){const start=s.events.findLastIndex(e=>e.command?.type==='start'),last=start<0?null:s.events.slice(start+1).findLast(e=>e.command?.type==='localGmSavingThrow');
+  put('gm-save-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.command.ability.toUpperCase()+' save · '+saveLabel(last.details):'');}
+ else put('gm-save-result','');
+
  if(gm&&!c){
   const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
   const key=JSON.stringify(actors.map(a=>[a.id,a.name]));
@@ -181,9 +191,10 @@ async function operate(action){
    const potion=r.potionResult,potionFeedback=potion?"Restored "+potion.healed+" HP to "+potion.targetName+". Potions left: "+potion.remaining+".":null;
    const kit=r.healerKitResult,kitFeedback=kit?kit.targetName+" is stable at 0 HP. Healer kit: "+kit.remaining+" uses left.":null;
    const aid=r.firstAidResult,aidFeedback=aid?'First Aid: '+(aid.success?aid.targetName+' is stable at 0 HP.':'Check failed.')+' Roll total '+aid.total+' / DC '+aid.dc+'.':null;
+   if(action?.type==='gm-saving-throw')$('gm-save-reason').value='';
    if(action?.type==='gm-condition')$('gm-condition-reason').value='';
    if(action?.type==='gm-opponent-size')$('gm-size-reason').value='';
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
@@ -206,5 +217,9 @@ $('gm-condition-form').onsubmit=e=>{
  e.preventDefault();const value=$('gm-condition-choice').value,reason=$('gm-condition-reason').value.trim();
  if(!value||!reason)return;
  const [actor,condition,change]=JSON.parse(value);operate({type:'gm-condition',actor,condition,change,reason});
+};
+$('gm-save-form').onsubmit=e=>{
+ e.preventDefault();const actor=$('gm-save-target').value,ability=$('gm-save-ability').value,dc=Number($('gm-save-dc').value),mode=Number($('gm-save-mode').value),reason=$('gm-save-reason').value.trim();
+ if(!actor||!reason)return;operate({type:'gm-saving-throw',actor,ability,dc,mode,reason});
 };
 setInterval(()=>{if(view)operate();},700);

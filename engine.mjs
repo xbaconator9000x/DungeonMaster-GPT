@@ -714,6 +714,13 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   return candidates.filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
    conditions.flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
+ // GM-directed saves are bounded to a reviewed live encounter and use the
+ // authoritative save calculation, without spending actions or applying effects.
+ function localGmSavingThrowTargets(s){
+  const c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending||localRestState(s))return [];
+  return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).map(a=>({actor:a.id,actorName:a.name}));
+ }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
  function ordinaryUnarmed(a){
@@ -983,6 +990,10 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty;if(item.kitUses!==undefined)item.kitUses+=cmd.qty*10}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");const target=t.inventory.find(i=>i.id===cmd.item);check(item.kitUses===undefined&&target?.kitUses===undefined,"review charged healer kit transfers separately");item.qty-=cmd.qty;if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
 
+   case "localGmSavingThrow":{
+    check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&localGmSavingThrowTargets(s).some(q=>q.actor===a.id),"reviewed GM saving throw unavailable");
+    Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,...savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode)});break;
+   }
    case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");Object.assign(details,savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode??0,cmd.origin));break}
    case "cast":{
     const {spell,level,cantrip,mod,ids,ts}=castReady(s,a,cmd);
@@ -1112,5 +1123,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
