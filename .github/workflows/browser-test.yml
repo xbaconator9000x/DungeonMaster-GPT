@@ -46,6 +46,7 @@ jobs:
           DMGPT_UNARMED_BROWSER=1 node human-gm/player-unarmed-test.mjs
           DMGPT_SHOVE_BROWSER=1 node human-gm/player-shove-test.mjs
           DMGPT_RESTRAINT_BROWSER=1 node human-gm/gm-restraint-test.mjs
+          DMGPT_PARALYSIS_BROWSER=1 node human-gm/gm-paralysis-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom

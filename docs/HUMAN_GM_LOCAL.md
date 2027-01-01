@@ -216,3 +216,7 @@ The GM must explicitly review the original local encounter opponent’s size, wi
 
 ### Reviewed restraint ruling
 The human GM may record or remove **restrained** on a living encounter participant, with a private reason, subject to immunity and pending-decision checks. Restrained creatures have zero speed, cannot take movement steps, lose an active Dodge, make attack rolls at disadvantage, grant attackers advantage, and make Dexterity saving throws at disadvantage. The ruling itself spends no action, reaction or dice. A removal does not erase other conditions; this bounded movement engine restores the ordinary movement budget at the next turn, not partway through an already-zeroed turn. Causes, overlapping effects, duration, and escape decisions remain the GM’s responsibility; this is not automatic Grapple or spell adjudication.
+
+### Reviewed Paralysis
+
+During an encounter the GM may privately record or remove **paralyzed** on a reviewed living participant. The engine blocks movement and actions, ends Dodge and concentration, grants attackers advantage, makes nearby hits (within 5 feet) critical, and resolves Strength and Dexterity saves as automatic failures without rolling. The affected player still has an End turn control; an independent condition such as Prone survives removing Paralysis. Removal does not reset spent actions or recreate a lost movement budget partway through a turn. A reason is visible only to the GM. This workflow does not automate the cause, duration, repeat saves, or a pre-encounter initiative ruling.
