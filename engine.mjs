@@ -657,7 +657,10 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function hostile(a,b){return (a.control==="enemy")!==(b.control==="enemy")}
  function has(a,...conditions){return conditions.some(x=>a.conditions.includes(x))||(conditions.includes("unconscious")&&a.hp===0&&!a.death.dead)}
  function capable(a){return a.hp>0&&!a.death.dead&&!has(a,"incapacitated","stunned","paralyzed","unconscious")}
- function speed(a){return has(a,"restrained","stunned","paralyzed","unconscious")?0:a.speed}
+ function speed(a){return has(a,"restrained","paralyzed","unconscious")?0:a.speed}
+ // Revised Stunned prevents actions and reactions, not voluntary movement.
+ function canMove(a){return speed(a)>0&&(capable(a)||a.hp>0&&!a.death.dead&&has(a,"stunned")&&!has(a,"paralyzed","unconscious"))}
+ function activeMovement(s,id){check(s.combat&&s.combat.order[s.combat.index]===id,"not actor turn");const a=entity(s,id);check(canMove(a),"actor cannot move");return a}
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
  function dodgeActive(a){return !!a.dodging&&capable(a)&&speed(a)>0}
  // Read-only seat projection and runtime guard share one predicate; checking
@@ -707,7 +710,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending)return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
-   ["poisoned","prone","blinded","restrained","paralyzed"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
+   ["poisoned","prone","blinded","restrained","paralyzed","stunned"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
@@ -760,7 +763,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  // remaining movement budget, so dropping is free even after movement.
  function localPostureState(s,id){
   const a=s.actors[id],c=s.combat;
-  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.pet||!c||c.pending||c.order[c.index]!==id||!onMap(s,a)||!capable(a)||speed(a)===0)return {dropProne:false};
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!a||a.pet||!c||c.pending||c.order[c.index]!==id||!onMap(s,a)||!canMove(a))return {dropProne:false};
   const prone=has(a,"prone"),cost=Math.floor(speed(a)/2);
   return {dropProne:!prone&&!a.conditionImmunities?.includes("prone"),...(prone&&c.economy.move>=cost?{standCost:cost}:{})};
  }
@@ -791,7 +794,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  }
  function stepCost(s,a,p,from=a.pos){check(point(s,p)&&distance(from,p)===5&&!blocked(s,p)&&!occupied(s,p,a.id),"illegal movement");const edges=activeMovementEdges(s),between=(a,b)=>edgeBlocksStep(edges,a.x,a.y,b.x,b.y);if(p.x!==from.x&&p.y!==from.y){const h={x:p.x,y:from.y},v={x:from.x,y:p.y};check(!blocked(s,h)&&!blocked(s,v),"blocked corner");check(!between(from,h)&&!between(from,v)&&!between(h,p)&&!between(v,p),"movement boundary blocks step");}else check(!between(from,p),"movement boundary blocks step");const dz=Math.abs(elevation(s,p)-elevation(s,from)),connector=geometry(s).connectors?.find(l=>(cellKey(l.from)===cellKey(from)&&cellKey(l.to)===cellKey(p))||(cellKey(l.to)===cellKey(from)&&cellKey(l.from)===cellKey(p)));check(!dz||connector,"height change requires stairs, ladder or slope");return Math.max(5,dz)+(connector?.kind==="ladder"?Math.max(5,dz):0)+(s.map.difficult.some(w=>w.x===p.x&&w.y===p.y)?5:0)+(has(a,"prone")?5:0)}
  function planPath(s,id,destination,options={}){
-  validate(s);const a=entity(s,id);check(onMap(s,a)&&capable(a)&&point(s,destination),"invalid path actor/destination");const budget=s.combat?(s.combat.order[s.combat.index]===id&&!s.combat.pending?s.combat.economy.move:0):speed(a);const max=Math.min(budget,options.budget??budget);check(int(max,0,1000),"invalid path budget");
+  validate(s);const a=entity(s,id);check(onMap(s,a)&&(capable(a)||s.combat&&canMove(a))&&point(s,destination),"invalid path actor/destination");const budget=s.combat?(s.combat.order[s.combat.index]===id&&!s.combat.pending?s.combat.economy.move:0):speed(a);const max=Math.min(budget,options.budget??budget);check(int(max,0,1000),"invalid path budget");
   const known=s.maps&&settings(s).fogOfWar&&options.knownOnly!==false?new Set(currentMap(s).discovered.map(cellKey)):null;
   const start=cellKey(a.pos),queue=[{p:a.pos,cost:0,path:[]}],best=new Map([[start,queue[0]]]);while(queue.length){queue.sort((a,b)=>a.cost-b.cost);const node=queue.shift();if(best.get(cellKey(node.p))!==node)continue;if(cellKey(node.p)===cellKey(destination))return {reachable:true,cost:node.cost,path:copy(node.path),remaining:max-node.cost,revision:s.revision};
    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){if(!dx&&!dy)continue;const p={x:node.p.x+dx,y:node.p.y+dy};if(known&&!known.has(cellKey(p)))continue;let step;try{step=stepCost(s,a,p,node.p)}catch{continue}const cost=node.cost+step,k=cellKey(p);if(cost>max||best.has(k)&&best.get(k).cost<=cost)continue;const next={p,cost,path:[...node.path,p]};best.set(k,next);queue.push(next)}
@@ -907,15 +910,15 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "editScene":{Object.assign(details,editAssets(s,cmd));break}
    case "door":{check(s.maps&&a&&onMap(s,a)&&capable(a)&&["open","close"].includes(cmd.choice),"invalid door interaction");if(c){active(s,a.id);petActionAllowed(s,a,"interact")}else if(a.control==="player")check(cmd.playerApproved===true,"player approval required");const door=currentMap(s).obstacles?.find(o=>o.id===cmd.obstacle);check(door&&door.kind==="door"&&!door.hidden&&distance3(s,a.pos,door)<=5&&door.open!==(cmd.choice==="open"),"door unavailable");check(!door.locked,"door is locked");if(cmd.choice==="close")check(!occupied(s,door,null),"doorway occupied");if(c){check(!c.economy.interaction,"free object interaction already used");c.economy.interaction=true}door.open=cmd.choice==="open";door.blocksMove=door.blocksSight=door.blocksEffect=!door.open;if(door.assetId){const a=currentMap(s).assets.find(a=>a.id===door.assetId);check(a,"asset door missing");a.open=door.open;}details.open=door.open;break}
    case "forcedDrop":{check(s.maps&&a&&onMap(s,a)&&!a.death.dead&&cmd.dmApproved===true&&words(cmd.reason)&&point(s,cmd.destination)&&distance(a.pos,cmd.destination)===5&&!blocked(s,cmd.destination)&&!occupied(s,cmd.destination,a.id),"invalid forced drop");const feet=elevation(s,a.pos)-elevation(s,cmd.destination);check(feet>0,"destination must be below actor");const n=Math.min(20,Math.floor(feet/10)),dice=n?roll(n,6):[],raw=sum(dice),dealt=mitigate(a,raw,"bludgeoning");a.pos=copy(cmd.destination);const concentration=harm(s,a,dealt);if(dealt>0&&!a.conditionImmunities?.includes("prone")&&!a.death.dead)a.conditions=[...new Set([...a.conditions,"prone"])];Object.assign(details,{feet,dice,rawDamage:raw,damage:dealt,concentration,hp:a.hp,position:copy(a.pos)});break}
-   case "moveTo":{active(s,a.id);const plan=planPath(s,a.id,cmd.destination);check(plan.reachable&&plan.path.length,"destination unreachable");Object.assign(details,advancePath(s,a,plan.path));break}
+   case "moveTo":{activeMovement(s,a.id);const plan=planPath(s,a.id,cmd.destination);check(plan.reachable&&plan.path.length,"destination unreachable");Object.assign(details,advancePath(s,a,plan.path));break}
    case "exploreTo":{check(!c&&a&&playerControlled(a)&&cmd.playerApproved===true,"exploration requires player approval outside combat");const plan=planPath(s,a.id,cmd.destination);check(plan.reachable&&plan.path.length,"destination unreachable");a.pos=copy(plan.path.at(-1));details.path=plan.path;details.cost=plan.cost;details.position=copy(a.pos);break}
-   case "move":{active(s,a.id);check(speed(a)>0,"speed is zero");check(Array.isArray(cmd.path)&&cmd.path.length>0,"path required");let total=0,from=a.pos;for(const p of cmd.path){total+=stepCost(s,a,p,from);from=p}check(c.economy.move>=total,"movement exceeded");Object.assign(details,advancePath(s,a,cmd.path));break}
+   case "move":{activeMovement(s,a.id);check(Array.isArray(cmd.path)&&cmd.path.length>0,"path required");let total=0,from=a.pos;for(const p of cmd.path){total+=stepCost(s,a,p,from);from=p}check(c.economy.move>=total,"movement exceeded");Object.assign(details,advancePath(s,a,cmd.path));break}
    case "opportunity":{
     check(c?.pending?.type==="opportunity"&&a?.id===c.pending.reactors[0],"wrong reaction actor");check(["attack","decline"].includes(cmd.choice),"reaction choice required");
     const pending=c.pending,mover=entity(s,pending.mover);check(eligibleReactor(s,a,mover,pending.path[0]),"reaction no longer legal");
     if(cmd.choice==="attack"){check(a.pet?.actionPolicy!=="no-attack","pet cannot attack");c.reactions[a.id]=false;details.attack=weaponAttack(s,a,mover,cmd)}
     pending.reactors.shift();details.reactor=a.id;details.choice=cmd.choice;
-    if(!capable(mover)){c.pending=null;details.movementCancelled=true}
+    if(!canMove(mover)){c.pending=null;details.movementCancelled=true}
     else if(pending.reactors.length){details.pending=copy(pending)}
     else{const path=pending.path;c.pending=null;Object.assign(details,advancePath(s,mover,path,true))}
     break
@@ -967,7 +970,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     check(a&&localPostureState(s,a.id).dropProne&&(a.control==="player"?cmd.playerApproved===true:cmd.dmApproved===true),"reviewed drop prone unavailable");
     a.conditions.push("prone");details.prone=true;break;
    }
-   case "stand":{active(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
+   case "stand":{activeMovement(s,a.id);check(has(a,"prone")&&speed(a)>0,"cannot stand");const cost=Math.floor(speed(a)/2);check(c.economy.move>=cost,"insufficient movement");c.economy.move-=cost;a.conditions=a.conditions.filter(x=>x!=="prone");details.cost=cost;break}
    case "localCondition":
     check(cmd.dmApproved===true&&words(cmd.reason,200)&&localConditionChoices(s).some(q=>q.actor===cmd.actor&&q.condition===cmd.condition&&q.change===cmd.change),"reviewed GM condition unavailable");
     // The existing authoritative condition engine applies the mechanical effects.

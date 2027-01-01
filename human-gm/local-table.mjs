@@ -83,7 +83,8 @@ function seatSteps(e,s,a,gm){
 function recoveryChoices(e,s,a){
  const c=s.combat;
  if(!c||c.pending||current(s)!==a.id||a.hp<=0||a.death.dead||
-   a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x)))return {};
+   a.conditions.some(x=>['incapacitated','paralyzed','unconscious'].includes(x)))return {};
+ if(a.conditions.includes('stunned')){const posture=e.localPostureState(s,a.id);return Object.hasOwn(posture,'standCost')?{standCost:posture.standCost}:{};}
  const speed=a.conditions.includes("restrained")?0:a.speed,posture=s.localPlayerSeats==="two-reviewed-pcs-v1"?e.localPostureState(s,a.id):{...(a.conditions.includes("prone")&&speed>0&&c.economy.move>=Math.floor(speed/2)?{standCost:Math.floor(speed/2)}:{})},potions=e.healingPotionCount(a);
  return {
   ...(Object.hasOwn(posture,"standCost")?{standCost:posture.standCost}:{}),
@@ -248,7 +249,7 @@ export function createLocalHumanTable(options){
   }
   if(input.type==='gm-condition'){
    if(!actor.gm)denied(403,'Only the GM may adjudicate a condition.');
-   if(Object.keys(input).some(key=>!['type','id','expectedRevision','actor','condition','change','reason'].includes(key))||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200||!['poisoned','prone','blinded','restrained','paralyzed'].includes(input.condition)||!['apply','remove'].includes(input.change))denied(400,'Choose a reviewed condition and enter its reason.');
+   if(Object.keys(input).some(key=>!['type','id','expectedRevision','actor','condition','change','reason'].includes(key))||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200||!['poisoned','prone','blinded','restrained','paralyzed','stunned'].includes(input.condition)||!['apply','remove'].includes(input.change))denied(400,'Choose a reviewed condition and enter its reason.');
    if(!e.localConditionChoices(s).some(q=>q.actor===input.actor&&q.condition===input.condition&&q.change===input.change))denied(409,'That condition change is unavailable.');
    return {...base,type:'localCondition',actor:input.actor,condition:input.condition,change:input.change,reason:input.reason.trim(),dmApproved:true};
   }
