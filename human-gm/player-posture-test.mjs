@@ -46,9 +46,10 @@ try{
  [one,s.revision-1,'stale','pc',{},409],[two,s.revision,'wrong-turn','pc-two',{},409],
  [one,s.revision,'forge','pc',{target:'sentinel'},400]
  ])assert.equal((await act(token,rev,id,'drop-prone',actor,extra))[0],status,id);
- for(const change of [x=>x.actors.pc.conditions=['restrained'],x=>x.actors.pc.conditions=['incapacitated'],x=>x.actors.pc.hp=0,x=>x.actors.pc.conditionImmunities=['prone']]){
+ for(const change of [x=>x.actors.pc.conditions=['restrained'],x=>x.actors.pc.conditions=['incapacitated','restrained'],x=>x.actors.pc.hp=0,x=>x.actors.pc.conditionImmunities=['prone']]){
   const x=structuredClone(s);change(x);assert(!e.localPostureState(x,'pc').dropProne);
  }
+ const incapacitated=structuredClone(s);incapacitated.actors.pc.conditions=['incapacitated'];assert(e.localPostureState(incapacitated,'pc').dropProne);
  const noMovement=structuredClone(s);noMovement.combat.economy.move=0;noMovement.combat.economy.action=false;assert(e.localPostureState(noMovement,'pc').dropProne);
  assert.deepEqual(readFileSync(path),before);assert.equal(rolls,count);
  async function perform(token,id,type,label,extra={},feedback=null){

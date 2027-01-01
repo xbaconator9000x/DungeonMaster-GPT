@@ -658,8 +658,8 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  function has(a,...conditions){return conditions.some(x=>a.conditions.includes(x))||(conditions.includes("unconscious")&&a.hp===0&&!a.death.dead)}
  function capable(a){return a.hp>0&&!a.death.dead&&!has(a,"incapacitated","stunned","paralyzed","unconscious")}
  function speed(a){return has(a,"restrained","paralyzed","unconscious")?0:a.speed}
- // Revised Stunned prevents actions and reactions, not voluntary movement.
- function canMove(a){return speed(a)>0&&(capable(a)||a.hp>0&&!a.death.dead&&has(a,"stunned")&&!has(a,"paralyzed","unconscious"))}
+ // Revised Stunned and Incapacitated prevent actions and reactions, not voluntary movement.
+ function canMove(a){return speed(a)>0&&(capable(a)||a.hp>0&&!a.death.dead&&has(a,"stunned","incapacitated")&&!has(a,"paralyzed","unconscious"))}
  function activeMovement(s,id){check(s.combat&&s.combat.order[s.combat.index]===id,"not actor turn");const a=entity(s,id);check(canMove(a),"actor cannot move");return a}
  function modeWith(mode,adv,dis){check([-1,0,1].includes(mode),"invalid roll mode");adv=adv||mode===1;dis=dis||mode===-1;return adv===dis?0:adv?1:-1}
  function dodgeActive(a){return !!a.dodging&&capable(a)&&speed(a)>0}
@@ -710,7 +710,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending)return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
-   ["poisoned","prone","blinded","restrained","paralyzed","stunned"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
+   ["poisoned","prone","blinded","restrained","paralyzed","stunned","incapacitated"].flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
