@@ -710,7 +710,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||c?.pending||localRestState(s))return [];
   const candidates=c?c.order.map(id=>s.actors[id]):Object.values(s.actors);
-  const conditions=c?["poisoned","prone","blinded","restrained","paralyzed","stunned","incapacitated"]:["incapacitated"];
+  const conditions=c?["poisoned","prone","blinded","restrained","paralyzed","stunned","incapacitated","deafened"]:["incapacitated","deafened"];
   return candidates.filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).flatMap(a=>
    conditions.flatMap(condition=>a.conditions.includes(condition)?[{actor:a.id,actorName:a.name,condition,change:"remove"}]:a.conditionImmunities?.includes(condition)?[]:[{actor:a.id,actorName:a.name,condition,change:"apply"}]));
  }
@@ -720,6 +720,12 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   const c=s.combat;
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending||localRestState(s))return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).map(a=>({actor:a.id,actorName:a.name}));
+ }
+ // GM-directed, no automatic consequences, both in and out of combat.
+ function localGmAbilityCheckTargets(s){
+  const c=s.combat;
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||c?.pending||localRestState(s))return [];
+  return (c?c.order.map(id=>s.actors[id]):Object.values(s.actors)).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).map(a=>({actor:a.id,actorName:a.name}));
  }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
@@ -994,6 +1000,13 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&localGmSavingThrowTargets(s).some(q=>q.actor===a.id),"reviewed GM saving throw unavailable");
     Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,...savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode)});break;
    }
+   case "localGmAbilityCheck":{
+    check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&[0,1,2].includes(cmd.proficiency)&&["none","hearing","sight"].includes(cmd.sense)&&localGmAbilityCheckTargets(s).some(q=>q.actor===a.id),"reviewed GM ability check unavailable");
+    Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,proficiency:cmd.proficiency,sense:cmd.sense});
+    if((cmd.sense==="hearing"&&has(a,"deafened"))||(cmd.sense==="sight"&&has(a,"blinded"))){Object.assign(details,{automaticFailure:true,success:false});break;}
+    const mode=modeWith(cmd.mode,false,has(a,"poisoned")),r=d20(mode),total=r.value+a.ability[cmd.ability]+a.proficiency*cmd.proficiency;
+    Object.assign(details,{...r,mode,total,success:total>=cmd.dc});break;
+   }
    case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");Object.assign(details,savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode??0,cmd.origin));break}
    case "cast":{
     const {spell,level,cantrip,mod,ids,ts}=castReady(s,a,cmd);
@@ -1123,5 +1136,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localGmAbilityCheckTargets,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }

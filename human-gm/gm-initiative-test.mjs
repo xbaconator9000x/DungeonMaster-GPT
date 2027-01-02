@@ -40,7 +40,7 @@ try{
   assert(await pages[0].locator('#gm-condition-form').isVisible());
   assert(!(await pages[1].locator('#gm-condition-form').isVisible()));assert(!(await pages[2].locator('#gm-condition-form').isVisible()));
  }
- const view=(await call(gm))[1];assert(view.gmConditions.some(x=>x.actor==='pc'));assert(view.gmConditions.every(x=>x.condition==='incapacitated'));
+ const view=(await call(gm))[1];assert(view.gmConditions.some(x=>x.actor==='pc'));assert(new Set(view.gmConditions.map(x=>x.condition)).size===2&&view.gmConditions.every(x=>['incapacitated','deafened'].includes(x.condition)));
  let s=state(),before=readFileSync(path);
  const cfg={condition:'incapacitated',change:'apply',reason};
  for(const [token,rev,actor,extra,want] of [[one,s.revision,'pc',cfg,403],[gm,s.revision-1,'pc',cfg,409],[gm,s.revision,'pc',{...cfg,roll:20},400],[gm,s.revision,'pc',{...cfg,condition:'poisoned'},409],[gm,s.revision,'ghost',cfg,409]]){

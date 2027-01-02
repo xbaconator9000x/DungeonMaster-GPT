@@ -122,6 +122,14 @@ function render(v){
   put('gm-save-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.command.ability.toUpperCase()+' save · '+saveLabel(last.details):'');}
  else put('gm-save-result','');
 
+ const checkTargets=gm?v.gmAbilityCheckTargets??[]:[],checkSelect=$('gm-check-target'),previousCheck=checkSelect.value;
+ $('gm-check-form').hidden=!checkTargets.length;checkSelect.replaceChildren();
+ for(const q of checkTargets){const option=document.createElement('option');option.value=q.actor;option.textContent=q.actorName;checkSelect.append(option);}
+ if([...checkSelect.options].some(o=>o.value===previousCheck))checkSelect.value=previousCheck;
+ if(!gm){$('gm-check-reason').value='';put('gm-check-result','');}
+ else {const last=s.events.findLast(e=>e.command?.type==='localGmAbilityCheck');
+  put('gm-check-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.command.ability.toUpperCase()+' check · '+saveLabel(last.details):'');}
+
  if(gm&&!c){
   const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
   const key=JSON.stringify(actors.map(a=>[a.id,a.name]));
@@ -192,9 +200,10 @@ async function operate(action){
    const kit=r.healerKitResult,kitFeedback=kit?kit.targetName+" is stable at 0 HP. Healer kit: "+kit.remaining+" uses left.":null;
    const aid=r.firstAidResult,aidFeedback=aid?'First Aid: '+(aid.success?aid.targetName+' is stable at 0 HP.':'Check failed.')+' Roll total '+aid.total+' / DC '+aid.dc+'.':null;
    if(action?.type==='gm-saving-throw')$('gm-save-reason').value='';
+   if(action?.type==='gm-ability-check')$('gm-check-reason').value='';
    if(action?.type==='gm-condition')$('gm-condition-reason').value='';
    if(action?.type==='gm-opponent-size')$('gm-size-reason').value='';
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-ability-check'?'Ability check recorded privately.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
@@ -221,5 +230,9 @@ $('gm-condition-form').onsubmit=e=>{
 $('gm-save-form').onsubmit=e=>{
  e.preventDefault();const actor=$('gm-save-target').value,ability=$('gm-save-ability').value,dc=Number($('gm-save-dc').value),mode=Number($('gm-save-mode').value),reason=$('gm-save-reason').value.trim();
  if(!actor||!reason)return;operate({type:'gm-saving-throw',actor,ability,dc,mode,reason});
+};
+$('gm-check-form').onsubmit=e=>{
+ e.preventDefault();const actor=$('gm-check-target').value,ability=$('gm-check-ability').value,dc=Number($('gm-check-dc').value),mode=Number($('gm-check-mode').value),proficiency=Number($('gm-check-proficiency').value),sense=$('gm-check-sense').value,reason=$('gm-check-reason').value.trim();
+ if(!actor||!reason)return;operate({type:'gm-ability-check',actor,ability,dc,mode,proficiency,sense,reason});
 };
 setInterval(()=>{if(view)operate();},700);

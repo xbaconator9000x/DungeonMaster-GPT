@@ -28,7 +28,7 @@ try{
  const initial=prepareParty(path,a,b);tableId=initial.localTableId;const pc=initial.actors.pc,ally=initial.actors['pc-two'],enemy=initial.actors.sentinel;
  pc.initiativeModifier=10;ally.initiativeModifier=5;enemy.initiativeModifier=0;
  pc.pos={x:2,y:4};ally.pos={x:3,y:5};enemy.pos={x:3,y:4};enemy.hp=enemy.maxHp=50;enemy.ac=10;enemy.attack={...enemy.attack,bonus:20,fixedDamage:2,mod:0};enemy.conditionImmunities=['prone'];
- writeSave(path,initial);await open();assert((await call(gm))[1].gmConditions.every(q=>q.condition==='incapacitated'));assert((await call(gm))[1].gmConditions.some(q=>q.actor==='pc'));
+ writeSave(path,initial);await open();assert((await call(gm))[1].gmConditions.every(q=>['incapacitated','deafened'].includes(q.condition)));assert((await call(gm))[1].gmConditions.some(q=>q.actor==='pc'));
  await ok(gm,initial.revision,'start','start',undefined,{participants:['pc','pc-two','sentinel']});let s=state(),seq=0;
  assert.deepEqual(s.combat.order,['pc','pc-two','sentinel']);
  const sync=(p,rev)=>p.locator('#revision').filter({hasText:'Campaign revision '+rev}).waitFor();

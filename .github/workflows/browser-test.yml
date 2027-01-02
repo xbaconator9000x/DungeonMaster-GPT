@@ -51,6 +51,7 @@ jobs:
           DMGPT_INCAPACITATED_BROWSER=1 node human-gm/gm-incapacitated-test.mjs
           DMGPT_INITIATIVE_BROWSER=1 node human-gm/gm-initiative-test.mjs
           DMGPT_SAVING_THROW_BROWSER=1 node human-gm/gm-saving-throw-test.mjs
+          DMGPT_ABILITY_CHECK_BROWSER=1 node human-gm/gm-ability-check-test.mjs
           node human-gm/waypost-browser-test.mjs
           node human-gm/waypost-browser-test.mjs --quarry
           node human-gm/waypost-browser-test.mjs --custom
