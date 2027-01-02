@@ -109,7 +109,7 @@ function render(v){
  $('gm-condition-form').hidden=!conditionChoices.length;
  conditionSelect.replaceChildren();
  for(const q of conditionChoices){
-  const option=document.createElement('option');option.value=JSON.stringify([q.actor,q.condition,q.change]);option.textContent=(q.change==='apply'?'Apply ':'Remove ')+q.condition+' → '+q.actorName;conditionSelect.append(option);
+  const option=document.createElement('option');option.value=JSON.stringify([q.actor,q.condition,q.change]);option.textContent=(q.change==='apply'?'Apply ':'Remove ')+q.condition+(q.sourceName?' (source: '+q.sourceName+')':'')+' → '+q.actorName;conditionSelect.append(option);
  }
  if([...conditionSelect.options].some(o=>o.value===previousChoice))conditionSelect.value=previousChoice;
  if(!gm)$('gm-condition-reason').value='';
