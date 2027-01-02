@@ -128,16 +128,27 @@ function sharedCheck(s,actor){
  return last&&["str","dex","con","int","wis","cha"].includes(last.details?.ability)&&typeof last.details?.success==="boolean"?
   {sharedCheck:{ability:last.details.ability,success:last.details.success}}:{};
 }
+// A player's own dice/total are visible, never the secret DC, adjudication,
+// modifiers, reason, target of another player's request or a raw receipt.
+function requestedSaveRoll(s,actor){
+ const boundary=s.events.findLastIndex(x=>["start","endCombat","enterMap"].includes(x.command?.type));
+ const last=s.events.slice(boundary+1).findLast(x=>x.command?.type==="localPlayerRollRequestedSave"&&x.command.actor===actor);
+ const d=last?.details;
+ return d&&["str","dex","con","int","wis","cha"].includes(d.ability)?
+  {requestedSaveResult:{ability:d.ability,dice:Array.isArray(d.dice)?d.dice:[],total:Number.isFinite(d.total)?d.total:null}}:{};
+}
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor,canAct=a?.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x));
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
  // Do not use the global DM projection: this seat gets only its own token and turn data.
+ const request=e.localGmRequestedSave(s);
  return {revision:s.revision,sceneAvailable:true,location:s.location,
+   ...(request?{reviewedSavePending:true,...(request.command.actor===actor?{reviewedSaveRequest:{ability:request.command.ability,requestRevision:request.revision}}:{})}:{}),
   ...(revealedSentinel(s)?{notice:'The GM revealed '+s.actors.sentinel.name+' on the map.'}:{}),
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a),...sharedCheck(s,actor),...(a.inventory.some(i=>i.id==="healers-kit")?{healerKitUses:e.localKitUses(s,a.id)}:{})},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a),...sharedCheck(s,actor),...requestedSaveRoll(s,actor),...(a.inventory.some(i=>i.id==="healers-kit")?{healerKitUses:e.localKitUses(s,a.id)}:{})},
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(c.pending?.type==='shove'&&c.pending.attacker===a.id?{shovePending:true}:{}),
@@ -215,6 +226,17 @@ export function createLocalHumanTable(options){
   const id='table-'+(actor.gm?'gm':actor.actor)+'-'+input.id;
   if(s.events.some(event=>event.id===id))denied(409,'That action has already been applied.');
   const base={id,expectedRevision:s.revision};
+  const pending=e.localGmRequestedSave(s);
+  if(input.type==='roll-requested-save'||input.type==='cancel-requested-save'){
+   const rolling=input.type==='roll-requested-save';
+   if(rolling?(actor.gm||input.actor!==actor.actor):!actor.gm)denied(403,'That reviewed saving throw is not assigned to this seat.');
+   if(!pending)denied(409,'No reviewed saving throw is pending.');
+   if(rolling&&pending.command.actor!==actor.actor)denied(403,'That reviewed saving throw is not assigned to this seat.');
+   if(Object.keys(input).some(k=>!['type','id','expectedRevision','requestRevision',...(rolling?['actor']:[])].includes(k))||!Number.isSafeInteger(input.requestRevision))denied(400,'Use the reviewed saving throw receipt; the engine determines the roll.');
+   if(input.requestRevision!==pending.revision)denied(409,'That reviewed saving throw has changed.');
+   return {...base,type:rolling?'localPlayerRollRequestedSave':'localGmCancelRequestedSave',actor:pending.command.actor,requestRevision:pending.revision,...(rolling?{playerApproved:true}:{dmApproved:true})};
+  }
+  if(pending)denied(409,'Resolve or cancel the reviewed saving throw first.');
   const rest=e.localRestState(s);
   if(input.type==='open-rest'||input.type==='close-rest'){
    if(!actor.gm)denied(403,'Only the GM may open or close a reviewed rest.');
@@ -255,11 +277,13 @@ export function createLocalHumanTable(options){
    if(!choice||choice.actor!==input.actor||choice.size===input.size)denied(409,'That size change is unavailable.');
    return {...base,type:'localOpponentSize',actor:choice.actor,size:input.size,reason:input.reason.trim(),dmApproved:true};
   }
-  if(input.type==='gm-saving-throw'){
+  if(input.type==='gm-saving-throw'||input.type==='gm-request-saving-throw'){
    if(!actor.gm)denied(403,'Only the GM may request a reviewed saving throw.');
    if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor','ability','dc','mode','reason'].includes(k))||!['str','dex','con','int','wis','cha'].includes(input.ability)||!Number.isInteger(input.dc)||input.dc<1||input.dc>40||![-1,0,1].includes(input.mode)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200)denied(400,'Choose a saving throw, DC, roll mode and private reason.');
    if(!e.localGmSavingThrowTargets(s).some(q=>q.actor===input.actor))denied(409,'That saving throw is unavailable.');
-   return {...base,type:'localGmSavingThrow',actor:input.actor,ability:input.ability,dc:input.dc,mode:input.mode,reason:input.reason.trim(),dmApproved:true};
+   const request=input.type==='gm-request-saving-throw';
+   if(request&&s.actors[input.actor]?.control!=='player')denied(409,'Choose a living player for a requested roll.');
+   return {...base,type:request?'localGmRequestSave':'localGmSavingThrow',actor:input.actor,ability:input.ability,dc:input.dc,mode:input.mode,reason:input.reason.trim(),dmApproved:true};
   }
   if(input.type==='gm-ability-check'){
    if(!actor.gm)denied(403,'Only the GM may request a reviewed ability check.');
@@ -440,7 +464,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmSavingThrowTargets:e.localGmSavingThrowTargets(s),gmAbilityCheckTargets:e.localGmAbilityCheckTargets(s),gmCheckShare:e.localGmCheckShare(s),gmOpponentSize:e.localOpponentSize(s),gmPosture:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])?e.localPostureState(s,current(s)):null,gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmSavingThrowTargets:e.localGmSavingThrowTargets(s),gmReviewedSave:e.localGmRequestedSave(s)?{actorName:s.actors[e.localGmRequestedSave(s).command.actor].name,ability:e.localGmRequestedSave(s).command.ability,requestRevision:e.localGmRequestedSave(s).revision}:null,gmAbilityCheckTargets:e.localGmAbilityCheckTargets(s),gmCheckShare:e.localGmCheckShare(s),gmOpponentSize:e.localOpponentSize(s),gmPosture:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])?e.localPostureState(s,current(s)):null,gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }
