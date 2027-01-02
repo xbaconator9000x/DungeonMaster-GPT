@@ -62,7 +62,7 @@ function clear(){
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');$('gm-check-form').hidden=true;$('gm-check-target').replaceChildren();$('gm-check-reason').value='';$('gm-check-kind').value='roll';$('gm-check-ability').value='str';$('gm-check-dc').value='15';$('gm-check-mode').value='0';$('gm-check-proficiency').value='0';$('gm-check-sense').value='none';syncCheckKind();put('gm-check-result','');drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -126,9 +126,9 @@ function render(v){
  $('gm-check-form').hidden=!checkTargets.length;checkSelect.replaceChildren();
  for(const q of checkTargets){const option=document.createElement('option');option.value=q.actor;option.textContent=q.actorName;checkSelect.append(option);}
  if([...checkSelect.options].some(o=>o.value===previousCheck))checkSelect.value=previousCheck;
- if(!gm){$('gm-check-reason').value='';put('gm-check-result','');}
+ if(!gm){$('gm-check-reason').value='';$('gm-check-kind').value='roll';syncCheckKind();put('gm-check-result','');}
  else {const last=s.events.findLast(e=>e.command?.type==='localGmAbilityCheck');
-  put('gm-check-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.command.ability.toUpperCase()+' check · '+saveLabel(last.details):'');}
+  put('gm-check-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+(last.command.passive?'Passive Perception · '+(last.details.automaticFailure?saveLabel(last.details):(last.details.success?'Success.':'Failure.')+' Score '+last.details.total+' / DC '+last.details.dc+'. No roll.'):last.command.ability.toUpperCase()+' check · '+saveLabel(last.details)):'');}
 
  if(gm&&!c){
   const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
@@ -231,8 +231,10 @@ $('gm-save-form').onsubmit=e=>{
  e.preventDefault();const actor=$('gm-save-target').value,ability=$('gm-save-ability').value,dc=Number($('gm-save-dc').value),mode=Number($('gm-save-mode').value),reason=$('gm-save-reason').value.trim();
  if(!actor||!reason)return;operate({type:'gm-saving-throw',actor,ability,dc,mode,reason});
 };
+function syncCheckKind(){const passive=$('gm-check-kind').value==='passive';$('gm-check-ability').disabled=passive;if(passive)$('gm-check-ability').value='wis';$('gm-check-submit').textContent=passive?'Evaluate Passive Perception':'Roll ability check';}
+$('gm-check-kind').onchange=syncCheckKind;
 $('gm-check-form').onsubmit=e=>{
- e.preventDefault();const actor=$('gm-check-target').value,ability=$('gm-check-ability').value,dc=Number($('gm-check-dc').value),mode=Number($('gm-check-mode').value),proficiency=Number($('gm-check-proficiency').value),sense=$('gm-check-sense').value,reason=$('gm-check-reason').value.trim();
- if(!actor||!reason)return;operate({type:'gm-ability-check',actor,ability,dc,mode,proficiency,sense,reason});
+ e.preventDefault();const passive=$('gm-check-kind').value==='passive',actor=$('gm-check-target').value,ability=passive?'wis':$('gm-check-ability').value,dc=Number($('gm-check-dc').value),mode=Number($('gm-check-mode').value),proficiency=Number($('gm-check-proficiency').value),sense=$('gm-check-sense').value,reason=$('gm-check-reason').value.trim();
+ if(!actor||!reason)return;operate({type:'gm-ability-check',actor,ability,dc,mode,proficiency,sense,reason,...(passive?{passive:true}:{})});
 };
 setInterval(()=>{if(view)operate();},700);

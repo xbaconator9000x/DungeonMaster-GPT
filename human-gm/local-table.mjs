@@ -255,9 +255,9 @@ export function createLocalHumanTable(options){
   }
   if(input.type==='gm-ability-check'){
    if(!actor.gm)denied(403,'Only the GM may request a reviewed ability check.');
-   if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor','ability','dc','mode','proficiency','sense','reason'].includes(k))||!['str','dex','con','int','wis','cha'].includes(input.ability)||!Number.isInteger(input.dc)||input.dc<1||input.dc>40||![-1,0,1].includes(input.mode)||![0,1,2].includes(input.proficiency)||!['none','hearing','sight'].includes(input.sense)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200)denied(400,'Choose an ability, DC, proficiency, sense, roll mode and private reason.');
+   if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor','ability','dc','mode','proficiency','sense','reason','passive'].includes(k))||(Object.hasOwn(input,'passive')&&typeof input.passive!=='boolean')||(input.passive&&input.ability!=='wis')||!['str','dex','con','int','wis','cha'].includes(input.ability)||!Number.isInteger(input.dc)||input.dc<1||input.dc>40||![-1,0,1].includes(input.mode)||![0,1,2].includes(input.proficiency)||!['none','hearing','sight'].includes(input.sense)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200)denied(400,'Choose an ability, DC, proficiency, sense, roll mode and private reason.');
    if(!e.localGmAbilityCheckTargets(s).some(q=>q.actor===input.actor))denied(409,'That ability check is unavailable.');
-   return {...base,type:'localGmAbilityCheck',actor:input.actor,ability:input.ability,dc:input.dc,mode:input.mode,proficiency:input.proficiency,sense:input.sense,reason:input.reason.trim(),dmApproved:true};
+   return {...base,type:'localGmAbilityCheck',actor:input.actor,ability:input.ability,dc:input.dc,mode:input.mode,proficiency:input.proficiency,sense:input.sense,...(input.passive?{passive:true}:{}),reason:input.reason.trim(),dmApproved:true};
   }
   if(input.type==='gm-condition'){
    if(!actor.gm)denied(403,'Only the GM may adjudicate a condition.');

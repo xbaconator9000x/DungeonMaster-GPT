@@ -1007,10 +1007,12 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,...savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode)});break;
    }
    case "localGmAbilityCheck":{
-    check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&[0,1,2].includes(cmd.proficiency)&&["none","hearing","sight"].includes(cmd.sense)&&localGmAbilityCheckTargets(s).some(q=>q.actor===a.id),"reviewed GM ability check unavailable");
-    Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,proficiency:cmd.proficiency,sense:cmd.sense});
+    check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&(cmd.passive===undefined||typeof cmd.passive==="boolean")&&(!cmd.passive||cmd.ability==="wis")&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&[0,1,2].includes(cmd.proficiency)&&["none","hearing","sight"].includes(cmd.sense)&&localGmAbilityCheckTargets(s).some(q=>q.actor===a.id),"reviewed GM ability check unavailable");
+    Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,proficiency:cmd.proficiency,sense:cmd.sense,...(cmd.passive?{passive:true}:{})});
     if((cmd.sense==="hearing"&&has(a,"deafened"))||(cmd.sense==="sight"&&has(a,"blinded"))){Object.assign(details,{automaticFailure:true,success:false});break;}
-    const mode=modeWith(cmd.mode,false,has(a,"poisoned")||fearVisible(s,a)),r=d20(mode),total=r.value+a.ability[cmd.ability]+a.proficiency*cmd.proficiency;
+    const mode=modeWith(cmd.mode,false,has(a,"poisoned")||fearVisible(s,a)),modifier=a.ability[cmd.ability]+a.proficiency*cmd.proficiency;
+    if(cmd.passive){const total=10+modifier+5*mode;Object.assign(details,{dice:[],mode,total,success:total>=cmd.dc});break;}
+    const r=d20(mode),total=r.value+modifier;
     Object.assign(details,{...r,mode,total,success:total>=cmd.dc});break;
    }
    case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");Object.assign(details,savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode??0,cmd.origin));break}

@@ -62,6 +62,7 @@
 <form id="gm-check-form" hidden>
 <fieldset><legend>GM ability check</legend>
 <label for="gm-check-target">Creature</label><select id="gm-check-target" required></select>
+<label for="gm-check-kind">Check type</label><select id="gm-check-kind"><option value="roll">Roll ability check</option><option value="passive">Passive Perception (no roll)</option></select>
 <label for="gm-check-ability">Ability</label><select id="gm-check-ability"><option value="str">Strength</option><option value="dex">Dexterity</option><option value="con">Constitution</option><option value="int">Intelligence</option><option value="wis">Wisdom</option><option value="cha">Charisma</option></select>
 <label for="gm-check-dc">Difficulty class (DC)</label><input id="gm-check-dc" type="number" value="15" min="1" max="40" required>
 <label for="gm-check-mode">Additional roll advantage/disadvantage</label><select id="gm-check-mode"><option value="0">Normal</option><option value="1">Advantage</option><option value="-1">Disadvantage</option></select>
@@ -69,7 +70,7 @@
 <label for="gm-check-sense">Sense required to succeed</label><select id="gm-check-sense"><option value="none">None</option><option value="hearing">Requires hearing</option><option value="sight">Requires sight</option></select>
 <p>Choose a sense only when the task requires it, not when it merely helps.</p>
 <label for="gm-check-reason">Reason (private to GM)</label><input id="gm-check-reason" type="text" maxlength="200" required autocomplete="off">
-<button>Roll ability check</button>
+<button id="gm-check-submit">Roll ability check</button>
 <p id="gm-check-result" role="status" aria-live="polite"></p>
 </fieldset>
 </form>
