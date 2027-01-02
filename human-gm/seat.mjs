@@ -62,7 +62,7 @@ function clear(){
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');$('gm-check-form').hidden=true;$('gm-check-target').replaceChildren();$('gm-check-reason').value='';$('gm-check-kind').value='roll';$('gm-check-ability').value='str';$('gm-check-dc').value='15';$('gm-check-mode').value='0';$('gm-check-proficiency').value='0';$('gm-check-sense').value='none';syncCheckKind();put('gm-check-result','');put('shared-check-result','');drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');$('gm-check-form').hidden=true;$('gm-check-target').replaceChildren();$('gm-check-reason').value='';$('gm-check-kind').value='roll';$('gm-check-ability').value='str';$('gm-check-dc').value='15';$('gm-check-mode').value='0';$('gm-check-proficiency').value='0';$('gm-check-sense').value='none';syncCheckKind();put('gm-check-result','');put('shared-check-result','');put('requested-save-result','');drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -89,7 +89,7 @@ function render(v){
  put('map-scope',gm?'GM view · Active scene tokens':'Player view · Only your token and revealed opponents');
  put('economy',!c?'No combat in progress.':gm?c.pending?(c.pending.type==='shove'?'Shove: choose the defender’s saving throw.':'Reaction pending.'):`Action: ${c.economy.action?'ready':'spent'} · Bonus action: ${c.economy.bonus?'ready':'spent'}`:!c.ownTurn?(c.shovePending?'Waiting for the defender’s shove saving throw.':'Actions unlock on your turn.'):c.reaction?'Resolve your reaction before play continues.':`Action: ${c.action?'ready':'spent'} · Bonus action: ${c.bonus?'ready':'spent'} · Move: ${c.movement} ft${c.disengaged?' · Disengaged':''}`);
  if($('table-notice').textContent!==(v.notice??''))put('table-notice',v.notice??'');
- const mapSteps=!gm&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
+ const mapSteps=!gm&&!v.reviewedSavePending&&c?.ownTurn&&!c.reaction?c.steps??[]:[];
  drawBoard(v.board,mapSteps,a?.id,gm?(s.maps?.[s.activeMap]??s.map):undefined);
  if(mapSteps.length)put('map-scope',$('map-scope').textContent+' · Arrows mark available steps. Tap an arrow or use the Move buttons.');
  put('seat',gm?'Game Master':a?.name??'Player');
@@ -117,9 +117,10 @@ function render(v){
  $('gm-save-form').hidden=!saveTargets.length;saveSelect.replaceChildren();
  for(const q of saveTargets){const option=document.createElement('option');option.value=q.actor;option.textContent=q.actorName;saveSelect.append(option);}
  if([...saveSelect.options].some(o=>o.value===previousSave))saveSelect.value=previousSave;
+ syncSaveRequest();
  if(!gm){$('gm-save-reason').value='';put('gm-save-result','');}
- else if(c){const start=s.events.findLastIndex(e=>e.command?.type==='start'),last=start<0?null:s.events.slice(start+1).findLast(e=>e.command?.type==='localGmSavingThrow');
-  put('gm-save-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.command.ability.toUpperCase()+' save · '+saveLabel(last.details):'');}
+ else if(c){const start=s.events.findLastIndex(e=>e.command?.type==='start'),last=start<0?null:s.events.slice(start+1).findLast(e=>['localGmSavingThrow','localPlayerRollRequestedSave'].includes(e.command?.type));
+  put('gm-save-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+last.details.ability.toUpperCase()+' save · '+saveLabel(last.details):'');}
  else put('gm-save-result','');
 
  const checkTargets=gm?v.gmAbilityCheckTargets??[]:[],checkSelect=$('gm-check-target'),previousCheck=checkSelect.value;
@@ -177,6 +178,16 @@ function render(v){
    else {if(c.dodge){control('Dodge','dodge',a.id);}for(const t of c.help??[])control('Help against '+t.targetName,'help',a.id,{target:t.target});for(const t of c.firstAid??[])control('First Aid → '+t.targetName,'first-aid',a.id,{target:t.target});for(const t of c.healerKit??[])control('Healer kit ('+t.remaining+' left) → '+t.targetName,'healer-kit',a.id,{target:t.target});for(const t of c.allyPotions??[])control('Give healing potion ('+t.remaining+' left) → '+t.targetName,'administer-potion',a.id,{target:t.target});for(const t of c.shove??[])control('Shove prone → '+t.targetName,'shove-prone',a.id,{target:t.target});for(const t of c.push??[])control('Shove away → '+t.targetName,'shove-push',a.id,{target:t.target});for(const t of c.unarmed??[])control('Unarmed Strike → '+t.targetName,'unarmed-strike',a.id,{target:t.target});for(const t of c.attacks??[])control(t.attackId||(c.attacks??[]).length>1?t.attackName+' → '+t.targetName:'Attack '+t.targetName,'attack',a.id,{target:t.target,...(t.attackId?{attackId:t.attackId}:{})});if(a.concentration)control('End concentration','end-concentration',a.id);for(const t of c.spells??[])control(t.name+(t.level?' (L'+t.level+', '+t.remaining+(t.remaining===1?' slot)':' slots)'):' (cantrip)')+' → '+t.targetName,'cast',a.id,{spell:t.spell,level:t.level,...(t.targets?{targets:t.targets}:{target:t.target})});control('End turn','end-turn',a.id);stepControls(a.id,c.steps,a.conditions.includes('prone'));if(c.action){control('Dash','dash',a.id);control('Disengage','disengage',a.id);}const recovery=c.recovery??{};if(c.dropProne)control('Drop prone','drop-prone',a.id);if(Object.hasOwn(recovery,'standCost'))control('Stand ('+recovery.standCost+' ft)','stand',a.id);if(recovery.secondWind)control('Second Wind ('+recovery.secondWind+' left)','second-wind',a.id);if(recovery.healingPotions)control('Drink healing potion ('+recovery.healingPotions+' left)','healing-potion',a.id);}
   }
  } else put('turn','Waiting for your actor.');
+ const ownResult=!gm?a?.requestedSaveResult:null;
+ put('requested-save-result',ownResult?'Your '+ownResult.ability.toUpperCase()+' saving throw: '+(ownResult.total===null?'No dice rolled.':'Rolls '+ownResult.dice.join(', ')+'; total '+ownResult.total+'.'):'');
+ if(gm?v.gmReviewedSave:v.reviewedSavePending){
+  $('controls').replaceChildren();for(const id of ['gm-size-form','gm-condition-form','gm-save-form','gm-check-form','encounter'])$(id).hidden=true;
+  const request=gm?v.gmReviewedSave:v.reviewedSaveRequest;
+  put('turn',gm?'Waiting for '+request.actorName+' to roll.':request?'GM requested your '+request.ability.toUpperCase()+' saving throw.':'Waiting for a reviewed saving throw.');
+  put('economy','Resolve the reviewed saving throw before continuing.');
+  if(gm)control('Cancel requested saving throw','cancel-requested-save',undefined,{requestRevision:request.requestRevision});
+  else if(request)control('Roll '+request.ability.toUpperCase()+' saving throw','roll-requested-save',a.id,{requestRevision:request.requestRevision});
+ }
  if(previousFocus)([...$('controls').children].find(b=>b.dataset.control===previousFocus)??$('action-title')).focus({preventScroll:true});
 }
 async function operate(action){
@@ -203,11 +214,11 @@ async function operate(action){
    const potion=r.potionResult,potionFeedback=potion?"Restored "+potion.healed+" HP to "+potion.targetName+". Potions left: "+potion.remaining+".":null;
    const kit=r.healerKitResult,kitFeedback=kit?kit.targetName+" is stable at 0 HP. Healer kit: "+kit.remaining+" uses left.":null;
    const aid=r.firstAidResult,aidFeedback=aid?'First Aid: '+(aid.success?aid.targetName+' is stable at 0 HP.':'Check failed.')+' Roll total '+aid.total+' / DC '+aid.dc+'.':null;
-   if(action?.type==='gm-saving-throw')$('gm-save-reason').value='';
+   if(['gm-saving-throw','gm-request-saving-throw'].includes(action?.type))$('gm-save-reason').value='';
    if(action?.type==='gm-ability-check')$('gm-check-reason').value='';
    if(action?.type==='gm-condition')$('gm-condition-reason').value='';
    if(action?.type==='gm-opponent-size')$('gm-size-reason').value='';
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-ability-check'?'Ability check recorded privately.':action?.type==='gm-share-check'?'Check outcome shared with that player only.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-request-saving-throw'?'Requested saving throw saved.':action?.type==='roll-requested-save'?'Saving throw recorded.':action?.type==='cancel-requested-save'?'Requested saving throw cancelled.':action?.type==='gm-ability-check'?'Ability check recorded privately.':action?.type==='gm-share-check'?'Check outcome shared with that player only.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
@@ -231,9 +242,11 @@ $('gm-condition-form').onsubmit=e=>{
  if(!value||!reason)return;
  const [actor,condition,change]=JSON.parse(value);operate({type:'gm-condition',actor,condition,change,reason});
 };
+function syncSaveRequest(){const actor=$('gm-save-target').value;$('gm-save-request').disabled=view?.role!=='gm'||view?.state?.actors[actor]?.control!=='player';}
+$('gm-save-target').onchange=syncSaveRequest;
 $('gm-save-form').onsubmit=e=>{
  e.preventDefault();const actor=$('gm-save-target').value,ability=$('gm-save-ability').value,dc=Number($('gm-save-dc').value),mode=Number($('gm-save-mode').value),reason=$('gm-save-reason').value.trim();
- if(!actor||!reason)return;operate({type:'gm-saving-throw',actor,ability,dc,mode,reason});
+ if(!actor||!reason)return;operate({type:e.submitter?.id==='gm-save-request'?'gm-request-saving-throw':'gm-saving-throw',actor,ability,dc,mode,reason});
 };
 function syncCheckKind(){const passive=$('gm-check-kind').value==='passive';$('gm-check-ability').disabled=passive;if(passive)$('gm-check-ability').value='wis';$('gm-check-submit').textContent=passive?'Evaluate Passive Perception':'Roll ability check';}
 $('gm-check-kind').onchange=syncCheckKind;
