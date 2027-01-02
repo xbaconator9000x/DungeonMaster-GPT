@@ -726,6 +726,14 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||!c||c.pending||localRestState(s))return [];
   return c.order.map(id=>s.actors[id]).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).map(a=>({actor:a.id,actorName:a.name}));
  }
+ // A player-requested roll pauses this reviewed local table only. The
+ // immediately preceding request is the durable receipt; no opponent or
+ // alternative ability can be substituted, and no roll occurs at request time.
+ function localGmRequestedSave(s){
+  if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1")return null;
+  const last=s.events.at(-1);
+  return last?.command?.type==="localGmRequestSave"?last:null;
+ }
  // GM-directed, no automatic consequences, both in and out of combat.
  function localGmAbilityCheckTargets(s){
   const c=s.combat;
@@ -857,6 +865,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   validate(input);check(cmd.expectedRevision===input.revision,"stale save");check(typeof cmd.id==="string"&&cmd.id.length>0&&!input.events.some(e=>e.id===cmd.id),"duplicate/missing command id");
   const s=copy(input),c=s.combat,details={};const a=cmd.actor?entity(s,cmd.actor):null;
   if(a?.pet&&["move","moveTo","exploreTo","attack","dash","dodge","disengage","stand","endTurn","opportunity","petRepair","check","door","shortRest","longRest"].includes(cmd.type))check(cmd.playerApproved===true,"owned companion needs player choice");if(a?.pet&&["cast","potion","secondWind"].includes(cmd.type))fail("pet action requires its own reviewed rules");
+  if(localGmRequestedSave(s))check(["localPlayerRollRequestedSave","localGmCancelRequestedSave"].includes(cmd.type),"resolve or cancel the reviewed player save first");
   if(c?.pending)check(cmd.type===(c.pending.type==="shove"?"localShoveSave":c.pending.type==="deflect"?"deflectAttack":"opportunity"),"resolve pending reaction before continuing");
   const rest=localRestState(s);
   if(rest)check(["shortRest","longRest","closeLocalRest"].includes(cmd.type),"close the reviewed rest before continuing");
@@ -1011,6 +1020,19 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
    case "grantItem":{check(!c&&a&&cmd.dmApproved===true&&typeof cmd.item==="string"&&/^[a-z0-9-]+$/.test(cmd.item)&&int(cmd.qty,1,1000)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid loot grant");const ref=cmd.ruleRef?reviewedReference(s.rules??policy.defaultProfile(),cmd.ruleRef,cmd.ruleRef.key):null;if(ref)check(policy.canonicalKey(ref.key).split(":").at(-1)===cmd.item,"item rule reference mismatch");const item=a.inventory.find(i=>i.id===cmd.item);if(item){check(!ref||JSON.stringify(item.ruleRef)===JSON.stringify(ref),"item provenance conflict");item.qty+=cmd.qty;if(item.kitUses!==undefined)item.kitUses+=cmd.qty*10}else a.inventory.push({id:cmd.item,qty:cmd.qty,...(ref?{ruleRef:ref}:{})});details.quantity=a.inventory.find(i=>i.id===cmd.item).qty;break}
    case "transferItem":{check(!c&&a&&cmd.playerApproved===true&&int(cmd.qty,1,1000),"invalid transfer");const t=entity(s,cmd.target);check(t.id!==a.id&&a.control!=="enemy"&&t.control!=="enemy"&&!a.pet&&!t.pet,"use petTransfer for owned companions");const item=a.inventory.find(i=>i.id===cmd.item);check(item&&item.qty>=cmd.qty,"insufficient quantity");const target=t.inventory.find(i=>i.id===cmd.item);check(item.kitUses===undefined&&target?.kitUses===undefined,"review charged healer kit transfers separately");item.qty-=cmd.qty;if(item.ruleRef)reviewedReference(s.rules??policy.defaultProfile(),item.ruleRef,item.ruleRef.key);if(target){check(JSON.stringify(target.ruleRef??null)===JSON.stringify(item.ruleRef??null),"item provenance conflict");target.qty+=cmd.qty}else t.inventory.push({...copy(item),qty:cmd.qty, ...(item.equipped!==undefined?{equipped:false}:{}),...(item.attuned!==undefined?{attuned:false}:{})});break}
 
+   case "localGmRequestSave":{
+    check(a?.control==="player"&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&localGmSavingThrowTargets(s).some(q=>q.actor===a.id)&&Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","ability","dc","mode","reason","dmApproved"].includes(k)),"reviewed player save request unavailable");
+    break;
+   }
+   case "localPlayerRollRequestedSave":{
+    const pending=localGmRequestedSave(s),r=pending?.command;
+    check(r&&cmd.playerApproved===true&&cmd.requestRevision===pending.revision&&cmd.actor===r.actor&&a?.control==="player"&&localGmSavingThrowTargets(s).some(q=>q.actor===a.id)&&Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","requestRevision","playerApproved"].includes(k)),"reviewed player save roll unavailable");
+    Object.assign(details,{actor:a.id,ability:r.ability,dc:r.dc,...savingThrowDetails(s,a,r.ability,r.dc,r.mode)});break;
+   }
+   case "localGmCancelRequestedSave":{
+    const pending=localGmRequestedSave(s);
+    check(pending&&cmd.dmApproved===true&&cmd.requestRevision===pending.revision&&cmd.actor===pending.command.actor&&Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","requestRevision","dmApproved"].includes(k)),"reviewed save cancellation unavailable");break;
+   }
    case "localGmSavingThrow":{
     check(a&&cmd.dmApproved===true&&words(cmd.reason,200)&&["str","dex","con","int","wis","cha"].includes(cmd.ability)&&int(cmd.dc,1,40)&&[-1,0,1].includes(cmd.mode)&&localGmSavingThrowTargets(s).some(q=>q.actor===a.id),"reviewed GM saving throw unavailable");
     Object.assign(details,{actor:a.id,ability:cmd.ability,dc:cmd.dc,...savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode)});break;
@@ -1158,5 +1180,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localGmAbilityCheckTargets,localGmCheckShare,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localGmRequestedSave,localGmAbilityCheckTargets,localGmCheckShare,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
