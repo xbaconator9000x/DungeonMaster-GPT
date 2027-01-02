@@ -732,6 +732,15 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   if(!localPlayerSeats||s.localPlayerSeats!=="two-reviewed-pcs-v1"||c?.pending||localRestState(s))return [];
   return (c?c.order.map(id=>s.actors[id]):Object.values(s.actors)).filter(a=>a&&a.hp>0&&!a.death.dead&&onMap(s,a)&&!a.pet).map(a=>({actor:a.id,actorName:a.name}));
  }
+ // Publish only the immediately preceding rolled GM check, never passive
+ // perception, the private reason, DC, dice or data about any other actor.
+ function localGmCheckShare(s){
+  const last=s.events.at(-1),a=s.actors[last?.command?.actor];
+  if(last?.command?.type!=="localGmAbilityCheck"||last.command.passive||typeof last.details?.success!=="boolean"||
+     !["str","dex","con","int","wis","cha"].includes(last.command.ability)||a?.control!=="player"||
+     !localGmAbilityCheckTargets(s).some(q=>q.actor===a.id))return null;
+  return {actor:a.id,actorName:a.name,checkRevision:last.revision};
+ }
  // Ordinary damage-only Unarmed Strike for reviewed level-one PCs. Do not
  // silently substitute this profile for a class/feat-specific unarmed feature.
  function ordinaryUnarmed(a){
@@ -1015,6 +1024,11 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
     const r=d20(mode),total=r.value+modifier;
     Object.assign(details,{...r,mode,total,success:total>=cmd.dc});break;
    }
+   case "localGmShareCheck":{
+    const choice=localGmCheckShare(s),last=s.events.at(-1);
+    check(choice&&cmd.dmApproved===true&&cmd.actor===choice.actor&&cmd.checkRevision===choice.checkRevision&&Object.keys(cmd).every(k=>["type","id","expectedRevision","actor","checkRevision","dmApproved"].includes(k)),"reviewed GM check outcome unavailable");
+    Object.assign(details,{ability:last.command.ability,success:last.details.success});break;
+   }
    case "savingThrow":{check(a&&a.hp>0&&Object.hasOwn(a.ability,cmd.ability)&&int(cmd.dc,1,40)&&typeof cmd.reason==="string"&&cmd.reason.trim(),"invalid saving throw");Object.assign(details,savingThrowDetails(s,a,cmd.ability,cmd.dc,cmd.mode??0,cmd.origin));break}
    case "cast":{
     const {spell,level,cantrip,mod,ids,ts}=castReady(s,a,cmd);
@@ -1144,5 +1158,5 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
   }
   return command("endTurn");
  }
- return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localGmAbilityCheckTargets,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
+ return {demo,validate,resolve,hud,roll,d20,distance,propose,sourceCatalog,rulePolicy,characterDraft,starterBuild,defaultConfig,validateConfig,newCampaign,mapProjection,renderMap,renderIsometric,planPath,coverBetween,distance3,elevation,assetCatalog,assetCells,compileAssets,homebrewPacks,applyHomebrewPack,artificerOptions,importSpec,ddbReview,importComparison,playerControlled,localGmAttacks,localPlayerAttacks,localPlayerSpells,localDodgeState,localHelpTargets,localFirstAidTargets,localHealerKitTargets,localKitUses,localPotionTargets,healingPotionCount,localConditionChoices,localGmSavingThrowTargets,localGmAbilityCheckTargets,localGmCheckShare,localOpponentSize,localShoveTargets,localUnarmedTargets,localPostureState,localRestState,localRestCanOpen,localRestChoice,steelStats,adventureCatalog,adventureSpec,adventureGate,adventurePublic,characterRuleReview};
 }
