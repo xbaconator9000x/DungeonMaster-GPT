@@ -62,7 +62,7 @@ function clear(){
  $('credential').value='';$('reveal').checked=false;
  for(const id of ['seat','role','scene','turn','position','map-scope','economy','controls','revision'])put(id,'');
  $('participants').replaceChildren($('participants').firstElementChild);
- $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');$('gm-check-form').hidden=true;$('gm-check-target').replaceChildren();$('gm-check-reason').value='';$('gm-check-kind').value='roll';$('gm-check-ability').value='str';$('gm-check-dc').value='15';$('gm-check-mode').value='0';$('gm-check-proficiency').value='0';$('gm-check-sense').value='none';syncCheckKind();put('gm-check-result','');drawBoard(null);
+ $('encounter').hidden=true;$('board').hidden=true;$('gm-size-form').hidden=true;$('gm-size-current').textContent='';$('gm-size-reason').value='';$('gm-size-choice').value='unknown';delete $('gm-size-choice').dataset.current;$('gm-condition-form').hidden=true;$('gm-condition-choice').replaceChildren();$('gm-condition-reason').value='';$('gm-save-form').hidden=true;$('gm-save-target').replaceChildren();$('gm-save-reason').value='';$('gm-save-ability').value='str';$('gm-save-dc').value='15';$('gm-save-mode').value='0';put('gm-save-result','');$('gm-check-form').hidden=true;$('gm-check-target').replaceChildren();$('gm-check-reason').value='';$('gm-check-kind').value='roll';$('gm-check-ability').value='str';$('gm-check-dc').value='15';$('gm-check-mode').value='0';$('gm-check-proficiency').value='0';$('gm-check-sense').value='none';syncCheckKind();put('gm-check-result','');put('shared-check-result','');drawBoard(null);
 }
 async function call(path,action){
  const res=await fetch(path,{method:action?'POST':'GET',cache:'no-store',credentials:'omit',
@@ -130,6 +130,10 @@ function render(v){
  else {const last=s.events.findLast(e=>e.command?.type==='localGmAbilityCheck');
   put('gm-check-result',last?(s.actors[last.command.actor]?.name??'Creature')+' · '+(last.command.passive?'Passive Perception · '+(last.details.automaticFailure?saveLabel(last.details):(last.details.success?'Success.':'Failure.')+' Score '+last.details.total+' / DC '+last.details.dc+'. No roll.'):last.command.ability.toUpperCase()+' check · '+saveLabel(last.details)):'');}
 
+ const shared=!gm?a?.sharedCheck:null;
+ put('shared-check-result',shared?'GM shared your '+shared.ability.toUpperCase()+' check: '+(shared.success?'Success.':'Failure.'):'');
+ const publish=gm?v.gmCheckShare:null;
+ if(publish)control('Share last check outcome with '+publish.actorName,'gm-share-check',publish.actor,{checkRevision:publish.checkRevision});
  if(gm&&!c){
   const actors=Object.values(s.actors).filter(a=>a.hp>0&&(!s.maps||a.mapId===s.activeMap));
   const key=JSON.stringify(actors.map(a=>[a.id,a.name]));
@@ -203,7 +207,7 @@ async function operate(action){
    if(action?.type==='gm-ability-check')$('gm-check-reason').value='';
    if(action?.type==='gm-condition')$('gm-condition-reason').value='';
    if(action?.type==='gm-opponent-size')$('gm-size-reason').value='';
-   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-ability-check'?'Ability check recorded privately.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
+   message(action?(feedback??movementFeedback??recoveryFeedback??spellFeedback??aidFeedback??kitFeedback??potionFeedback??(action?.type==='end-concentration'?'Concentration ended.':action?.type==='gm-saving-throw'?'Saving throw recorded privately.':action?.type==='gm-ability-check'?'Ability check recorded privately.':action?.type==='gm-share-check'?'Check outcome shared with that player only.':action?.type==='gm-condition'?'Condition ruling saved.':action?.type==='gm-opponent-size'?'Opponent size saved.':['shove-prone','shove-push'].includes(action?.type)?'Shove saved. Waiting for defender.':action?.type==='shove-save'?('Shove resolved: '+shoveLabel(r.state.events.at(-1).details)+'.'):'Action saved.')):'Connected to the local table.');
   }
  }catch(e){
   if(!current())return;
