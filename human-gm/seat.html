@@ -55,7 +55,7 @@
 <label for="gm-save-dc">Difficulty class (DC)</label><input id="gm-save-dc" type="number" value="15" min="1" max="40" required>
 <label for="gm-save-mode">Additional roll advantage/disadvantage</label><select id="gm-save-mode"><option value="0">Normal</option><option value="1">Advantage</option><option value="-1">Disadvantage</option></select>
 <label for="gm-save-reason">Reason (private to GM)</label><input id="gm-save-reason" type="text" maxlength="200" required autocomplete="off">
-<button>Roll saving throw</button>
+<button>Roll saving throw</button><button id="gm-save-request" type="submit">Ask player to roll</button>
 <p id="gm-save-result" role="status" aria-live="polite"></p>
 </fieldset>
 </form>
@@ -77,7 +77,7 @@
 </section>
 <section id="map-panel" aria-labelledby="map-title">
 <h3 id="map-title">Scene map</h3>
-<p id="map-scope"></p><div id="table-notice" role="status" aria-live="polite"></div><p id="shared-check-result" role="status" aria-live="polite"></p><div id="grid" hidden></div><ol id="map-tokens" aria-label="Visible token positions"></ol><ul id="map-terrain" aria-label="GM terrain and walls" hidden></ul>
+<p id="map-scope"></p><div id="table-notice" role="status" aria-live="polite"></div><p id="shared-check-result" role="status" aria-live="polite"></p><p id="requested-save-result" role="status" aria-live="polite"></p><div id="grid" hidden></div><ol id="map-tokens" aria-label="Visible token positions"></ol><ul id="map-terrain" aria-label="GM terrain and walls" hidden></ul>
 <details id="board" hidden><summary>Token position</summary><p id="position"></p></details>
 </section>
 </div>
