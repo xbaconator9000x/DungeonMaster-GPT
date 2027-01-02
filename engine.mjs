@@ -736,7 +736,7 @@ export function engine(random=Math.random,{localPlayerSeats=false}={}){
  // perception, the private reason, DC, dice or data about any other actor.
  function localGmCheckShare(s){
   const last=s.events.at(-1),a=s.actors[last?.command?.actor];
-  if(last?.command?.type!=="localGmAbilityCheck"||last.command.passive||typeof last.details?.success!=="boolean"||
+  if(last?.command?.type!=="localGmAbilityCheck"||last.command.passive||last.details?.automaticFailure||typeof last.details?.success!=="boolean"||
      !["str","dex","con","int","wis","cha"].includes(last.command.ability)||a?.control!=="player"||
      !localGmAbilityCheckTargets(s).some(q=>q.actor===a.id))return null;
   return {actor:a.id,actorName:a.name,checkRevision:last.revision};
