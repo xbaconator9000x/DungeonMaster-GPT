@@ -44,7 +44,7 @@ try{
  [two,s.revision,'player-spoof','pc',{condition:'poisoned',change:'apply',reason},403],
  [gm,s.revision-1,'stale','pc',{condition:'poisoned',change:'apply',reason},409],
  [gm,s.revision,'forge','pc',{condition:'poisoned',change:'apply',reason,roll:20},400],
- [gm,s.revision,'unsupported','pc',{condition:'frightened',change:'apply',reason},400],
+ [gm,s.revision,'unsupported','pc',{condition:'charmed',change:'apply',reason},400],
  [gm,s.revision,'immune','sentinel',{condition:'prone',change:'apply',reason},409],
  [gm,s.revision,'missing','ghost',{condition:'poisoned',change:'apply',reason},409],
  [gm,s.revision,'blank','pc',{condition:'poisoned',change:'apply',reason:' '},400]
