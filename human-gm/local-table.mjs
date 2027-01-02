@@ -120,6 +120,14 @@ function deathStatus(s,a){
  const last=Number.isInteger(turn?.details?.deathSave)?turn.details.deathSave:null;
  return {...(a.hp===0?{downed:{success:a.death.success,failure:a.death.failure,stable:!!a.death.stable,dead:!!a.death.dead}}:{}),...(last!==null?{lastDeathSave:last}:{})};
 }
+// The published receipt contains two fields only. The underlying check and its
+// private reason, DC, dice, modifiers and all other actor details remain GM-only.
+function sharedCheck(s,actor){
+ const boundary=s.events.findLastIndex(x=>["enterMap","start","endCombat"].includes(x.command?.type));
+ const last=s.events.slice(boundary+1).findLast(x=>x.command?.type==="localGmShareCheck"&&x.command.actor===actor);
+ return last&&["str","dex","con","int","wis","cha"].includes(last.details?.ability)&&typeof last.details?.success==="boolean"?
+  {sharedCheck:{ability:last.details.ability,success:last.details.success}}:{};
+}
 const viewFor=(e,s,actor)=>{
  const a=s.actors[actor],c=s.combat,active=current(s),ownTurn=active===actor,canAct=a?.hp>0&&!a.death.dead&&!a.conditions.some(x=>['incapacitated','stunned','paralyzed','unconscious'].includes(x));
  if(!a||!sameScene(s,a))return {revision:s.revision,sceneAvailable:false};
@@ -129,7 +137,7 @@ const viewFor=(e,s,actor)=>{
   board:seatBoard(s,[['self',a],...(revealedSentinel(s)?[['opponent',s.actors.sentinel]]:[])]),
   ...(hostedWaypost(s)&&s.quests.lantern?.status==='completed'?{outcome:(scenario(s)?.outcome??'Lantern returned')+(atCheckpoint(s)?' · Session saved':'')}:{}),
   self:{id:a.id,name:a.name,hp:a.hp,maxHp:a.maxHp,
-  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a),...(a.inventory.some(i=>i.id==="healers-kit")?{healerKitUses:e.localKitUses(s,a.id)}:{})},
+  position:{x:a.pos.x,y:a.pos.y},conditions:[...a.conditions],...(e.localDodgeState(s,a.id).active?{dodging:true}:{}),...(a.helpAgainst==="sentinel"&&revealedSentinel(s)?{helping:true}:{}),...concentrationStatus(s,a),...deathStatus(s,a),...sharedCheck(s,actor),...(a.inventory.some(i=>i.id==="healers-kit")?{healerKitUses:e.localKitUses(s,a.id)}:{})},
   ...(e.localRestChoice(s,actor)?{rest:e.localRestChoice(s,actor)}:{}),
   combat:c?{round:c.round,ownTurn,
    ...(c.pending?.type==='shove'&&c.pending.attacker===a.id?{shovePending:true}:{}),
@@ -258,6 +266,13 @@ export function createLocalHumanTable(options){
    if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor','ability','dc','mode','proficiency','sense','reason','passive'].includes(k))||(Object.hasOwn(input,'passive')&&typeof input.passive!=='boolean')||(input.passive&&input.ability!=='wis')||!['str','dex','con','int','wis','cha'].includes(input.ability)||!Number.isInteger(input.dc)||input.dc<1||input.dc>40||![-1,0,1].includes(input.mode)||![0,1,2].includes(input.proficiency)||!['none','hearing','sight'].includes(input.sense)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>200)denied(400,'Choose an ability, DC, proficiency, sense, roll mode and private reason.');
    if(!e.localGmAbilityCheckTargets(s).some(q=>q.actor===input.actor))denied(409,'That ability check is unavailable.');
    return {...base,type:'localGmAbilityCheck',actor:input.actor,ability:input.ability,dc:input.dc,mode:input.mode,proficiency:input.proficiency,sense:input.sense,...(input.passive?{passive:true}:{}),reason:input.reason.trim(),dmApproved:true};
+  }
+  if(input.type==='gm-share-check'){
+   if(!actor.gm)denied(403,'Only the GM may share a reviewed check outcome.');
+   if(Object.keys(input).some(k=>!['type','id','expectedRevision','actor','checkRevision'].includes(k))||!Number.isSafeInteger(input.checkRevision))denied(400,'Select the reviewed check receipt.');
+   const q=e.localGmCheckShare(s);
+   if(!q||q.actor!==input.actor||q.checkRevision!==input.checkRevision)denied(409,'That check outcome cannot be shared.');
+   return {...base,type:'localGmShareCheck',actor:q.actor,checkRevision:q.checkRevision,dmApproved:true};
   }
   if(input.type==='gm-condition'){
    if(!actor.gm)denied(403,'Only the GM may adjudicate a condition.');
@@ -425,7 +440,7 @@ export function createLocalHumanTable(options){
     res.writeHead(200,{'content-type':asset[0]+'; charset=utf-8',...security});return res.end(asset[1]);
    }
    const actor=auth(req);
-   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmSavingThrowTargets:e.localGmSavingThrowTargets(s),gmAbilityCheckTargets:e.localGmAbilityCheckTargets(s),gmOpponentSize:e.localOpponentSize(s),gmPosture:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])?e.localPostureState(s,current(s)):null,gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
+   const project=s=>actor.gm?{role:'gm',revision:s.revision,state:s,restWindow:e.localRestState(s),canOpenRest:e.localRestCanOpen(s),canRevealSentinel:!!liveSentinel(s)&&!revealedSentinel(s),partyHealing:partyHealingActors(s).length===2&&!s.combat.pending?{shared:partyHealingShared(s)}:null,waypostAction:waypostAction(s),sceneLabels:scenario(s)?{travel:scenario(s).travel,report:scenario(s).report}:null,steps:(a=>a&&!e.playerControlled(a)?seatSteps(e,s,a,true):[])(s.actors[current(s)]),gmAttacks:e.localGmAttacks(s,current(s)),gmConditions:e.localConditionChoices(s),gmSavingThrowTargets:e.localGmSavingThrowTargets(s),gmAbilityCheckTargets:e.localGmAbilityCheckTargets(s),gmCheckShare:e.localGmCheckShare(s),gmOpponentSize:e.localOpponentSize(s),gmPosture:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])?e.localPostureState(s,current(s)):null,gmDodge:!!s.actors[current(s)]&&!e.playerControlled(s.actors[current(s)])&&e.localDodgeState(s,current(s)).available,board:seatBoard(s,Object.values(s.actors).filter(a=>a.hp>0&&sameScene(s,a)).map(a=>[e.playerControlled(a)?'party':'opponent',a]))}:{role:'player',...viewFor(e,s,actor.actor)};
    if(req.method==='GET'&&req.url==='/view'){
     const s=load();validateSeats(s);return send(res,200,project(s));
    }
