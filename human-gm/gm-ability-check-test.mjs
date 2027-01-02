@@ -78,19 +78,19 @@ try{
  await ok(gm,state().revision,'open-rest',undefined,{kind:'short'});s=state();assert.deepEqual((await call(gm))[1].gmAbilityCheckTargets,[]);before=readFileSync(path);n=rolls;assert.equal((await act(gm,s.revision,'gm-ability-check','pc',checkConfig))[0],409);assert.deepEqual(readFileSync(path),before);assert.equal(n,rolls);await ok(gm,state().revision,'close-rest',undefined);
  let passive=await ability('pc',{passive:true,proficiency:2,sense:'none',mode:1,dc:1},true);assert.equal(passive.total,15+state().actors.pc.ability.wis+2*state().actors.pc.proficiency);assert.equal(passive.rolls,0);assert.deepEqual(passive.dice,[]);assert(passive.success&&passive.passive);
  await condition('pc','deafened','apply');passive=await ability('pc',{passive:true});assert(passive.automaticFailure&&!passive.success);assert.equal(passive.rolls,0);
- let result=await ability('pc',{},true);assert.equal(result.automaticFailure,true);assert.equal(result.success,false);assert.equal(result.rolls,0);
+ let result=await ability('pc',{},true);assert.equal(result.automaticFailure,true);assert.equal(result.success,false);assert.equal(result.rolls,0);assert.equal((await call(gm))[1].gmCheckShare,null);
  rng(.5);result=await ability('pc',{sense:'sight',proficiency:2});assert.equal(result.total,11+state().actors.pc.ability.wis+2*state().actors.pc.proficiency);assert.equal(result.rolls,1);
  await share('pc',result,true);
  await ok(gm,state().revision,'start',null,{participants:['pc','pc-two','sentinel']});
  assert(!('sharedCheck'in (await call(one))[1].self));
- await condition('sentinel','blinded','apply');result=await ability('sentinel',{sense:'sight'},true);assert.equal(result.automaticFailure,true);assert.equal(result.rolls,0);
+ await condition('sentinel','blinded','apply');result=await ability('sentinel',{sense:'sight'},true);assert.equal(result.automaticFailure,true);assert.equal(result.rolls,0);assert.equal((await call(gm))[1].gmCheckShare,null);
  await condition('sentinel','blinded','remove');await condition('pc','poisoned','apply');rng(.95,.20);result=await ability('pc',{sense:'none'});assert.deepEqual(result.dice,[20,5]);assert.equal(result.mode,-1);assert.equal(result.rolls,2);
  passive=await ability('pc',{passive:true,sense:'none',dc:40});assert.equal(passive.mode,-1);assert.equal(passive.total,5+state().actors.pc.ability.wis);assert.equal(passive.rolls,0);assert.equal(passive.success,false);
  passive=await ability('pc',{passive:true,sense:'none',mode:1});assert.equal(passive.mode,0);assert.equal(passive.total,10+state().actors.pc.ability.wis);assert.equal(passive.rolls,0);
  rng(.5);result=await ability('pc',{sense:'none',mode:1});assert.deepEqual(result.dice,[11]);assert.equal(result.mode,0);
  await condition('pc','poisoned','remove');await condition('pc','deafened','remove');rng(.5);result=await ability('pc',{sense:'hearing'});assert.deepEqual(result.dice,[11]);assert.equal(result.mode,0);
  // Pending actual opportunity reaction blocks GM actions even when otherwise valid.
- s=state();await ok(gm,s.revision,'reveal-sentinel',null);s=state();await ok(one,s.revision,'step','pc',{direction:'west'});s=state();assert(s.combat.pending);before=readFileSync(path);n=rolls;assert.equal((await act(gm,s.revision,'gm-ability-check','pc',checkConfig))[0],409);assert.deepEqual(readFileSync(path),before);assert.equal(n,rolls);
+ s=state();await ok(gm,s.revision,'reveal-sentinel',null);s=state();await ok(one,s.revision,'step','pc',{direction:'west'});s=state();assert(s.combat.pending);before=readFileSync(path);n=rolls;assert.equal((await call(gm))[1].gmCheckShare,null);assert.equal((await act(gm,s.revision,'gm-share-check','pc',{checkRevision:s.revision}))[0],409);assert.equal((await act(gm,s.revision,'gm-ability-check','pc',checkConfig))[0],409);assert.deepEqual(readFileSync(path),before);assert.equal(n,rolls);
  assert.equal((await act(gm,s.revision,'gm-ability-check','pc',{...checkConfig,passive:true}))[0],409);assert.deepEqual(readFileSync(path),before);assert.equal(n,rolls);
  await ok(gm,s.revision,'decline-reaction','sentinel');
  rng(.5);result=await ability('pc',{sense:'none'},true);
